@@ -137,7 +137,7 @@ export function groupLevels(levels: LevelInput[]): LevelGroup[] {
     else groups.push({ units: [u] })
   }
 
-  return groups.map(({ units: us }) => {
+  const rows = groups.map(({ units: us }) => {
     const first = us[0]
     const last = us[us.length - 1]
     let label: string
@@ -148,8 +148,24 @@ export function groupLevels(levels: LevelInput[]): LevelGroup[] {
     } else {
       label = first.name
     }
-    return { key: `${first.order}-${label}`, label, subjects: first.subjects, masterId: first.masterId, leaf: first.subjects.length === 0 }
+    return { key: `${first.order}-${label}`, label, subjects: first.subjects, masterId: first.masterId, leaf: first.subjects.length === 0, sig: first.sig, ladder: first.rung.ladder !== null }
   })
+
+  // 3. PR-24 (owner): rows that teach exactly the same subjects become ONE row
+  //    across the other levels too — "FA, FSc, ICS, I.Com: Computer Science,
+  //    Computer Science & Entrepreneurship". The row sits where its first level
+  //    was. The grade ladders keep the PR-15 rule (only neighbours merge; a gap
+  //    splits the row), and a level-only row (no subject list) is never merged.
+  const out: (LevelGroup & { sig: string; ladder: boolean })[] = []
+  for (const r of rows) {
+    const same = !r.leaf && !r.ladder && r.sig !== '' ? out.find((o) => !o.leaf && !o.ladder && o.sig === r.sig) : undefined
+    if (same) {
+      same.label = `${same.label}, ${r.label}`
+      continue
+    }
+    out.push({ ...r })
+  }
+  return out.map(({ sig: _sig, ladder: _ladder, ...g }) => g)
 }
 
 /** The first `max` items and how many more there are (job titles: 5, PR-15). */

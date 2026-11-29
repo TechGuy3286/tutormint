@@ -68,6 +68,7 @@ const PUBLIC_READ: Record<string, string> = {
   jobs: 'tuitions on /browse/tuitions and the tuition detail page; anon may read a tuition in any status (PR28 — a paused/closed/hired page renders 200 + noindex rather than 404), and the jobs row carries no contact/personal data (that lives in admin-only job_contacts)',
   job_subjects: 'which subjects a job wants, for the job cards',
   tutor_subjects: 'which subjects a tutor teaches, for the tutor cards',
+  tutor_main_subjects: "each tutor's main subject — one of their own taxonomy ids, how it was chosen and whether they picked it (migration 249, PR-24); what the profile title and the first card chip show, nothing personal. No write policy",
   reviews: 'ratings shown on public tutor profiles',
   posts:
     'blog posts on /blog; the SELECT policy returns published rows only (drafts are gated behind is_admin()), so anon reads published content — exactly what the pages render',

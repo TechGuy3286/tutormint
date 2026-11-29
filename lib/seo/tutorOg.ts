@@ -24,7 +24,7 @@ export function distinctSubjects(subjects: (string | null | undefined)[]): strin
   return out
 }
 
-export function tutorOgTitle(t: { name: string; subjects: (string | null | undefined)[]; levels: (string | null | undefined)[]; city: string | null | undefined }): string {
+export function tutorOgTitle(t: { name: string; subjects: (string | null | undefined)[]; levels: (string | null | undefined)[]; city: string | null | undefined; main?: string | null }): string {
   const name = clean(t.name) || 'Tutor'
   const first = name.split(' ')[0]
   const city = clean(t.city)
@@ -32,8 +32,11 @@ export function tutorOgTitle(t: { name: string; subjects: (string | null | undef
   const levels = collapseLevels(t.levels.map(clean).filter(Boolean))
   const where = city ? ` in ${city}` : ''
   const summaries: string[] = []
+  // PR-24: the main subject leads — "Sidra Iqbal — Computer Science tutor in Mianwali".
+  const main = clean(t.main)
+  if (main) summaries.push(main)
   // Many subjects read best as their level range ("Grade 1–5"); two as a pair.
-  if (subjects.length > 2 && levels) summaries.push(levels)
+  if (!main && subjects.length > 2 && levels) summaries.push(levels)
   if (subjects.length >= 2) summaries.push(`${subjects[0]}, ${subjects[1]}`)
   if (subjects.length >= 1) summaries.push(subjects[0])
   if (levels && !summaries.includes(levels)) summaries.push(levels)
@@ -48,11 +51,15 @@ export function tutorOgTitle(t: { name: string; subjects: (string | null | undef
 
 /** Up to 155 characters: the tutor's own headline (else what they teach), then
  *  the tagline. The lead is shortened at a word, never the tagline. */
-export function tutorOgDescription(t: { headline: string | null | undefined; subjects: (string | null | undefined)[]; city: string | null | undefined }): string {
+export function tutorOgDescription(t: { headline: string | null | undefined; subjects: (string | null | undefined)[]; city: string | null | undefined; main?: string | null; years?: string | null }): string {
   const city = clean(t.city)
   const subjects = distinctSubjects(t.subjects).slice(0, 3)
   const head = clean(t.headline)
-  let lead = head || (subjects.length ? `Teaches ${subjects.join(', ')}${city ? ` in ${city}` : ''}.` : `Tutor${city ? ` in ${city}` : ''} on TutorMint.`)
+  const main = clean(t.main)
+  // PR-24: the main subject and experience lead ("Computer Science tutor in
+  // Mianwali · 12+ years teaching."); without one, the headline as before.
+  const mainLead = main ? `${main} tutor${city ? ` in ${city}` : ''}${t.years ? ` · ${clean(t.years)} teaching` : ''}.` : ''
+  let lead = mainLead || head || (subjects.length ? `Teaches ${subjects.join(', ')}${city ? ` in ${city}` : ''}.` : `Tutor${city ? ` in ${city}` : ''} on TutorMint.`)
   if (!/[.!?]$/.test(lead)) lead += '.'
   const room = DESCRIPTION_MAX - OG_TAGLINE.length - 1
   if (lead.length > room) lead = clampWords(lead, room - 1).replace(/[.!?,;:]+$/, '') + '…'

@@ -169,8 +169,9 @@ export default function PaymentQueue({
               key={c.key}
               href={filterHref('unpaid', search, showHidden, c.key)}
               aria-current={unpaidChip === c.key ? 'page' : undefined}
+              data-quiet-chip={c.quiet ? '' : undefined}
               className={`inline-flex min-h-[44px] items-center rounded-full px-3 text-xs font-bold ${
-                unpaidChip === c.key ? 'bg-tm-navy text-white' : 'border border-gray-200 bg-white text-slate-700'
+                unpaidChip === c.key ? 'bg-tm-navy text-white' : c.quiet ? 'border border-dashed border-gray-300 bg-white text-gray-600' : 'border border-gray-200 bg-white text-slate-700'
               }`}
             >
               {c.label} ({counts.unpaidChips?.[c.key] ?? 0})
@@ -247,7 +248,7 @@ export default function PaymentQueue({
                   {p.amountPkr !== null && (
                     <Cell
                       label={awaitingApproval(p) ? 'Amount expected' : 'Amount'}
-                      value={`Rs. ${p.amountPkr.toLocaleString('en-PK')}`}
+                      value={`Rs. ${p.amountPkr.toLocaleString('en-PK')}${p.shortNote ? ` · ${p.shortNote}` : ''}`}
                     />
                   )}
                   {/* How it was paid, labelled the way Finance labels it — every

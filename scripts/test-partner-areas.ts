@@ -329,6 +329,8 @@ const ROUTES: Record<string, 'edit' | 'view' | 'owner' | 'self' | 'mixed' | 'ret
   'tutors/media': 'edit',
   'tutors/moderate': 'edit',
   'tutors/slug': 'edit',
+  // PR-24: Owner only inside (refuseUnlessOwnerModeration).
+  'tutors/fix-address': 'edit',
   'tutors/video-visibility': 'edit',
   'unmet-searches/done': 'view',
   'unmet-searches/search-word': 'view',

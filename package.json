@@ -296,7 +296,10 @@
     "test:pr21": "tsx --conditions=react-server scripts/test-pr21.ts",
     "test:pr22": "tsx --conditions=react-server scripts/test-pr22.ts",
     "test:pr23": "tsx --conditions=react-server scripts/test-pr23.ts",
-    "test:imagedrop": "tsx --test scripts/test-image-drop.ts"
+    "test:imagedrop": "tsx --test scripts/test-image-drop.ts",
+    "test:all": "node scripts/run-tests.mjs",
+    "test:quick": "node scripts/run-tests.mjs --quick",
+    "test:pr24": "tsx --test scripts/test-pr24.ts"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.0",

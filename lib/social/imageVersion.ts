@@ -6,6 +6,7 @@ import { formatName } from '@/lib/formatName'
 import { PROFILE_COLS, socialEligible, toFacts, type ProfileRow } from './eligibilityCore'
 import { imageVersionKey, type ImageDrawFacts, type ImageProfileFacts } from './imageVersionCore'
 import { statusPlanFor } from './statusPlanCore'
+import { readStoredMain } from '@/lib/mainSubject'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
 
@@ -39,6 +40,8 @@ export async function loadImageProfileFacts(admin: Admin, ids: string[]): Promis
       const k = s.user_id as string
       plansBy.set(k, [...(plansBy.get(k) ?? []), s as SubRow])
     }
+    // PR-24: the main subject leads the chips and the short line — a change is a new image.
+    const mains = await readStoredMain(admin, part)
     const tpById = new Map((tps ?? []).map((t) => [t.id as string, t as Record<string, unknown>]))
     const subjectsBy = new Map<string, number[]>()
     for (const s of subs ?? []) {
@@ -53,7 +56,7 @@ export async function loadImageProfileFacts(admin: Admin, ids: string[]): Promis
         name: formatName(((tp.full_name as string) || (p.full_name as string) || '') as string) || 'Tutor',
         photo: (tp.avatar_url as string | null) ?? null,
         photoHidden: facts.photoHidden,
-        subjects: subjectsBy.get(p.id) ?? [],
+        subjects: [...(subjectsBy.get(p.id) ?? []), ...(mains.get(p.id) ? [`main:${mains.get(p.id)!.masterId}`] : [])],
         city: ((p.city as string | null) || (tp.city as string | null)) ?? null,
         headline: (tp.headline as string | null) ?? null,
         verified: socialEligible(facts),

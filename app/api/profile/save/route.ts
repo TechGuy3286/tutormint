@@ -13,6 +13,7 @@ import { parseBody, z } from '@/lib/validate'
 import { RELOAD_AND_RETRY, subjectIdsSchema } from '@/lib/tutorSubjectCap'
 import { serverError } from '@/lib/errorResponse'
 import { ensureTutorSlug } from '@/lib/tutorSlug'
+import { refreshMainSubjectSoon } from '@/lib/mainSubject'
 import { recordFieldChanges, type FieldChange } from '@/lib/fieldHistory'
 import { normalisePkMobile } from '@/lib/phone'
 import { labelsForMasterIdsServer } from '@/lib/taxonomyServer'
@@ -429,6 +430,7 @@ export async function POST(request: Request) {
   // no URL at all -- seven of the seventeen that existed. ensureTutorSlug is a
   // no-op once the tutor is listed: at that point somebody may hold the link,
   // and an address stops following the data.
+  if (role === 'tutor') await refreshMainSubjectSoon(user.id) // PR-24: before the address helper reads it
   if (role === 'tutor') await ensureTutorSlug(user.id)
   // "Onboarding done" the moment the last required step is saved (owner,
   // 15 Oct 2026) — checked after the response, never with a step missing.

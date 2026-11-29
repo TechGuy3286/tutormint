@@ -22,7 +22,7 @@ import type { Company } from '@/lib/company'
 import { formatSupportPhoneSchema } from '@/lib/supportContacts'
 import { provinceForCity, postcodeFor } from '@/lib/pkLocations'
 import { jobPostingEmploymentType } from '@/lib/jobPostingCore'
-import { ORGANIZATION_ID, WEBSITE_ID, SITE_DESCRIPTION, SITE_LOGO_PATH, SITE_LOGO_SIZE, SITE_TAGLINE, socialProfiles, PUBLIC_LOCATION } from '@/lib/siteIdentity'
+import { ORGANIZATION_ID, WEBSITE_ID, SITE_DESCRIPTION, SITE_LOGO_PATH, SITE_LOGO_SIZE, SITE_TAGLINE, socialProfiles, PUBLIC_LOCATION, SUPPORT_HOURS_SPEC } from '@/lib/siteIdentity'
 
 /** The Organization's legalName in structured data (owner, PR-20 A.3). */
 export const ORGANIZATION_LEGAL_NAME = 'Tutor Mint (Pvt) Limited'
@@ -249,6 +249,8 @@ export function organizationJsonLd(company: Company, phone: string | null) {
       ...(telephone ? { telephone } : {}),
       areaServed: 'PK',
       availableLanguage: ['en', 'ur'],
+      // PR-24: WhatsApp support hours, matching the Google Business Profile.
+      hoursAvailable: SUPPORT_HOURS_SPEC,
     },
     // Only when it is a real number — see the note above.
     ...(company.regNoPending ? {} : { identifier: company.regNo }),
@@ -316,18 +318,20 @@ export function tutorProfileJsonLd(t: {
   areas: string[]
   subjects: string[]
   levels: string[]
+  /** PR-24: the main subject — the Person's jobTitle and first knowsAbout. */
+  mainSubject?: string | null
   dateModified?: string | null
 }) {
   const url = absoluteUrl(`/tutor/${t.slug}`)
   const clean = (xs: (string | null | undefined)[]) => [...new Set(xs.map((x) => (x ?? '').trim()).filter(Boolean))]
-  const knowsAbout = clean([...t.subjects, ...t.levels])
+  const knowsAbout = clean([...(t.mainSubject ? [t.mainSubject] : []), ...t.subjects, ...t.levels])
   const places = clean([...t.areas.map((a) => (t.city && !a.toLowerCase().includes(t.city.toLowerCase()) ? `${a}, ${t.city}` : a)), t.city])
   const person = {
     '@type': 'Person',
     '@id': `${url}#person`,
     name: t.name,
     url,
-    jobTitle: 'Tutor',
+    jobTitle: t.mainSubject ? `${t.mainSubject} Tutor` : 'Tutor',
     ...(t.avatarUrl ? { image: t.avatarUrl } : {}),
     ...(knowsAbout.length > 0 ? { knowsAbout } : {}),
     ...(places.length > 0 ? { areaServed: places.map((name) => ({ '@type': 'Place', name })) } : {}),
@@ -336,7 +340,7 @@ export function tutorProfileJsonLd(t: {
     '@type': 'ProfilePage',
     '@id': `${url}#profilepage`,
     url,
-    name: `${t.name} — tutor on ${BRAND}`,
+    name: t.mainSubject ? `${t.name} — ${t.mainSubject} tutor on ${BRAND}` : `${t.name} — tutor on ${BRAND}`,
     isPartOf: { '@id': WEBSITE_ID },
     ...(t.dateModified ? { dateModified: t.dateModified } : {}),
     mainEntity: { '@id': `${url}#person` },

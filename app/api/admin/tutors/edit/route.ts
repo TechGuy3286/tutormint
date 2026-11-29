@@ -9,6 +9,7 @@ import { logAdminAction } from '@/lib/auditLog'
 import { logActivity } from '@/lib/activityLog'
 import { recomputeCompletion } from '@/lib/completion'
 import { ensureTutorSlug } from '@/lib/tutorSlug'
+import { refreshMainSubjectSoon } from '@/lib/mainSubject'
 import { activatePausedIfListed } from '@/lib/payments/goLive'
 import { numberSavedElsewhere, NUMBER_TAKEN_MESSAGE } from '@/lib/phoneAccount'
 import { normalisePkMobile, formatPkMobile, syntheticEmail, isSyntheticEmail } from '@/lib/phone'
@@ -224,6 +225,7 @@ export async function POST(request: Request) {
     await timeline('city')
     // A city change can move an unlisted tutor's slug; the DB trigger fires the
     // refresh and slug_history captures the old URL for the permanent redirect.
+    await refreshMainSubjectSoon(tutorId) // PR-24: before the address helper reads it
     await ensureTutorSlug(tutorId)
     await recomputeCompletion(tutorId)
     return NextResponse.json({ ok: true })

@@ -49,8 +49,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     template: verified ? 'verified' : 'profile',
     qrDataUri,
     profileUrl: post.profileUrl,
-    // The line under "I'm a Verified Tutor" is the tutor's own headline.
-    headline: verified ? (post.tutor.headline ?? '') : '',
+    // The line under "I'm a Verified Tutor": the main subject and experience
+    // (PR-24 — never the full tagline, which was cut mid-word).
+    headline: verified ? (post.tutor.short_line ?? '') : '',
     logoDataUri,
     verified,
     cta: { label: PROFILE_CTA, site: SITE },

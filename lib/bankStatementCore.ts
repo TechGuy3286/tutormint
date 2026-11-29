@@ -18,7 +18,7 @@
 // Nothing here logs or returns a full account number, mobile or reference for
 // display: masked() keeps the last four digits.
 
-import { inFeeRange, namesMatch, nameTokens, type FeeRange } from './feeMatchCore'
+import { amountCoversPrice, inFeeRange, namesMatch, nameTokens, type FeeRange } from './feeMatchCore'
 import { normalisePkMobile } from './phone'
 
 // =========================================================================
@@ -673,7 +673,8 @@ function creditMs(c: Pick<FeeCredit, 'date' | 'time'>): number {
 
 function amountFits(credit: number, plan: string | null, price: number, range: FeeRange): boolean {
   if (plan === 'verified') return inFeeRange(credit, range)
-  return Math.abs(credit - price) < 0.005 || (credit >= price && credit - price <= 11)
+  // PR-24: up to Rs 15 short counts as paid (the bank's fee); up to Rs 11 over is rounding.
+  return amountCoversPrice(credit, price, 11)
 }
 
 function refMatches(credit: FeeCredit, ref: string | null): boolean {

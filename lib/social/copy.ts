@@ -14,6 +14,7 @@ import { isOnlineType } from '@/lib/matchChip'
 import { withArticle } from '@/lib/article'
 import { addRefToUrl } from '@/lib/waLinkCore'
 import { STATUS_PLAN_HEADLINE_ACCENT } from '@/lib/social/statusPlanCore'
+import { clipWords } from '@/lib/social/fit'
 
 export type SocialTemplate =
   | 'verified'
@@ -64,8 +65,10 @@ export function isSocialFormat(v: string): v is SocialFormat {
 export type SocialData = {
   slug: string
   name: string
-  /** The tutor's own profile headline (spotlight / bold sub-line fallback). */
+  /** The tutor's own profile headline (only the "Tutor's own words" quote). */
   tutorHeadline?: string | null
+  /** PR-24: "<Main subject> · <N> years teaching" — used where the tagline was. */
+  shortLine?: string | null
   badges: string[]
   /** Already "Level Subject" display strings (levelLabel applied by the resolver). */
   subjects: string[]
@@ -122,7 +125,7 @@ export const VERIFIED_CTA_SITE = 'tutormint.org'
 /** The line under the big headline: the admin's Headline field when filled
  *  (max 90 characters, as for every template), else the standard line. */
 export function verifiedSubline(headline: string | null | undefined): string {
-  const h = (headline ?? '').trim().slice(0, 90)
+  const h = clipWords(headline, 90)
   return h || VERIFIED_SUBLINE
 }
 
@@ -201,7 +204,8 @@ export const PROFILE_HEADLINE = 'Tutor on TutorMint'
 export const PROFILE_CTA = 'View profile'
 export const VERIFY_CTA = 'Get your profile verified'
 
-const clip90 = (s: string | null | undefined) => (s ?? '').trim().slice(0, 90)
+// Whole words only (PR-24 — a 92-character tagline read "…Easy and Fu").
+const clip90 = (s: string | null | undefined) => clipWords(s, 90)
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length
 
 /** The tutor's own profile headline, exactly as written (trimmed). Null when
@@ -276,11 +280,12 @@ export function headlineFor(template: SocialTemplate, data: SocialData): Headlin
 /** The smaller line under the headline, or null. */
 export function subLineFor(template: SocialTemplate, data: SocialData): string | null {
   if (template === 'verified') return verifiedSubline(data.headline)
-  if (template === 'spotlight' || template === 'bold') return clip90(data.headline) || clip90(data.tutorHeadline) || null
+  // PR-24: the short main-subject line, never the full tagline.
+  if (template === 'spotlight' || template === 'bold') return clip90(data.headline) || clip90(data.shortLine) || null
   if (template === 'announcement') return clip90(data.subhead) || null
-  if (template === 'split') return clip90(data.tutorHeadline) || null
+  if (template === 'split') return clip90(data.shortLine) || null
   // The neutral preview never says Verified — not even in the tutor's own words.
-  if (template === 'profile') return /verif/i.test(data.tutorHeadline ?? '') ? null : clip90(data.tutorHeadline) || null
+  if (template === 'profile') return clip90(data.shortLine) || null
   return null
 }
 

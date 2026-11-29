@@ -148,6 +148,19 @@ export function googleReviewUrl(): string {
 export const PUBLIC_LOCATION = 'Lahore'
 export const WORK_ONLINE_LINE = 'We work online. Please contact us on WhatsApp or email.'
 
+/**
+ * WhatsApp support hours (PR-24, owner): Monday to Saturday, 9 am – 9 pm
+ * Pakistan time, Sunday closed — as on the Google Business Profile. Shown on
+ * /contact and in the Organization contactPoint (`SUPPORT_HOURS_SPEC`).
+ */
+export const SUPPORT_HOURS_LINE = 'WhatsApp support: Mon–Sat, 9 am–9 pm (Sunday closed)'
+export const SUPPORT_HOURS_SPEC = {
+  '@type': 'OpeningHoursSpecification',
+  dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+  opens: '09:00',
+  closes: '21:00',
+} as const
+
 /** The social profiles that actually exist (an unset handle emits nothing),
  *  plus the Google Business Profile (PR-20). */
 export function socialProfiles(): string[] {

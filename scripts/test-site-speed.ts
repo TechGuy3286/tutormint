@@ -131,7 +131,7 @@ test('every admin list pages 25 at a time with Load more', () => {
   ]) {
     assert.match(src(f), /LoadMoreLink/, f)
   }
-  assert.match(src('app/admin/finance/settlement/SettlementTab.tsx'), /pageSlice\(allItems\.filter/)
+  assert.match(src('app/admin/finance/settlement/SettlementTab.tsx'), /pageSlice\(otherFinanceItems\(allItems, shownCredits\)/)
   assert.doesNotMatch(src('app/admin/finance/settlement/SettlementsBoard.tsx'), /financeCounts\(items\)/)
   for (const f of ['app/admin/jobs/page.tsx', 'app/api/admin/jobs/route.ts']) assert.match(src(f), /const PAGE_SIZE = ADMIN_PAGE_SIZE/, f)
 })

@@ -34,7 +34,7 @@ function run(d: ReturnType<typeof dt>) {
 }
 
 test('an image file calls the read-from-image handler', () => {
-  for (const f of [file('a.png', 'image/png'), file('b.jpg', 'image/jpeg'), file('c.JPEG', ''), file('d.webp', 'image/webp')]) {
+  for (const f of [file('a.png', 'image/png'), file('b.jpg', 'image/jpeg'), file('c.JPEG', ''), file('d.webp', 'image/webp'), file('IMG_0001.HEIC', 'image/heic'), file('e.heif', 'image/heif'), file('IMG_0002.heic', '')]) {
     const r = run(dt([f]))
     assert.equal(r.handled, true)
     assert.deepEqual(r.reads, [{ file: f, note: null }], f.name)
@@ -43,7 +43,7 @@ test('an image file calls the read-from-image handler', () => {
 })
 
 test('a non-image shows the friendly error and reads nothing', () => {
-  for (const f of [file('poster.pdf', 'application/pdf'), file('notes.txt', 'text/plain'), file('x.gif', 'image/gif'), file('p.heic', 'image/heic')]) {
+  for (const f of [file('poster.pdf', 'application/pdf'), file('notes.txt', 'text/plain'), file('x.gif', 'image/gif'), file('p.avif', 'image/avif')]) {
     const r = run(dt([f]))
     assert.equal(r.handled, true, 'taken, so the browser does not open the file')
     assert.deepEqual(r.reads, [], f.name)

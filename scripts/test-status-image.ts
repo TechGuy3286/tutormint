@@ -140,5 +140,5 @@ test('subject chips merge neighbouring grades like the CV', () => {
   assert.deepEqual(apart.map((c) => c.label), ['Grade 1 · Urdu', 'Grade 3 · Urdu'], 'grades that are not neighbours stay apart')
   assert.deepEqual(mergeSubjectChips([{ level: 'O Level', subject: 'Chemistry' }]).map((c) => c.label), ['O Level · Chemistry'])
   // Used for social posts, status images and og:image (one reader).
-  assert.match(read('lib/social/data.ts'), /return mergeSubjectChips\(raw\)\.slice\(0, limit\)/)
+  assert.match(read('lib/social/data.ts'), /return mergeSubjectChips\(ordered\)\.slice\(0, limit\)/)
 })

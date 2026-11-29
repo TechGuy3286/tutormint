@@ -1,4 +1,6 @@
 import { cache } from 'react'
+import { readMainSubjects } from '@/lib/mainSubject'
+import { mainFirst } from '@/lib/mainSubjectCore'
 
 import { createClient } from '@/lib/supabase/server'
 // Public data (jobs, subjects, the directory, rank_tutors) is read with the
@@ -324,9 +326,14 @@ async function withSubjectLinks(
   // their city when one exists, and to the browse filter when it does not --
   // decided once, here, so a card never links to a page that is not there.
   const linker = await getLandingLinker()
+  // PR-24: each card's first chip is the tutor's main subject (lib/mainSubject).
+  const mains = await readMainSubjects(supabase, tutors.map((t) => t.id))
   return tutors.map((t) => ({
     ...t,
-    subject_links: (byTutor.get(t.id) ?? []).map((l) => ({
+    subject_links: mainFirst(byTutor.get(t.id) ?? [], (l) => {
+      const m = mains.get(t.id)
+      return !!m && subjectDisplayKey(l.label) === subjectDisplayKey(m.name)
+    }).map((l) => ({
       ...l,
       href: linker.tutorSubjectHref(l.masterId, t.city),
     })),

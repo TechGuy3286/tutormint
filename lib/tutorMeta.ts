@@ -30,6 +30,8 @@ export function tutorMetaDescription(t: {
   areas: string[]
   jobTypes: (string | null | undefined)[]
   verified: boolean
+  /** PR-24: the main subject's experience ("12+ years"), shown after it. */
+  years?: string | null
 }): string {
   const subjects = t.subjects.filter(Boolean).slice(0, 3).join(', ')
   const city = (t.city ?? '').trim()
@@ -40,6 +42,6 @@ export function tutorMetaDescription(t: {
       ? `${areas.map((a) => placeLabel(a, city).replace(new RegExp(`,\\s*${city}$`, 'i'), '')).join(' & ')}, ${city}`
       : city || areas.join(' & ') || 'Pakistan'
   const modes = tutorModeWords(t.jobTypes)
-  const what = [t.verified ? 'verified' : '', subjects, 'tutor'].filter(Boolean).join(' ')
+  const what = [t.verified ? 'verified' : '', subjects, 'tutor'].filter(Boolean).join(' ') + (t.years ? ` (${t.years})` : '')
   return `${t.name} — ${what} in ${where}${modes.length ? ` (${modes.join('/')})` : ''}. Contact directly on TutorMint.`
 }

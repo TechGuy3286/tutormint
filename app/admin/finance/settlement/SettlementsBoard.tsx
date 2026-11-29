@@ -73,6 +73,7 @@ export default function SettlementsBoard({
   group,
   details,
   detailsOpen = false,
+  compact = false,
 }: {
   data: BoardData
   /** The shown page of the chosen group (filtered and counted on the server). */
@@ -84,6 +85,10 @@ export default function SettlementsBoard({
   /** Server-rendered detail sections (totals, range check, download). */
   details?: ReactNode
   detailsOpen?: boolean
+  /** PR-24: under "Is the money in the bank?" — no cards, no Needs attention /
+   *  All good filter (the new view has the one list); `items` are the other
+   *  things only this board shows (refund-due, alerts, held credits, PayPro). */
+  compact?: boolean
 }) {
   const router = useRouter()
   const toast = useToast()
@@ -643,6 +648,12 @@ export default function SettlementsBoard({
         </section>
       )}
 
+      {compact ? (
+        <p className="text-sm font-black text-tm-navy" data-other-items="">
+          Other things to check ({itemsTotal})
+        </p>
+      ) : (
+      <>
       <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <div className={CARD}>
           <dt className="text-[11px] font-bold text-gray-600">Received</dt>
@@ -679,10 +690,14 @@ export default function SettlementsBoard({
           )
         })}
       </nav>
+      </>
+      )}
 
       {shown.length === 0 ? (
         empty(
-          group === 'attention'
+          compact
+            ? 'Nothing else needs a look. Payments and bank money are checked above.'
+            : group === 'attention'
             ? data.hasExport || view.credits.length > 0
               ? `Nothing needs attention for ${monthName(view.month)}.`
               : 'Upload the PayPro export and add your bank credits to start matching.'
@@ -696,6 +711,11 @@ export default function SettlementsBoard({
       <details open={detailsOpen} className="rounded-2xl border border-gray-200 bg-white p-4">
         <summary className="min-h-[44px] cursor-pointer text-sm font-bold text-tm-navy">Show details</summary>
         <div className="space-y-6 pt-3">
+          {compact && (
+            <p className="text-xs text-slate-700" data-month-totals="">
+              <span className="font-bold">{monthName(view.month)}:</span> received from customers {pkr(cards.received)} · in the bank (net settled) {pkr(cards.inBank)}
+            </p>
+          )}
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-black text-tm-navy">Full lists, {monthName(view.month)}</p>

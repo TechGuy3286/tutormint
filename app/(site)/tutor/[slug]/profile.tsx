@@ -48,6 +48,8 @@ import { withAreaCities } from '@/lib/tutorAreaCities'
 import { withCanonAreas } from '@/lib/areaAliases'
 import { authHref } from '@/lib/returnTo'
 import { dedupeSubjects } from '@/lib/subjectDisplay'
+import { readMainSubjects } from '@/lib/mainSubject'
+import { experienceYearsText, mainFirst, mainSubjectLine } from '@/lib/mainSubjectCore'
 
 // The public tutor profile. Server component, results in the HTML.
 //
@@ -97,6 +99,8 @@ type PublicTutor = {
   availabilityText: string
   reviews: { id: string; rating: number; comment: string | null; created_at: string; reviewer: string }[]
   degree_documents: { id: string; label: string | null }[]
+  /** PR-24: the main subject (lib/mainSubject), when one is stored and still taught. */
+  main?: { masterId: number; name: string } | null
 }
 
 async function loadTutor(slug: string): Promise<PublicTutor | null> {
@@ -105,7 +109,25 @@ async function loadTutor(slug: string): Promise<PublicTutor | null> {
   const row = (data as PublicTutor[] | null)?.[0]
   if (!row) return null
   // Only reads anything when the area list repeats a name (lib/tutorAreaCities).
-  return (await withAreaCities(await withCanonAreas([row])))[0]
+  return withMain((await withAreaCities(await withCanonAreas([row])))[0])
+}
+
+/** PR-24: attach the main subject (public read — no cookies, safe in a cached build). */
+async function withMain(t: PublicTutor): Promise<PublicTutor> {
+  const m = (await readMainSubjects(createPublicClient(), [t.id])).get(t.id)
+  return { ...t, main: m ? { masterId: m.masterId, name: m.name } : null }
+}
+
+/** The display names of the subjects, the main subject first. */
+function subjectNamesMainFirst(t: PublicTutor): string[] {
+  const names = Array.from(new Set(t.subjects.map((s) => (s.school ? s.level : (s.subject ?? s.level))).filter(Boolean)))
+  const main = t.main?.name
+  return main ? mainFirst(names, (n) => n.toLowerCase() === main.toLowerCase()) : names
+}
+
+/** "12+ years" — an exact number the tutor wrote, else their experience band. */
+function yearsText(t: PublicTutor): string | null {
+  return experienceYearsText({ headline: t.headline, bio: t.bio, bandYears: t.experience_years, band: experienceLabel })
 }
 
 /**
@@ -320,6 +342,7 @@ async function loadTutorPreview(userId: string): Promise<PublicTutor | null> {
     availabilityText,
     reviews,
     degree_documents,
+    main: null,
   }
 }
 
@@ -337,9 +360,9 @@ export async function tutorProfileMetadata(slug: string): Promise<Metadata> {
   // sitemap; this closes the last path in.)
   const flags = await tutorMetaFlags(tutor.id)
 
-  const subjects = Array.from(
-    new Set(tutor.subjects.map((s) => s.subject ?? s.level).filter(Boolean)),
-  ).slice(0, 3)
+  // PR-24: the main subject leads (never the alphabetical first).
+  const subjects = subjectNamesMainFirst(tutor).slice(0, 3)
+  const years = yearsText(tutor)
 
 
   // SHARE-CARD GUARD (owner): the link preview must never present an
@@ -370,9 +393,9 @@ export async function tutorProfileMetadata(slug: string): Promise<Metadata> {
   // characters (owner, 21 Oct 2026 — PR C3): two subjects, one, the level range,
   // the first name, no subject. Never cut inside a word or a subject. (An
   // Admission Test Prep school choice reads as its level, as on the page.)
-  const ogSubjects = tutor.subjects.map((x) => (x.school ? x.level : (x.subject ?? x.level)))
+  const ogSubjects = subjectNamesMainFirst(tutor)
   const ogLevels = tutor.subjects.filter((x) => !x.school).map((x) => levelLabel(x.level))
-  const title = tutorOgTitle({ name: tutor.full_name, subjects: ogSubjects, levels: ogLevels, city: tutor.city })
+  const title = tutorOgTitle({ name: tutor.full_name, subjects: ogSubjects, levels: ogLevels, city: tutor.city, main: tutor.main?.name ?? null })
   // "<Name> — verified <subjects> tutor in <areas, city> (home/online). Contact
   // directly on TutorMint." (owner, 13 Oct 2026; the old closing phrase removed PR-12). "verified" is
   // said only when the page is indexable — fee paid and documents approved.
@@ -384,6 +407,7 @@ export async function tutorProfileMetadata(slug: string): Promise<Metadata> {
       areas: tutor.areas && tutor.areas.length > 0 ? tutor.areas : tutor.area ? [tutor.area] : [],
       jobTypes: tutor.job_types ?? [],
       verified: !tutorProfileNoindex(flags),
+      years: tutor.main ? years : null,
     }),
   )
 
@@ -429,7 +453,7 @@ export async function tutorProfileMetadata(slug: string): Promise<Metadata> {
     // changes with the photo, name or verification, so previews refresh.
     ...socialMeta({
       title,
-      description: tutorOgDescription({ headline: tutor.headline, subjects: ogSubjects, city: tutor.city }),
+      description: tutorOgDescription({ headline: tutor.headline, subjects: ogSubjects, city: tutor.city, main: tutor.main?.name ?? null, years }),
       path: `/tutor/${tutor.slug}`,
       // A hidden photo never reaches a share preview (owner, 17 Oct 2026).
       image: shareImagePath(tutor.slug, ogVersion),
@@ -568,7 +592,7 @@ export async function TutorProfileView({ slug, ownerId }: { slug: string; ownerI
   if (!tutor && ownerId) {
     const own = await loadTutorPreview(ownerId)
     if (own && own.slug === slug) {
-      tutor = own
+      tutor = await withMain(own)
       preview = true
     }
   }
@@ -717,7 +741,12 @@ export async function TutorProfileView({ slug, ownerId }: { slug: string; ownerI
     // shows as the one chip instead. Each subject once per level (lib/subjectDisplay).
     if (s.subject && !s.school) byLevel.get(key)!.push({ label: s.subject, masterId: s.master_id })
   }
-  for (const [key, list] of byLevel) byLevel.set(key, dedupeSubjects(list))
+  for (const [key, list] of byLevel) {
+    const deduped = dedupeSubjects(list)
+    // PR-24: the main subject is the first chip of its rows.
+    const main = tutor.main?.name?.toLowerCase()
+    byLevel.set(key, main ? mainFirst(deduped, (x) => x.label.toLowerCase() === main) : deduped)
+  }
   // PR-15: consecutive grades with the same subjects become one row, every
   // level a short normal-case name (lib/levelGroupCore).
   const levelGroups = groupLevels(
@@ -749,7 +778,8 @@ export async function TutorProfileView({ slug, ownerId }: { slug: string; ownerI
           avatarUrl: publicPhoto(tutor.avatar_url, { hidden: photoHidden }),
           city: tutor.city,
           areas: tutor.areas && tutor.areas.length > 0 ? tutor.areas : tutor.area ? [tutor.area] : [],
-          subjects: tutor.subjects.map((x) => x.subject).filter(Boolean) as string[],
+          subjects: subjectNamesMainFirst(tutor),
+          mainSubject: tutor.main?.name ?? null,
           levels: tutor.subjects.map((x) => x.level).filter(Boolean) as string[],
         })
       : null
@@ -824,6 +854,17 @@ export async function TutorProfileView({ slug, ownerId }: { slug: string; ownerI
               </div>
               {tutor.headline && (
                 <p className="text-sm font-bold text-tm-green-deep">{tutor.headline}</p>
+              )}
+              {/* PR-24: the main subject and the strongest experience, one chip. */}
+              {tutor.main && (
+                <p data-main-subject="">
+                  <Link
+                    href={subjectHref(tutor.main.masterId)}
+                    className="inline-flex min-h-[32px] items-center rounded-full bg-tm-tint-navy px-3 text-xs font-bold text-tm-navy hover:underline"
+                  >
+                    {mainSubjectLine(tutor.main.name, yearsText(tutor))}
+                  </Link>
+                </p>
               )}
               {/* Rating on its own line below the name. */}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

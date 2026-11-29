@@ -271,12 +271,12 @@ test('E: FAQ "Is TutorMint free?" — the owner’s answer, no amount', () => {
   assert.ok(item)
   assert.equal(
     item!.a,
-    'Creating your profile and browsing tuitions is free. To apply to tuitions and get the Verified badge, you pay a one-time Verification Fee. It covers checking your CNIC and photo.',
+    'Creating your profile and browsing tuitions is free. To apply to tuitions and get the Verified badge, you pay a one-time Verification Fee. It covers checking your CNIC.',
   )
   assert.doesNotMatch(item!.a, /Rs|\d/)
-  // The selfie is optional — the FAQ does not say it is required.
+  // The selfie (and, from PR-24, the photo) is optional — the FAQ does not say it is required.
   const verified = FAQ_GROUPS.flatMap((g) => g.items).find((i) => i.q === 'How are tutors verified?')!
-  assert.match(verified.a, /a selfie is optional/)
+  assert.match(verified.a, /a profile photo and a selfie are optional/)
 })
 
 test('E: tutor-facing lines never say a tutor can apply free; never "no fee"', () => {

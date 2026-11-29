@@ -60,7 +60,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
         // the one-time Verification Fee unlocks applying and the Verified badge.
         // Never "no fee"; no amount (lib/feePositioningCore).
         q: 'Is TutorMint free?',
-        a: 'Creating your profile and browsing tuitions is free. To apply to tuitions and get the Verified badge, you pay a one-time Verification Fee. It covers checking your CNIC and photo.',
+        a: 'Creating your profile and browsing tuitions is free. To apply to tuitions and get the Verified badge, you pay a one-time Verification Fee. It covers checking your CNIC.',
         links: [
           { label: 'Create an account', href: '/register' },
           { label: 'Membership plans', href: '/membership-plans' },
@@ -90,7 +90,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'How are tutors verified?',
-        a: 'A tutor pays the one-time Verification Fee and sends a CNIC and a profile photo, which our staff check (a selfie is optional). A tutor who passes carries the Verified badge. It means the person in the profile is the person in the documents; it does not mean we have watched them teach.',
+        a: 'A tutor pays the one-time Verification Fee and sends a CNIC, which our staff check (a profile photo and a selfie are optional). A tutor who passes carries the Verified badge. It means the person in the profile is the person in the documents; it does not mean we have watched them teach.',
         links: [{ label: 'Find tutors', href: '/browse/tutors' }],
       },
       {
@@ -163,7 +163,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'How are degrees and videos actually checked?',
-        a: 'Both are optional. A tutor who adds an introduction video uploads it to our own YouTube channel as a private video, and an administrator reviews it before anything is shown to you; a tutor gets three attempts. A tutor who adds degree certificates uploads them as images, and you see watermarked, downscaled previews — never the original file, which stays in private storage. Neither is needed for the Verified badge, which comes from the Verification Fee plus a CNIC and profile photo.',
+        a: 'Both are optional. A tutor who adds an introduction video uploads it to our own YouTube channel as a private video, and an administrator reviews it before anything is shown to you; a tutor gets three attempts. A tutor who adds degree certificates uploads them as images, and you see watermarked, downscaled previews — never the original file, which stays in private storage. Neither is needed for the Verified badge, which comes from the Verification Fee plus an approved CNIC (a profile photo and a selfie are optional).',
         links: [
           { label: 'Browse verified tutors', href: '/browse/tutors' },
           { label: 'Privacy Policy', href: '/privacy' },

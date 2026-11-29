@@ -3,6 +3,7 @@ import 'server-only'
 import { levelLabel } from '@/lib/display'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { mergeSubjectChips } from '@/lib/social/subjectChips'
+import { mainFirst } from '@/lib/mainSubjectCore'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
 
@@ -23,7 +24,7 @@ export type SubjectPart = { level: string; subject: string | null; label: string
 
 /** The same, with the level and the subject kept apart (PR C3 — the subject
  *  spotlight's big word is the subject, its line "<level> <subject> tutor"). */
-export async function resolveSubjectParts(admin: Admin, tutorId: string, limit = 6): Promise<SubjectPart[]> {
+export async function resolveSubjectParts(admin: Admin, tutorId: string, limit = 6, mainName: string | null = null): Promise<SubjectPart[]> {
   const { data: subs } = await admin
     .from('tutor_subjects')
     .select('master_id')
@@ -53,7 +54,10 @@ export async function resolveSubjectParts(admin: Admin, tutorId: string, limit =
     level: levelLabel(levelName.get(m.level_slug) ?? ''),
     subject: m.subject_slug ? (subjectName.get(m.subject_slug) ?? null) : null,
   }))
-  return mergeSubjectChips(raw).slice(0, limit)
+  // PR-24: the main subject's chips come first (they agree with the short line).
+  const main = (mainName ?? '').trim().toLowerCase()
+  const ordered = main ? mainFirst(raw, (r) => (r.subject ?? r.level).trim().toLowerCase() === main) : raw
+  return mergeSubjectChips(ordered).slice(0, limit)
 }
 
 /** The same, batched across many tutors — one set of queries for the admin

@@ -43,6 +43,9 @@ export type PaymentFilterFacts = {
   hasMember: boolean
   /** The member is a test account (hidden_from_public / is_test_name). */
   isTestAccount?: boolean
+  /** PR-24: rejected by the system, not a person (no reviewer) — a duplicate
+   *  or expired order superseded by a completed payment, a sandbox order. */
+  systemClosed?: boolean
 }
 
 export type PaymentBucket = { filter: PaymentFilter; waiting: boolean; label: string }
@@ -80,7 +83,8 @@ export function paymentBucket(f: PaymentFilterFacts, nowMs: number): PaymentBuck
       return { filter: 'unpaid', waiting: false, label: partly ? 'Partly refunded' : 'Refunded' }
     }
     case 'not_approved':
-      return { filter: 'unpaid', waiting: false, label: 'Rejected' }
+      // PR-24: only a receipt a PERSON rejected reads Rejected.
+      return { filter: 'unpaid', waiting: false, label: f.systemClosed ? DUPLICATE_LABEL : 'Rejected' }
     case 'cancelled':
     case 'paid_another_way':
       return { filter: 'unpaid', waiting: false, label: 'Cancelled' }
@@ -159,13 +163,19 @@ export function paymentsHeading(shown: number, total: number): string {
 /** The Unpaid / Incomplete chips (PR-23, owner): Waiting for approval (the
  *  default, first) · Rejected · Started, not submitted — plus Refunded, shown
  *  only when there is one, so the chips always add up to the Unpaid total. */
-export type UnpaidChip = 'waiting' | 'rejected' | 'started' | 'refunded'
-export const UNPAID_CHIPS: { key: UnpaidChip; label: string; hideWhenZero?: boolean }[] = [
+export type UnpaidChip = 'waiting' | 'rejected' | 'started' | 'refunded' | 'duplicate'
+/** PR-24: "Duplicate orders" — orders the system closed (superseded by a
+ *  completed payment, an expired order replaced, a sandbox order). A quiet
+ *  chip at the end, so Rejected shows only receipts a person rejected and the
+ *  chips still add up to the Unpaid total. */
+export const UNPAID_CHIPS: { key: UnpaidChip; label: string; hideWhenZero?: boolean; quiet?: boolean }[] = [
   { key: 'waiting', label: 'Waiting for approval' },
   { key: 'rejected', label: 'Rejected' },
   { key: 'started', label: 'Started, not submitted' },
   { key: 'refunded', label: 'Refunded', hideWhenZero: true },
+  { key: 'duplicate', label: 'Duplicate orders', hideWhenZero: true, quiet: true },
 ]
+export const DUPLICATE_LABEL = 'Duplicate order'
 export function isUnpaidChip(v: unknown): v is UnpaidChip {
   return UNPAID_CHIPS.some((c) => c.key === v)
 }
@@ -173,6 +183,7 @@ export function isUnpaidChip(v: unknown): v is UnpaidChip {
 export function unpaidChipOf(b: PaymentBucket): UnpaidChip {
   if (b.waiting) return 'waiting'
   if (b.label === 'Rejected') return 'rejected'
+  if (b.label === DUPLICATE_LABEL) return 'duplicate'
   if (b.label === 'Refunded' || b.label === 'Partly refunded') return 'refunded'
   return 'started'
 }

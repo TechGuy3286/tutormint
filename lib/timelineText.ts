@@ -283,6 +283,8 @@ export function timelineSentence(event: string, meta: TimelineMeta = {}): string
       return 'Changed their email settings'
     case 'whatsapp_updates_changed':
       return meta.on === false ? 'Turned off WhatsApp updates' : 'Turned on WhatsApp updates'
+    case 'main_subject_changed':
+      return meta.auto ? 'Main subject set back to automatic' : 'Chose their main subject'
     case 'document_unlocked':
       return 'A document was unlocked for re-upload'
     default:

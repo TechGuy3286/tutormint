@@ -11,6 +11,7 @@ import { runInterestBackfill } from '@/lib/parentInterest'
 import { refreshInsights } from '@/lib/insights'
 import { insightsRunDue } from '@/lib/insightsCore'
 import { generateFeaturedItems } from '@/lib/featuredMatches'
+import { refreshMainSubjects, staleMainSubjectTutors } from '@/lib/mainSubject'
 
 // The 5-minute jobs: due blog posts, Indexing API notices, tutor alerts, the
 // bank reader, View-as expiry, statement matches and the backfills. It used to
@@ -78,9 +79,14 @@ export async function GET(request: Request) {
   // matched tuitions item per Featured tutor with new matches (People →
   // WhatsApp updates → Today). Before Insights, so it never waits on it.
   const featured = await generateFeaturedItems().then((r) => (r.ran ? r : null)).catch(() => null)
+  // PR-24: the main subject of tutors whose profile changed since it was
+  // chosen (the save paths refresh it at once; this is the safety net).
+  const mainSubject = await staleMainSubjectTutors(150)
+    .then((ids) => (ids.length ? refreshMainSubjects(ids).then((r) => ({ checked: ids.length, changed: r.changed.length })) : { checked: 0, changed: 0 }))
+    .catch(() => null)
   const insights = insightsRunDue(t0) ? await refreshInsights(Date.now(), t0 + 50_000).catch(() => null) : { skipped: 'not this run' }
   // PayPro has ended (PR-12, 20 Nov 2026): no order is re-checked at PayPro any
   // more and nothing activates from it, so this job no longer reads a PAYPRO_*
   // setting or touches a PayPro payment row.
-  return NextResponse.json({ ok: true, paypro: 'ended', blog, indexing, alerts, bankReader, viewAsEnded, statement, addressBackfill, interestBackfill, featured, insights })
+  return NextResponse.json({ ok: true, paypro: 'ended', blog, indexing, alerts, bankReader, viewAsEnded, statement, addressBackfill, interestBackfill, featured, mainSubject, insights })
 }

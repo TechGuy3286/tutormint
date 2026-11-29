@@ -195,7 +195,10 @@ mainTest('the verified template is the default; the Headline field replaces the 
   assert.equal(SOCIAL_TEMPLATES[0], 'verified')
   assert.equal(verifiedSubline(''), VERIFIED_SUBLINE)
   assert.equal(verifiedSubline('  Now teaching in DHA  '), 'Now teaching in DHA')
-  assert.equal(verifiedSubline('x'.repeat(120)).length, 90)
+  // PR-24: whole words only — never cut inside a word.
+  assert.equal(verifiedSubline('x'.repeat(120)), VERIFIED_SUBLINE)
+  const longLine = verifiedSubline('Experienced Computer Science Tutor | 12+ Years of Teaching | Making Technology Easy and Fun!')
+  assert.ok(longLine.length <= 90 && longLine.endsWith('…') && !/Fu…$/.test(longLine), longLine)
   const text = socialText('verified', data({ headline: null })).join('\n')
   assert.match(text, /I'm a Verified Tutor/)
   assert.match(text, /Get your profile verified → tutormint\.org/)
@@ -577,7 +580,9 @@ mainTest('the profile og:image never says Verified for an unverified tutor, neve
   // The unverified look's words.
   const d = data({ headline: null, tutorHeadline: 'Verified maths tutor with 10 years' })
   for (const line of bodyTextLines('profile', d)) assert.doesNotMatch(line, /verif/i, line)
-  assert.equal(subLineFor('profile', data({ tutorHeadline: 'Maths made simple' })), 'Maths made simple')
+  // PR-24: the short main-subject line, never the tagline.
+  assert.equal(subLineFor('profile', data({ tutorHeadline: 'Maths made simple' })), null)
+  assert.equal(subLineFor('profile', data({ tutorHeadline: 'Maths made simple', shortLine: 'Mathematics · 5+ years teaching' })), 'Mathematics · 5+ years teaching')
   // The route picks the look from the verified rule, and drops badges otherwise.
   const route = src('app/og/tutor/[slug]/route.tsx')
   assert.match(route, /template: verified \? 'verified' : 'profile'/)

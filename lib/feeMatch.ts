@@ -33,6 +33,8 @@ import {
   inFeeRange,
   likelyMember,
   parseFeeRange,
+  withShortfallTolerance,
+  amountCoversPrice,
   partialShort,
   relabelPatch,
   roundingOf,
@@ -47,7 +49,15 @@ const NOT_NOW = 'This is not working right now. Please try again in a few minute
 
 // ----------------------------------------------------------------- setting
 
+/** The range every matcher uses: the stored one widened down to
+ *  (fee price − Rs 15) — the PR-24 shortfall rule (lib/feeMatchCore). */
 export async function loadFeeRange(): Promise<FeeRange> {
+  const [stored, price] = await Promise.all([loadStoredFeeRange(), loadFeePrice()])
+  return withShortfallTolerance(stored, price)
+}
+
+/** The Owner's stored Fee match range, as set on Finance settings. */
+export async function loadStoredFeeRange(): Promise<FeeRange> {
   const admin = createAdminClient()
   if (!admin) return { ...FEE_MATCH_DEFAULT }
   const { data } = await admin.from('app_settings').select('key, value').in('key', [FEE_MIN_KEY, FEE_MAX_KEY])
@@ -70,7 +80,7 @@ export async function saveFeeRange(min: number, max: number, actor: Actor): Prom
   if (!admin) return { ok: false, error: NOT_NOW }
   const problem = feeRangeProblem(min, max, await loadFeePrice())
   if (problem) return { ok: false, error: problem }
-  const before = await loadFeeRange()
+  const before = await loadStoredFeeRange()
   const { error } = await admin.from('app_settings').upsert(
     [
       { key: FEE_MIN_KEY, value: String(min) },
@@ -400,7 +410,8 @@ export async function linkCreditToExisting(input: { transferId: string; paymentI
   if (r.state !== 'waiting') return { ok: false, status: 409, error: 'That payment already has a bank credit. Mark this one as a duplicate instead.' }
   const range = await loadFeeRange()
   const fee = r.planCode === 'verified'
-  if (fee ? !inFeeRange(c.amountPkr, range) : Math.abs(c.amountPkr - r.amountPkr) > 0.005) {
+  // PR-24: a plan credit up to Rs 15 short counts too (the bank's fee).
+  if (fee ? !inFeeRange(c.amountPkr, range) : !amountCoversPrice(c.amountPkr, r.amountPkr)) {
     return { ok: false, status: 409, error: fee ? `The credit is outside the fee match range (${rs(range.min)}–${rs(range.max)}).` : 'The credit is not the same amount as that payment.' }
   }
   const rounding = roundingOf(c.amountPkr, r.amountPkr)

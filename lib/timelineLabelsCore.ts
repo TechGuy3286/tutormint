@@ -84,6 +84,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   'tutor.unsuspend': 'Reinstated the tutor',
   'tutor.edit': 'Edited the tutor record',
   'tutor.slug': 'Changed the profile address',
+  'tutor.slug_fix': 'Fixed the profile address to match the name',
   'tutor.import': 'Added tutors by bulk import',
   'tutor.onboarding_done': 'Marked onboarding as done',
   'tutor.verification_removed': 'Removed the verification',

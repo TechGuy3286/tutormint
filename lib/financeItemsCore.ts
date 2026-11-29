@@ -196,3 +196,14 @@ export function pickFinanceGroup(v: string | null | undefined, counts: Record<Fi
 export function financeCards(view: MonthView, items: FinanceItem[]) {
   return { received: view.cards.received, inBank: view.cards.netSettled, attention: financeCounts(items).attention }
 }
+
+/**
+ * PR-24 (owner): Finance has ONE list. The bank credits shown on "Is the money
+ * in the bank?" (`shownCreditIds` — lib/depositViewCore unmatchedCreditShown)
+ * are not listed again; what is left needs attention and appears nowhere else
+ * (refund due, Finance alerts, held or mismatched credits, PayPro items, a
+ * receipt waiting). Every attention item is in exactly one of the two lists.
+ */
+export function otherFinanceItems(items: FinanceItem[], shownCreditIds: ReadonlySet<string>): FinanceItem[] {
+  return items.filter((i) => i.group === 'attention' && !(i.kind === 'credit' && i.creditId && shownCreditIds.has(i.creditId)))
+}

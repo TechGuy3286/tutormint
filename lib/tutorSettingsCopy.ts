@@ -164,6 +164,11 @@ export const CARDS: Record<string, { title: Bilingual; hint?: Bilingual }> = {
     title: { en: 'Home address', ur: '' },
     hint: { en: 'Private — only our verification team sees it.', ur: '' },
   },
+  // Main subject (PR-24, owner 29 Nov 2026). English only.
+  mainSubject: {
+    title: { en: 'Main subject', ur: '' },
+    hint: { en: 'Leads your profile title and your first subject.', ur: '' },
+  },
   // WhatsApp updates (PR-06, owner 18 Nov 2026). New text is English only.
   whatsappUpdates: {
     title: { en: 'WhatsApp updates', ur: '' },

@@ -20,6 +20,9 @@ function upgradeCode(subs: { plan_code: string | null; status: string | null; ex
 }
 import { absoluteUrl } from '@/lib/siteUrl'
 import { formatName } from '@/lib/formatName'
+import { readMainSubjects } from '@/lib/mainSubject'
+import { creativeShortLine, experienceYearsText } from '@/lib/mainSubjectCore'
+import { experienceLabel } from '@/lib/experienceLabel'
 import type { BannerTutor } from '@/app/api/admin/social/image/pieces'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
@@ -52,18 +55,20 @@ export type PostTutor = {
 export async function loadPostTutor(admin: Admin, slug: string, crop: CropAdjust = NO_ADJUST): Promise<PostTutor | null> {
   const { data: tp } = await admin
     .from('tutor_profiles')
-    .select('id, slug, full_name, headline, city, area, rating_avg, rating_count, avatar_url, experience_years, teaching_mode')
+    .select('id, slug, full_name, headline, bio, city, area, rating_avg, rating_count, avatar_url, experience_years, teaching_mode')
     .eq('slug', slug)
     .maybeSingle()
   if (!tp) return null
   const id = tp.id as string
+  // PR-24: the main subject leads the chips and the short line.
+  const main = (await readMainSubjects(admin, [id])).get(id) ?? null
 
   const [{ data: p }, facts, { data: listedRow }, { data: sub }, parts] = await Promise.all([
     admin.from('profiles').select('full_name, city, is_seed, is_team_account').eq('id', id).maybeSingle(),
     loadSocialTutorFacts(admin, id),
     admin.from('tutor_directory').select('id').eq('id', id).maybeSingle(),
     admin.from('subscriptions').select('plan_code, status, expires_at').eq('user_id', id).eq('status', 'active'),
-    resolveSubjectParts(admin, id, 3),
+    resolveSubjectParts(admin, id, 3, main?.name ?? null),
   ])
   const isFixture = !!p?.is_seed || !!p?.is_team_account
   const eligible = !isFixture && !!facts && socialEligible(facts)
@@ -84,6 +89,10 @@ export async function loadPostTutor(admin: Admin, slug: string, crop: CropAdjust
     experience_years: (tp.experience_years as number | null) ?? null,
     teaching_mode: (tp.teaching_mode as string | null) ?? null,
     gender: facts?.gender ?? null,
+    short_line: creativeShortLine(
+      main?.name ?? null,
+      experienceYearsText({ headline: tp.headline as string | null, bio: tp.bio as string | null, bandYears: (tp.experience_years as number | null) ?? null, band: experienceLabel }),
+    ),
   }
   return {
     tutor,

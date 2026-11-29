@@ -59,6 +59,40 @@ export function roundingOf(creditAmount: number, price: number): number {
   return Math.max(0, round2(creditAmount - price))
 }
 
+// ------------------------------------------- PR-24: the Rs 15 shortfall rule
+
+/**
+ * Owner decision (PR-24): a payment up to Rs 15 short of the price counts as
+ * paid — the bank took its fee — and the fee or plan activates. It is labelled
+ * "Bank fee — Rs X short" in Finance and Payments. More than Rs 15 short stays
+ * "Partial" for the Owner. One rule for auto-matching, the bank email reader
+ * (its credits go through the same auto-link), manual approval and the
+ * Backend Support receipt check. 15 counts; 16 does not.
+ */
+export const SHORTFALL_TOLERANCE_PKR = 15
+
+/** The stored range, widened down to (price − Rs 15) — the range every matcher uses. */
+export function withShortfallTolerance(r: FeeRange, price: number): FeeRange {
+  if (!(price > 0)) return { ...r }
+  return { min: Math.min(r.min, round2(price - SHORTFALL_TOLERANCE_PKR)), max: r.max }
+}
+
+/** 1–15 rupees short of the price → the shortfall (counts as paid); else null. */
+export function bankFeeShort(amount: number, price: number): number | null {
+  if (!(amount > 0) || !(price > 0)) return null
+  const short = round2(price - amount)
+  return short > 0.005 && short <= SHORTFALL_TOLERANCE_PKR + 0.005 ? short : null
+}
+
+export function bankFeeLabel(short: number): string {
+  return `Bank fee — Rs ${short.toLocaleString('en-PK', { maximumFractionDigits: 2 })} short`
+}
+
+/** A credit pays this price: from (price − Rs 15) up to the price plus `over`. */
+export function amountCoversPrice(amount: number, price: number, over = 0): boolean {
+  return amount >= price - SHORTFALL_TOLERANCE_PKR - 0.005 && amount <= price + over + 0.005
+}
+
 /** Below the range: how much short of the fee price it is, else null. */
 export function partialShort(amount: number, r: FeeRange, feePrice: number): number | null {
   if (!(amount > 0) || amount >= r.min - 0.005) return null

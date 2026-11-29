@@ -1,5 +1,6 @@
 import { loadTutorDocSummaries } from '@/lib/tutorDocSummaries'
 import { loadAvatarFacts } from '@/lib/memberAvatars'
+import { bankFeeLabel, bankFeeShort } from '@/lib/feeMatchCore'
 import type { AdminAvatarFacts } from '@/lib/adminAvatarCore'
 import type { DocSummaryKind } from '@/lib/tutorDocSummaryCore'
 import 'server-only'
@@ -579,6 +580,12 @@ function parentItemsFor(p: Record<string, unknown>, docs: Record<string, unknown
 
 // -------------------------------------------------------------- payments ---
 
+/** "Bank fee — Rs X short" when an approved amount is 1–15 below its price (PR-24). */
+function shortNoteFor(amount: number, price: number): string | null {
+  const short = bankFeeShort(amount, price)
+  return short === null ? null : bankFeeLabel(short)
+}
+
 export type QueuePaymentRow = {
   id: string
   /** Null when the payer account was hard-deleted (the payment is kept — owner,
@@ -626,6 +633,8 @@ export type QueuePaymentRow = {
   bankMatch: string | null
   /** PR-03: a rejected receipt the Owner reopened. */
   reopenedAt: string | null
+  /** PR-24: "Bank fee — Rs X short" on an approved payment up to Rs 15 short. */
+  shortNote?: string | null
   /** PR-11: the payer's account was erased on request — a grey "Deleted user" row. */
   erasedAt?: string | null
   /** PR-23: "Rejected by <staff> · <reason> · <date>" (null unless rejected). */
@@ -709,10 +718,11 @@ export async function loadPaymentQueue({
     pageAllIn<Record<string, unknown>, string>(userIds, (ids, from, to) =>
       admin.from('profiles').select('id, full_name, email, is_test_name, hidden_from_public, erased_at, role, is_team_account, is_seed').in('id', ids).order('id').range(from, to),
     ),
-    admin.from('plans').select('code, name, audience'),
+    admin.from('plans').select('code, name, audience, price_pkr'),
     pageAllIn<Record<string, unknown>, string>(reviewerIds, (ids, from, to) => admin.from('profiles').select('id, full_name').in('id', ids).order('id').range(from, to)),
   ])
   const planName = new Map((plans ?? []).map((p) => [p.code as string, p.name as string]))
+  const planPrice = new Map((plans ?? []).map((p) => [p.code as string, Number(p.price_pkr) || 0]))
   const planAudience = new Map((plans ?? []).map((p) => [p.code as string, (p.audience as string | null) ?? null]))
   const reviewerName = new Map(reviewers.map((r) => [r.id as string, formatName(r.full_name as string | null) || null]))
   const staffOrTest = new Map(
@@ -748,6 +758,7 @@ export async function loadPaymentQueue({
       createdAt: p.created_at as string,
       hasMember: !!member && !!member.name,
       isTestAccount: member?.test ?? false,
+      systemClosed: p.status === 'rejected' && !p.reviewed_by,
     }
     const bucket = paymentBucket(facts, nowMs)
     const row: Classified = {
@@ -785,6 +796,8 @@ export async function loadPaymentQueue({
       waitingReview: bucket.waiting,
       bankMatch: null,
       reopenedAt: (p.reopened_at as string | null) ?? null,
+      // PR-24: an approved payment up to Rs 15 short of the price (the bank's fee).
+      shortNote: p.status === 'approved' ? shortNoteFor(Number(p.amount_pkr), planPrice.get(p.plan_code as string) ?? 0) : null,
       rejectedLine:
         p.status === 'rejected'
           ? rejectionLine({ byName: p.reviewed_by ? (reviewerName.get(p.reviewed_by as string) ?? null) : null, reason: (p.rejection_reason as string | null) ?? null, at: (p.reviewed_at as string | null) ?? null })
@@ -802,7 +815,7 @@ export async function loadPaymentQueue({
     classified.push(row)
   }
 
-  const counts: PaymentQueueCounts = { ...empty, unpaidChips: { waiting: 0, rejected: 0, started: 0, refunded: 0 } }
+  const counts: PaymentQueueCounts = { ...empty, unpaidChips: { waiting: 0, rejected: 0, started: 0, refunded: 0, duplicate: 0 } }
   for (const r of classified) {
     if (r.waiting) counts.waiting += 1
     if (r.nameless && !showHidden) continue
@@ -1414,7 +1427,7 @@ export function withoutAmounts(rows: QueuePaymentRow[], opts: { keepAwaiting?: b
   // check a receipt against a figure they are not shown. Nothing else.
   return rows.map((r) =>
     opts.keepAwaiting && receiptUnderReview({ status: r.status, provider: r.provider, screenshot_path: r.hasScreenshot ? 'y' : null, reference: r.payerReference })
-      ? { ...r, refundedAmountPkr: null }
-      : { ...r, amountPkr: null, refundedAmountPkr: null },
+      ? { ...r, refundedAmountPkr: null, shortNote: null }
+      : { ...r, amountPkr: null, refundedAmountPkr: null, shortNote: null },
   )
 }

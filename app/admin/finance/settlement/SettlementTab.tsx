@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { loadGatewayHealth } from '@/lib/payments/gatewaySettings'
 import { loadSettlement, type SettlementView } from '@/lib/settlement'
 import { loadSettlementsBoard } from '@/lib/settlementMatch'
-import { financeCards, financeCounts, financeItems, pickFinanceGroup, type FinanceGroup } from '@/lib/financeItemsCore'
+import { financeCards, financeCounts, financeItems, otherFinanceItems, pickFinanceGroup, type FinanceGroup } from '@/lib/financeItemsCore'
+import { unmatchedCreditShown } from '@/lib/depositViewCore'
 import { pageSlice, shownCount } from '@/lib/adminPagingCore'
 import { pkDayKey } from '@/lib/datetime'
 import Link from 'next/link'
@@ -52,7 +53,14 @@ export default async function SettlementTab({ sp, extra }: { sp: { from?: string
   const counts = financeCounts(allItems)
   const cards = board ? financeCards(board.view, allItems) : null
   const group: FinanceGroup = pickFinanceGroup(sp.f, counts)
-  const page = pageSlice(allItems.filter((i) => i.group === group), shownCount(sp.n))
+  // PR-24: ONE list — the unmatched bank money is on "Is the money in the
+  // bank?" above; this board keeps only what nothing else shows.
+  const shownCredits = new Set(
+    (board?.view.credits ?? [])
+      .filter((c) => unmatchedCreditShown({ state: c.state, isPaypro: c.isPaypro, personal: c.personal, category: c.category ?? null, amountPkr: c.amountPkr }))
+      .map((c) => c.id),
+  )
+  const page = pageSlice(otherFinanceItems(allItems, shownCredits), shownCount(sp.n))
   // PR-11: an erased member on a shown row reads "Deleted user · erased <date>".
   const erased = await loadErasedAt(page.rows.map((i) => i.member?.id))
   for (const i of page.rows) if (i.member && erased[i.member.id]) i.member = { id: i.member.id, name: 'Deleted user', erasedAt: erased[i.member.id] }
@@ -113,6 +121,7 @@ export default async function SettlementTab({ sp, extra }: { sp: { from?: string
           counts={counts}
           cards={cards!}
           group={group}
+          compact
           detailsOpen={ranged || sp.show === 'details'}
           details={
             <>

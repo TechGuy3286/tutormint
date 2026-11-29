@@ -4,6 +4,7 @@ import { serverError } from '@/lib/errorResponse'
 import { createClient } from '@/lib/supabase/server'
 import { recomputeCompletion } from '@/lib/completion'
 import { ensureTutorSlug } from '@/lib/tutorSlug'
+import { refreshMainSubjectSoon } from '@/lib/mainSubject'
 import { logActivity } from '@/lib/activityLog'
 import { labelsForMasterIdsServer } from '@/lib/taxonomyServer'
 import { subjectLimitRefusal } from '@/lib/subjectLimit'
@@ -153,6 +154,7 @@ export async function POST(request: Request) {
     }
   }
 
+  await refreshMainSubjectSoon(user.id) // PR-24: before the address helper reads it
   await ensureTutorSlug(user.id)
   await recomputeCompletion(user.id)
   // "Onboarding done" only when every required step is answered.

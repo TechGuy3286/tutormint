@@ -5,7 +5,7 @@ import { Mail, MapPin, MessageCircle, Star } from 'lucide-react'
 import Breadcrumbs from '@/components/Breadcrumbs'
 import { pageTitle } from '@/lib/seo'
 import { getSupportContact, whatsappHref, formatSupportWhatsApp } from '@/lib/support'
-import { PUBLIC_LOCATION, WORK_ONLINE_LINE, googleBusinessUrl, googleReviewUrl } from '@/lib/siteIdentity'
+import { PUBLIC_LOCATION, WORK_ONLINE_LINE, SUPPORT_HOURS_LINE, googleBusinessUrl, googleReviewUrl } from '@/lib/siteIdentity'
 import { CONTACT_WHO } from '@/lib/contactFormCore'
 import ContactForm from './ContactForm'
 
@@ -56,7 +56,8 @@ export default async function ContactPage() {
           <MapPin aria-hidden size={16} /> {PUBLIC_LOCATION}
         </p>
         <p>{WORK_ONLINE_LINE}</p>
-        {contact.hours && <p className="text-xs text-gray-600">{contact.hours}</p>}
+        {/* PR-24: one hours line, the same as the Google Business Profile. */}
+        <p className="text-xs font-bold text-gray-600" data-support-hours="">{SUPPORT_HOURS_LINE}</p>
         <div className="flex flex-wrap gap-2 pt-1">
           <a href={googleBusinessUrl()} target="_blank" rel="noopener noreferrer" className={`${btn} border border-gray-200 text-tm-navy hover:border-tm-navy`}>
             <MapPin aria-hidden size={15} />

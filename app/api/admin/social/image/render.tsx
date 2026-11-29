@@ -278,7 +278,7 @@ function planAt(p: BannerParams, k: number) {
   const sub = subLineFor(template, data)
   let subFit = sub ? fitWords(plainWords(sub), { max: z.sub, min: Math.round(z.sub * 0.8), weight: 500, maxWidth: textW, maxLines: z.subLines }) : null
 
-  const nameFit = fitWords(plainWords(data.name || 'Tutor'), { max: z.nameMax, min: z.nameMin, weight: 800, maxWidth: textW, maxLines: 2 })
+  const nameFit = fitWords(plainWords(data.name || 'Tutor'), { max: z.nameMax, min: z.nameMin, weight: 800, maxWidth: textW, maxLines: 2, noCut: true })
 
   const subjects = subjectLabels(data.subjects)
   const city = data.city?.trim() || null

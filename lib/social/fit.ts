@@ -56,7 +56,18 @@ export type Fitted = { size: number; lines: Word[][] }
  */
 export function fitWords(
   words: Word[],
-  opts: { max: number; min: number; weight: Weight; maxWidth: number; maxLines: number; tail?: number },
+  opts: {
+    max: number
+    min: number
+    weight: Weight
+    maxWidth: number
+    maxLines: number
+    tail?: number
+    /** PR-24: names and subjects are never shortened — they shrink further
+     *  (down to `floor`) until they fit instead. */
+    noCut?: boolean
+    floor?: number
+  },
 ): Fitted {
   const { max, min, weight, maxWidth, maxLines, tail = 0 } = opts
   const step = Math.max(1, Math.round(max / 40))
@@ -77,15 +88,43 @@ export function fitWords(
       return { size, lines: best }
     }
   }
-  // Still too long at the smallest size: keep what fits and end with "…".
-  const lines = wrapWords(words, min, weight, maxWidth, tail).slice(0, maxLines)
+  // PR-24: text is never cut inside a word. Below `min`, a name or subject
+  // keeps shrinking until it fits whole; other text shrinks only until its
+  // widest word fits, then ends at a whole word with "…".
+  const floor = Math.max(6, Math.round(opts.floor ?? (opts.noCut ? min * 0.5 : min * 0.75)))
+  const fitsAt = (size: number) => {
+    const lines = wrapWords(words, size, weight, maxWidth, tail)
+    return lines.length <= maxLines && Math.max(...words.map((w) => textWidth(w.text, size, weight))) <= maxWidth
+  }
+  if (opts.noCut) {
+    let s = min - 1
+    while (s > floor && !fitsAt(s)) s--
+    return { size: s, lines: wrapWords(words, s, weight, maxWidth, tail) }
+  }
+  let size = min
+  while (size > floor && Math.max(...words.map((w) => textWidth(w.text + '…', size, weight))) > maxWidth) size--
+  const lines = wrapWords(words, size, weight, maxWidth, tail).slice(0, maxLines)
   const last = lines[lines.length - 1]
-  while (last.length > 1 && textWidth(last.map((w) => w.text).join(' ') + '…', min, weight) > maxWidth) last.pop()
+  while (last.length > 1 && textWidth(last.map((w) => w.text).join(' ') + '…', size, weight) > maxWidth) last.pop()
   const end = last[last.length - 1]
-  let t = end.text
-  while (t.length > 1 && textWidth(last.slice(0, -1).map((w) => w.text).concat(t + '…').join(' '), min, weight) > maxWidth) t = t.slice(0, -1)
-  last[last.length - 1] = { ...end, text: t + '…' }
-  return { size: min, lines }
+  last[last.length - 1] = { ...end, text: end.text.replace(/[,;:.!?|·–—-]+$/, '') + '…' }
+  return { size, lines }
+}
+
+/** Whole words only, at most `max` characters, ending "…" when shortened
+ *  (PR-24 — never "Easy and Fu"). Punctuation before the "…" is dropped. */
+export function clipWords(text: string | null | undefined, max: number): string {
+  const t = (text ?? '').replace(/\s+/g, ' ').trim()
+  if (t.length <= max) return t
+  const words = t.split(' ')
+  let out = ''
+  for (const w of words) {
+    const next = out ? `${out} ${w}` : w
+    if (next.length + 1 > max) break
+    out = next
+  }
+  if (!out) return ''
+  return out.replace(/[\s,;:.!?|·–—-]+$/, '') + '…'
 }
 
 /** True when two lines break inside a run of accent words. */

@@ -91,6 +91,7 @@ export function adminActionLabel(action: string | null | undefined): string {
     'tutor.unsuspend': 'Reinstated a tutor',
     'tutor.import': 'Imported tutors',
     'tutor.slug': 'Changed a profile address',
+    'tutor.slug_fix': 'Fixed a profile address (name changed)',
     'parent.verify.approve': 'Approved parent verification',
     'parent.verify.reject': 'Rejected parent verification',
     'job.post': 'Posted a tuition',

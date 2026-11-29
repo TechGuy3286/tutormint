@@ -162,6 +162,8 @@ type TextOpts = {
   color: string
   accent?: string
   align?: 'center' | 'flex-start'
+  /** PR-24: a name is never shortened — it shrinks to fit instead. */
+  noCut?: boolean
   /** Drawn after the last word (a tick). `factor` = its width in em. */
   tail?: { factor: number; draw: (size: number) => ReactNode }
 }
@@ -177,6 +179,7 @@ function textBlock(words: Word[], o: TextOpts): Block & { size: number } {
     maxWidth: Math.floor(o.width * 0.97),
     maxLines: o.maxLines,
     tail: o.tail ? o.tail.factor * o.size : 0,
+    noCut: o.noCut,
   })
   const size = fit.size
   const space = textWidth(' ', size, weight)
@@ -248,6 +251,11 @@ function chipsBlock(labels: string[], o: { size: number; width: number; theme: T
   }
   while (lines.length > maxLines && list.length > 1) {
     list = list.slice(0, -1)
+    lines = layout(size, list)
+  }
+  // PR-24: a subject is never cut — a chip wider than the box shrinks instead.
+  while (size > 8 && list.some((l) => chipWidth(l, size) > o.width)) {
+    size -= 1
     lines = layout(size, list)
   }
   const rowH = Math.round(size * 1.15 + 2 * size * 0.34) + 2
@@ -443,7 +451,7 @@ function split(p: BannerParams) {
         logoBlock(Math.round(z(40)), p, theme, colW, align),
         textBlock(headWords(head), { size: z(isStory ? 84 : 78), maxLines: 3, width: colW, color: theme.fg, accent: theme.accent, align, lh: 1.06 }),
         sub ? textBlock(plainWords(sub), { size: z(25), weight: 500, maxLines: 2, width: colW, color: theme.muted, align, lh: 1.3 }) : null,
-        textBlock(plainWords(data.name || 'Tutor'), { size: z(isStory ? 60 : 52), maxLines: 2, width: colW, color: theme.fg, align, lh: 1.1 }),
+        textBlock(plainWords(data.name || 'Tutor'), { noCut: true, size: z(isStory ? 60 : 52), maxLines: 2, width: colW, color: theme.fg, align, lh: 1.1 }),
         chipsBlock(subjects, { size: z(27), width: colW, theme, align, maxLines: isStory ? 2 : 3 }),
         cityBlock(city, { size: z(25), width: colW, color: theme.fg, pin: theme.accent, align }),
         ctaBlock(p.cta ?? ctaParts('split', data), { size: z(25), width: colW, theme, align }),
@@ -521,7 +529,7 @@ function idcard(p: BannerParams) {
         const innerW = cardW - 2 * pad
         const infoW = isStory ? innerW : innerW - photo - Math.round(z(28))
         const infoAlign = isStory ? 'center' : 'flex-start'
-        const name = textBlock(plainWords(data.name || 'Tutor'), { size: z(isStory ? 54 : 44), maxLines: 2, width: infoW, color: NAVY, align: infoAlign, lh: 1.1 })
+        const name = textBlock(plainWords(data.name || 'Tutor'), { noCut: true, size: z(isStory ? 54 : 44), maxLines: 2, width: infoW, color: NAVY, align: infoAlign, lh: 1.1 })
         const subj = subjects.map((l) =>
           textBlock(plainWords(l), { size: z(24), min: z(18), weight: 700, maxLines: 1, width: infoW, color: SLATE, align: infoAlign, lh: 1.3 }),
         )
@@ -609,7 +617,7 @@ function quote(p: BannerParams) {
       const z = (n: number) => n * s * k
       const ring = Math.round(z(isWide ? 150 : 170))
       const nameW = c.w - ring - Math.round(z(26))
-      const name = textBlock(plainWords(data.name || 'Tutor'), { size: z(40), maxLines: 2, width: nameW, color: theme.fg, align, lh: 1.1 })
+      const name = textBlock(plainWords(data.name || 'Tutor'), { noCut: true, size: z(40), maxLines: 2, width: nameW, color: theme.fg, align, lh: 1.1 })
       const cityB = cityBlock(city, { size: z(24), width: nameW, color: theme.muted, pin: theme.accent, align })
       const whoH = Math.max(ring, name.h + (cityB ? cityB.h + Math.round(z(6)) : 0))
       const who: Block = {
@@ -662,14 +670,14 @@ function subject(p: BannerParams) {
         ? [
             logoBlock(Math.round(z(40)), p, theme, colW, align),
             textBlock(plainWords(head.text), { size: z(60), maxLines: 3, width: colW, color: theme.fg, align, lh: 1.08 }),
-            textBlock(plainWords(data.name || 'Tutor'), { size: z(40), maxLines: 2, width: colW, color: theme.accent, align, lh: 1.1 }),
+            textBlock(plainWords(data.name || 'Tutor'), { noCut: true, size: z(40), maxLines: 2, width: colW, color: theme.accent, align, lh: 1.1 }),
             ctaBlock(p.cta ?? ctaParts('subject', data), { size: z(25), width: colW, theme, align }),
           ]
         : [
             logoBlock(Math.round(z(40)), p, theme, c.w, align),
             { h: ring, node: <FramedPhoto src={photoSrc(p)} size={ring} theme={theme} verified={c.verified} /> },
             textBlock(plainWords(head.text), { size: z(56), maxLines: 2, width: c.w, color: theme.fg, align, lh: 1.08 }),
-            textBlock(plainWords(data.name || 'Tutor'), { size: z(38), maxLines: 2, width: c.w, color: theme.accent, align, lh: 1.1 }),
+            textBlock(plainWords(data.name || 'Tutor'), { noCut: true, size: z(38), maxLines: 2, width: c.w, color: theme.accent, align, lh: 1.1 }),
             ctaBlock(p.cta ?? ctaParts('subject', data), { size: z(25), width: c.w, theme, align }),
           ]
       return { blocks, gap: Math.round(z(18)), ring }
@@ -724,7 +732,7 @@ function group(p: BannerParams) {
       const textH = Math.round(nameSize * 1.1) * 2 + Math.round(subSize * 1.3) + Math.round(z(10))
       const ring = Math.max(60, Math.min(cellW - 8, Math.floor((height - (rows - 1) * rowGap) / rows - textH)))
       const cells = tutors.map((t) => {
-        const name = textBlock(plainWords(t.name || 'Tutor'), { size: nameSize, min: nameSize * 0.75, maxLines: 2, width: cellW, color: theme.fg, align: 'center', lh: 1.1 })
+        const name = textBlock(plainWords(t.name || 'Tutor'), { noCut: true, size: nameSize, min: nameSize * 0.75, maxLines: 2, width: cellW, color: theme.fg, align: 'center', lh: 1.1 })
         const sub = t.subject ? textBlock(plainWords(t.subject), { size: subSize, min: subSize * 0.8, weight: 700, maxLines: 1, width: cellW, color: theme.muted, align: 'center', lh: 1.3 }) : null
         return (
           <div key={t.slug} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: cellW, gap: Math.round(z(5)) }}>
@@ -807,7 +815,7 @@ function justverified(p: BannerParams) {
             tail: { factor: 0.9, draw: (size) => <Tick size={Math.round(size * 0.8)} color={theme.accent} stroke={3.8} /> },
           }),
           { h: Math.round(z(8)), node: <div style={{ display: 'flex', width: Math.round(z(120)), height: Math.round(z(8)), borderRadius: 99, background: BRAND.gold }} /> },
-          textBlock(plainWords(data.name || 'Tutor'), { size: z(c.format === 'story' ? 66 : 54), maxLines: 2, width: c.w, color: theme.fg, align, lh: 1.1 }),
+          textBlock(plainWords(data.name || 'Tutor'), { noCut: true, size: z(c.format === 'story' ? 66 : 54), maxLines: 2, width: c.w, color: theme.fg, align, lh: 1.1 }),
           chipsBlock(subjects, { size: z(26), width: c.w, theme, align, maxLines: 2 }),
           ctaBlock(p.cta ?? ctaParts('justverified', data), { size: z(26), width: c.w, theme, align }),
         ]
@@ -863,7 +871,7 @@ function polaroid(p: BannerParams) {
       // The rotated print's box.
       const bw = Math.ceil(w * TILT_COS + h * TILT_SIN)
       const bh = Math.ceil(h * TILT_COS + w * TILT_SIN)
-      const name = textBlock(plainWords(data.name || 'Tutor'), { size: nameRoom * 0.6, min: nameRoom * 0.34, hand: true, maxLines: 1, width: photo, color: NAVY, align: 'center', lh: 1.1 })
+      const name = textBlock(plainWords(data.name || 'Tutor'), { noCut: true, size: nameRoom * 0.6, min: nameRoom * 0.34, hand: true, maxLines: 1, width: photo, color: NAVY, align: 'center', lh: 1.1 })
       return {
         h: bh,
         node: (

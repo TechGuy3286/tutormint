@@ -1,4 +1,5 @@
 import { BRAND, NEUTRAL } from '@/lib/brand'
+import { JAKARTA_WIDTHS } from '@/lib/social/fonts'
 import type { BadgeName } from '@/lib/planBadges'
 import { SOCIAL_MARKS } from '@/lib/social/marks'
 import { CAVEAT_700_B64, JAKARTA_500_B64, JAKARTA_700_B64, JAKARTA_800_B64 } from '@/lib/social/fonts'
@@ -57,6 +58,9 @@ export type BannerTutor = {
   /** The profile gender — picks the grey silhouette when there is no photo
    *  (a hidden photo arrives here as null; see the routes). */
   gender?: string | null
+  /** PR-24: "<Main subject> · <N> years teaching" — the creatives' line in
+   *  place of the full tagline (lib/mainSubjectCore creativeShortLine). */
+  short_line?: string | null
 }
 
 export type BannerParams = {
@@ -100,6 +104,7 @@ export function toData(p: BannerParams): SocialData {
     slug: p.tutor.slug,
     name: p.tutor.full_name,
     tutorHeadline: p.tutor.headline,
+    shortLine: p.tutor.short_line ?? null,
     badges: p.badges,
     subjects: p.subjects,
     ratingAvg: p.tutor.rating_avg,
@@ -178,12 +183,18 @@ export const SUB_LH = 1.3
 
 // --- small pieces --------------------------------------------------------------
 
-// "TutorMint" is one word rendered as two coloured runs; satori inserts a
-// word-space (~0.273em) between them that a negative right margin pulls back.
+// "TutorMint" is one word rendered as two coloured runs; satori puts a word
+// space between them. PR-24: the pull-back is a little under that space
+// (Jakarta 800, 0.18em − 0.06em) — the old 0.273em pulled "Mint" over the "r" ("TutoMint").
+export function wordmarkPullback(size: number): number {
+  // A little under one space, so the r and the M never touch (checked by eye
+  // at 40, 60 and 120 px; the letters' own side bearings give the normal gap).
+  return Math.round(size * ((JAKARTA_WIDTHS[800][' '] ?? 0.18) - 0.06))
+}
 export function Wordmark({ size, dark }: { size: number; dark: boolean }) {
   return (
     <div style={{ display: 'flex', alignItems: 'baseline' }}>
-      <div style={{ fontSize: size, fontWeight: 800, color: dark ? BRAND.white : BRAND.black, marginRight: -Math.round(size * 0.273) }}>Tutor</div>
+      <div style={{ fontSize: size, fontWeight: 800, color: dark ? BRAND.white : BRAND.black, marginRight: -wordmarkPullback(size) }}>Tutor</div>
       <div style={{ fontSize: size, fontWeight: 800, color: dark ? MINT : BRAND.red }}>Mint</div>
     </div>
   )
@@ -453,7 +464,11 @@ export function fitChipRow(subjects: string[], city: string | null, base: number
       if (w <= maxWidth) return { size, shown }
     }
   }
-  return { size: Math.round(base * 0.7), shown: subjects.slice(0, 1) }
+  // PR-24: a subject is never cut — the first chip shrinks until it fits.
+  let size = Math.round(base * 0.7)
+  const one = subjects.slice(0, 1)
+  while (size > 8 && one.length && chipWidth(one[0], size) + (city ? size * 0.9 + cityWidth(size) : 0) > maxWidth) size--
+  return { size, shown: one }
 }
 
 export function CtaPill({ label, site, size, theme }: { label: string; site: string; size: number; theme: Theme }) {

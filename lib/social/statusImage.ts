@@ -59,7 +59,7 @@ export async function renderStatusImage(admin: Admin, tutorId: string, urlKey: s
     template: 'verified',
     qrDataUri,
     profileUrl: post.profileUrl,
-    headline: '',
+    headline: post.tutor.short_line ?? '',
     logoDataUri,
     verified: true,
     statusPlan: plan,

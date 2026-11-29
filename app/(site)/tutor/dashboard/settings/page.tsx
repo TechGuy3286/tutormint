@@ -37,6 +37,7 @@ import { L } from '@/lib/onboarding/copy'
 import TimeSlotGrid from '@/components/forms/TimeSlotGrid'
 import { availabilityToSlots, slotsToAvailabilityList, formatSlots, type DaySlot } from '@/lib/timeSlots'
 import SubjectLevelEditor from '@/components/tutor/SubjectLevelEditor'
+import MainSubjectCard from '@/components/tutor/MainSubjectCard'
 import TutorCitiesEditor, { type CitiesState } from '@/components/tutor/TutorCitiesEditor'
 import CredentialEditor, { type Credential } from '@/components/tutor/CredentialEditor'
 import { parseCredential, serializeCredential } from '@/lib/degrees'
@@ -809,6 +810,15 @@ export default function TutorSettingsPage() {
   ];
 
   const step2Base: CardDesc[] = [
+    {
+      // PR-24: chosen from the profile; the tutor may pick another. Always set.
+      key: 'mainSubject',
+      status: 'completed',
+      icon: <BookOpen size={20} aria-hidden />,
+      collapsible: true,
+      summary: 'Chosen from your profile — or pick your own',
+      body: <MainSubjectCard />,
+    },
     {
       key: 'about',
       status: headline.trim() && bio.trim() ? 'completed' : 'missing',

@@ -10,7 +10,7 @@ import { bankDetailsComplete } from '@/lib/payments/receiptCore'
 import { loadReaderState } from '@/lib/bankEmailReader'
 import { readerFailingAlert } from '@/lib/bankEmailCore'
 import { loadPayproCutoff } from '@/lib/payments/payproCutoff'
-import { loadFeePrice, loadFeeRange } from '@/lib/feeMatch'
+import { loadFeePrice, loadStoredFeeRange } from '@/lib/feeMatch'
 import { loadPayproSettlement } from '@/lib/payproSettlement'
 import PayproSettlementCard from '@/components/admin/PayproSettlementCard'
 import { PAYMENT_SETTINGS_SECTIONS } from '@/lib/paymentSettingsCore'
@@ -43,7 +43,7 @@ export default async function PaymentSettingsPage() {
     getGatewaySettings(),
     loadReaderState(),
     loadPayproCutoff(),
-    loadFeeRange(),
+    loadStoredFeeRange(),
     loadFeePrice(),
     loadPayproSettlement().catch(() => null),
     (async () => {

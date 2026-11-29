@@ -5,13 +5,15 @@
 // handling; it is never stored. Dragged TEXT is left to the textarea.
 // Pure rules only, so scripts/test-image-drop.ts can run them without a browser.
 
-/** Drop accepts PNG, JPG/JPEG and WebP only (the button also tries phone HEIC). */
-export const DROP_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
-const DROP_EXT_RE = /\.(png|jpe?g|webp)$/i
+/** Drop accepts PNG, JPG/JPEG, WebP and (PR-24) iPhone HEIC/HEIF — the same
+ *  readImage() turns a HEIC into an upright JPEG in the browser, exactly as the
+ *  button does (where the browser can open it; else the same plain message). */
+export const DROP_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence'] as const
+const DROP_EXT_RE = /\.(png|jpe?g|webp|heic|heif)$/i
 
 export const DROP_OVERLAY = 'Drop the screenshot or poster here'
 export const DROP_ZONE_LABEL = 'Paste a post — or drop a screenshot or poster here'
-export const DROP_NOT_IMAGE = "That file isn't a picture. Drop a screenshot or poster (PNG, JPG or WebP)."
+export const DROP_NOT_IMAGE = "That file isn't a picture. Drop a screenshot or poster (PNG, JPG, WebP or iPhone HEIC)."
 export const DROP_FIRST_ONLY = 'More than one file was dropped — the first picture was used.'
 
 export type DropFile = { type: string; name: string }

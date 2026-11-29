@@ -34,6 +34,8 @@ import { docDecider } from '@/lib/docDecisionCore'
 import { cnicNameDiffers } from '@/lib/memberNamesCore'
 import { nameOwnerOnly } from '@/lib/nameEditCore'
 import ProfileShareButtons from '@/components/admin/ProfileShareButtons'
+import FixAddressButton from '@/components/admin/FixAddressButton'
+import { showFixAddress } from '@/lib/slugFixCore'
 import { profileShareState } from '@/lib/profileShareCore'
 import { withShareMessages } from '@/lib/profileShare'
 import { loadUnifiedTimeline } from '@/lib/memberTimeline'
@@ -496,6 +498,10 @@ export default async function AdminMemberPage({
                   </span>
                 )}
                 <ProfileShareButtons share={share} />
+                {/* PR-24: the Owner's Fix address when the name no longer matches the address. */}
+                {showFixAddress({ isOwner: actor.adminRole === 'owner', isTutor, erased: !!profile.erased_at, slug: (tutor?.slug as string | null) ?? null, name: formatName(profile.full_name as string | null) }) && (
+                  <FixAddressButton tutorId={id} slug={tutor!.slug as string} />
+                )}
                 {statusImage?.allowed && statusImage.key && roleSatisfies(actor.adminRole, SCREEN_ACCESS.statusImage) && (
                   <SendStatusImageButton memberId={id} name={formatName(profile.full_name as string | null)} imageKey={statusImage.key} />
                 )}

@@ -45,6 +45,10 @@ const clean = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').t
 export const DEFAULT_PICTURE_VERSION = 2
 
 /** The key: a short FNV-1a hash of every fact the image shows. */
+/** PR-24: the drawing itself changed (the TutorMint wordmark, whole-word text,
+ *  the main-subject line), so every image gets a new address once. */
+export const IMAGE_RENDER_VERSION = 2
+
 export function imageVersionKey(p: ImageProfileFacts, d: ImageDrawFacts): string {
   const crop = d.crop ?? { zoom: 1, x: 0, y: 0 }
   const facts = [
@@ -61,6 +65,7 @@ export function imageVersionKey(p: ImageProfileFacts, d: ImageDrawFacts): string
     d.variant ?? 0,
     [crop.zoom, crop.x, crop.y],
     ...(p.plan && p.plan !== 'verified' ? [`plan-${p.plan}`] : []),
+    `r${IMAGE_RENDER_VERSION}`,
   ]
   const key = JSON.stringify(facts)
   let h = 0x811c9dc5

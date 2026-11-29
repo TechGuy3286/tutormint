@@ -71,16 +71,18 @@ type TutorFlags = {
   is_team_account: boolean | null
   is_test_name: boolean | null
   hidden_from_public: boolean | null
+  /** PR-24: an erased tutor is history only — never on the board or in a count. */
+  erased_at?: string | null
 }
 
 /** The People rule, for an applicant. */
 export function applicantExcluded(p: TutorFlags | undefined): boolean {
   if (!p) return true
-  return p.role === 'admin' || !!p.is_seed || !!p.is_team_account || !!p.is_test_name || !!p.hidden_from_public
+  return p.role === 'admin' || !!p.is_seed || !!p.is_team_account || !!p.is_test_name || !!p.hidden_from_public || !!p.erased_at
 }
 
 const APP_COLS = 'id, job_id, tutor_id, stage, stage_changed_at, stage_changed_by_name, created_at, withdrawn_at, worked_at, worked_by_name'
-const FLAG_COLS = 'id, role, is_seed, is_team_account, is_test_name, hidden_from_public'
+const FLAG_COLS = 'id, role, is_seed, is_team_account, is_test_name, hidden_from_public, erased_at'
 
 /** Every counted application, with the tuition's owner. */
 async function loadCounted(admin: Admin, jobIds?: string[]) {
@@ -99,8 +101,9 @@ async function loadCounted(admin: Admin, jobIds?: string[]) {
   // board, its badges and the Overview to-do — the People rule
   // (erase_requested) that lib/counts uses, so the date chips and the board
   // agree. Nothing is changed in the database; a cancelled erase brings the
-  // applications back on the next load. Erased ('done') tutors stay as grey
-  // "Deleted user" rows.
+  // applications back on the next load. PR-24 (owner): an erased ('done')
+  // tutor is out too (applicantExcluded reads erased_at) — their applications
+  // are history only, on the tuition's own admin page, never To do or a count.
   const eraseScheduled = new Set(
     (
       await pageAllIn<{ id: string; member_id: string }, string>(tutorIds, (ids, from, to) =>
