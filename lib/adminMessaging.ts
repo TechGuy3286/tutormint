@@ -293,10 +293,12 @@ export async function sendAdminMessage(params: {
 
   const { data: member } = await admin
     .from('profiles')
-    .select('id, full_name, phone_number, whatsapp, email, role')
+    .select('id, full_name, phone_number, whatsapp, email, role, erased_at')
     .eq('id', params.memberId)
     .maybeSingle()
   if (!member) return { ok: false, status: 404, error: 'Member not found.' }
+  // PR-23: an erased member is never messaged.
+  if ((member as { erased_at?: string | null }).erased_at) return { ok: false, status: 409, error: 'This account was erased at the member’s request. Its page is read-only.' }
 
   // For WhatsApp we need a number the member actually gave. Prefer their stated
   // WhatsApp number, fall back to their mobile; refuse if there is neither.

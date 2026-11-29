@@ -8,9 +8,13 @@ import { pageAll, pageAllIn } from '@/lib/pageAll'
 import {
   defaultPaymentFilter,
   isNamelessPayment,
+  isUnpaidChip,
   paymentBucket,
+  rejectionLine,
   sortPayments,
+  unpaidChipOf,
   type PaymentFilter,
+  type UnpaidChip,
   type PaymentFilterFacts,
 } from '@/lib/paymentFiltersCore'
 import { parentsAwaitingReview } from '@/lib/parentDocuments'
@@ -624,6 +628,21 @@ export type QueuePaymentRow = {
   reopenedAt: string | null
   /** PR-11: the payer's account was erased on request — a grey "Deleted user" row. */
   erasedAt?: string | null
+  /** PR-23: "Rejected by <staff> · <reason> · <date>" (null unless rejected). */
+  rejectedLine?: string | null
+}
+
+/** PR-23: the Paid / Completed total broken down so it adds up exactly (Owner
+ *  only — counts, never rupees). */
+export type PaidBreakdown = {
+  total: number
+  tutorFees: number
+  tutorPlans: number
+  parentPlans: number
+  /** Staff, test, erased or no-account payers. */
+  excluded: number
+  /** Of the tutor fees: paid by a tutor who is Verified now (fee + CNIC approved). */
+  tutorFeesVerified: number
 }
 
 export type PaymentQueueCounts = {
@@ -634,6 +653,8 @@ export type PaymentQueueCounts = {
   waiting: number
   /** Nameless rows left out of the chosen filter (after the search). */
   hidden: number
+  /** PR-23: the Unpaid chips (after the search and the hidden rule). */
+  unpaidChips?: Record<UnpaidChip, number>
 }
 
 /**
@@ -650,9 +671,15 @@ export async function loadPaymentQueue({
   limit = QUEUE_PAGE,
   showHidden = false,
   nowMs = Date.now(),
+  unpaidChip,
+  withBreakdown = false,
 }: {
   /** 'paid' | 'unpaid'; anything else is chosen by defaultPaymentFilter. */
   filter: string
+  /** PR-23: the Unpaid chip (default: Waiting for approval). */
+  unpaidChip?: string | null
+  /** PR-23: work out the Paid breakdown (the Owner's view). */
+  withBreakdown?: boolean
   search?: string
   cursor?: string | null
   limit?: number
@@ -662,13 +689,13 @@ export async function loadPaymentQueue({
   const empty = { paid: 0, unpaid: 0, waiting: 0, hidden: 0 }
   const admin = createAdminClient()
   if (!admin)
-    return { rows: [] as QueuePaymentRow[], nextCursor: null, total: 0, counts: empty, filter: 'paid' as PaymentFilter }
+    return { rows: [] as QueuePaymentRow[], nextCursor: null, total: 0, counts: empty, filter: 'paid' as PaymentFilter, unpaidChip: 'waiting' as UnpaidChip, breakdown: null as PaidBreakdown | null }
 
   const all = await pageAll<Record<string, unknown>>((from, to) =>
     admin
       .from('payments')
       .select(
-        'id, user_id, plan_code, amount_pkr, method, provider, provider_ref, reference, screenshot_path, status, rejection_reason, reviewed_at, created_at, utm_source, utm_medium, utm_campaign, refunded_amount_pkr, refund_method, refunded_at, note, checkout_closed_at, checkout_close_reason, staff_checked_at, staff_checked_by_name, staff_approved_by_name, reopened_at',
+        'id, user_id, plan_code, amount_pkr, method, provider, provider_ref, reference, screenshot_path, status, rejection_reason, reviewed_at, created_at, utm_source, utm_medium, utm_campaign, refunded_amount_pkr, refund_method, refunded_at, note, checkout_closed_at, checkout_close_reason, staff_checked_at, staff_checked_by_name, staff_approved_by_name, reopened_at, reviewed_by',
       )
       .order('created_at', { ascending: false })
       .order('id', { ascending: false })
@@ -676,13 +703,21 @@ export async function loadPaymentQueue({
   )
 
   const userIds = Array.from(new Set(all.map((p) => p.user_id as string | null).filter((x): x is string => !!x)))
-  const [profiles, { data: plans }] = await Promise.all([
+  // PR-23: who rejected — the reviewers' names for the "Rejected by …" line.
+  const reviewerIds = Array.from(new Set(all.filter((p) => p.status === 'rejected').map((p) => p.reviewed_by as string | null).filter((x): x is string => !!x)))
+  const [profiles, { data: plans }, reviewers] = await Promise.all([
     pageAllIn<Record<string, unknown>, string>(userIds, (ids, from, to) =>
-      admin.from('profiles').select('id, full_name, email, is_test_name, hidden_from_public, erased_at').in('id', ids).order('id').range(from, to),
+      admin.from('profiles').select('id, full_name, email, is_test_name, hidden_from_public, erased_at, role, is_team_account, is_seed').in('id', ids).order('id').range(from, to),
     ),
-    admin.from('plans').select('code, name'),
+    admin.from('plans').select('code, name, audience'),
+    pageAllIn<Record<string, unknown>, string>(reviewerIds, (ids, from, to) => admin.from('profiles').select('id, full_name').in('id', ids).order('id').range(from, to)),
   ])
   const planName = new Map((plans ?? []).map((p) => [p.code as string, p.name as string]))
+  const planAudience = new Map((plans ?? []).map((p) => [p.code as string, (p.audience as string | null) ?? null]))
+  const reviewerName = new Map(reviewers.map((r) => [r.id as string, formatName(r.full_name as string | null) || null]))
+  const staffOrTest = new Map(
+    profiles.map((p) => [p.id as string, (p.role as string) === 'admin' || !!p.is_team_account || !!p.is_seed || !!p.is_test_name || !!p.hidden_from_public || !!p.erased_at]),
+  )
   const who = new Map(
     profiles.map((p) => [
       p.id as string,
@@ -696,7 +731,7 @@ export async function loadPaymentQueue({
   )
 
   const term = search.trim().toLowerCase()
-  type Classified = QueuePaymentRow & { waiting: boolean; filter: PaymentFilter; nameless: boolean }
+  type Classified = QueuePaymentRow & { waiting: boolean; filter: PaymentFilter; nameless: boolean; unpaidChip: UnpaidChip }
   const classified: Classified[] = []
   for (const p of all) {
     const member = p.user_id ? who.get(p.user_id as string) : undefined
@@ -750,9 +785,14 @@ export async function loadPaymentQueue({
       waitingReview: bucket.waiting,
       bankMatch: null,
       reopenedAt: (p.reopened_at as string | null) ?? null,
+      rejectedLine:
+        p.status === 'rejected'
+          ? rejectionLine({ byName: p.reviewed_by ? (reviewerName.get(p.reviewed_by as string) ?? null) : null, reason: (p.rejection_reason as string | null) ?? null, at: (p.reviewed_at as string | null) ?? null })
+          : null,
       waiting: bucket.waiting,
       filter: bucket.filter,
       nameless: isNamelessPayment(facts),
+      unpaidChip: unpaidChipOf(bucket),
     }
     // Search: the payer's name or email, or a reference off the row or receipt.
     if (term) {
@@ -762,27 +802,50 @@ export async function loadPaymentQueue({
     classified.push(row)
   }
 
-  const counts: PaymentQueueCounts = { ...empty }
+  const counts: PaymentQueueCounts = { ...empty, unpaidChips: { waiting: 0, rejected: 0, started: 0, refunded: 0 } }
   for (const r of classified) {
     if (r.waiting) counts.waiting += 1
     if (r.nameless && !showHidden) continue
     counts[r.filter] += 1
+    if (r.filter === 'unpaid') counts.unpaidChips![r.unpaidChip] += 1
   }
   const chosen: PaymentFilter = filter === 'paid' || filter === 'unpaid' ? filter : defaultPaymentFilter(counts.waiting)
-  counts.hidden = classified.filter((r) => r.filter === chosen && r.nameless).length
+  // PR-23: Unpaid splits into chips — Waiting for approval first and by default.
+  const chip: UnpaidChip = isUnpaidChip(unpaidChip) ? unpaidChip : 'waiting'
+  const inChip = (r: Classified) => chosen !== 'unpaid' || r.unpaidChip === chip
+  counts.hidden = classified.filter((r) => r.filter === chosen && r.nameless && inChip(r)).length
 
-  const list = sortPayments(classified.filter((r) => r.filter === chosen && (showHidden || !r.nameless)))
+  // PR-23: the Paid breakdown — the SAME rows as the Paid / Completed chip, so
+  // the two numbers are one number and the parts add up to it.
+  let breakdown: PaidBreakdown | null = null
+  if (withBreakdown) {
+    const paid = classified.filter((r) => r.filter === 'paid' && (showHidden || !r.nameless))
+    breakdown = { total: paid.length, tutorFees: 0, tutorPlans: 0, parentPlans: 0, excluded: 0, tutorFeesVerified: 0 }
+    const feeUsers: string[] = []
+    for (const r of paid) {
+      if (!r.userId || staffOrTest.get(r.userId) !== false) breakdown.excluded++
+      else if (r.planCode === 'verified') {
+        breakdown.tutorFees++
+        feeUsers.push(r.userId)
+      } else if (planAudience.get(r.planCode) === 'parent') breakdown.parentPlans++
+      else breakdown.tutorPlans++
+    }
+    const verified = await loadVerifiedBadgeOk([...new Set(feeUsers)]).catch(() => new Set<string>())
+    breakdown.tutorFeesVerified = feeUsers.filter((u) => verified.has(u)).length
+  }
+
+  const list = sortPayments(classified.filter((r) => r.filter === chosen && inChip(r) && (showHidden || !r.nameless)))
   const offset = Math.max(0, Number(cursor) || 0)
   const page = list.slice(offset, offset + limit)
   const nextCursor = offset + limit < list.length ? String(offset + limit) : null
-  const rows: QueuePaymentRow[] = page.map(({ waiting: _w, filter: _f, nameless: _n, ...r }) => r)
+  const rows: QueuePaymentRow[] = page.map(({ waiting: _w, filter: _f, nameless: _n, unpaidChip: _u, ...r }) => r)
   // PR-03: Bank-matched receipts (the statement import found their bank credit).
   const matched = await bankMatchedReceipts(rows.filter((r) => r.status === 'pending').map((r) => r.id)).catch(() => new Map<string, string>())
   for (const r of rows) r.bankMatch = matched.get(r.id) ?? null
   const avatars = await loadAvatarFacts(rows.map((r) => r.userId))
   for (const r of rows) r.avatar = r.userId && !r.erasedAt ? (avatars[r.userId] ?? null) : null
 
-  return { rows, nextCursor, total: list.length, counts, filter: chosen }
+  return { rows, nextCursor, total: list.length, counts, filter: chosen, unpaidChip: chip, breakdown }
 }
 
 

@@ -127,7 +127,7 @@ export async function readCnicForMember(memberId: string): Promise<CnicReadResul
  * STAFF ONLY: the other account that already holds this CNIC number, if any.
  * A warning, never a block. Nothing here is ever sent to a member.
  */
-export async function cnicDuplicateFor(memberId: string, number: string | null | undefined): Promise<{ id: string; name: string } | null> {
+export async function cnicDuplicateFor(memberId: string, number: string | null | undefined): Promise<{ id: string; name: string; erased?: boolean } | null> {
   if (!isValidCnic(number)) return null
   const admin = createAdminClient()
   if (!admin) return null
@@ -138,5 +138,9 @@ export async function cnicDuplicateFor(memberId: string, number: string | null |
     .neq('id', memberId)
     .limit(1)
   const row = (data ?? [])[0] as { id: string; full_name: string | null } | undefined
-  return row ? { id: row.id, name: formatName(row.full_name) || 'Unnamed member' } : null
+  if (row) return { id: row.id, name: formatName(row.full_name) || 'Unnamed member' }
+  // PR-23: a new CNIC number is also checked against erased accounts' fingerprints.
+  const { erasedCnicMatch } = await import('@/lib/eraseFingerprint')
+  if (await erasedCnicMatch(number).catch(() => false)) return { id: '', name: 'a closed (erased) account', erased: true }
+  return null
 }

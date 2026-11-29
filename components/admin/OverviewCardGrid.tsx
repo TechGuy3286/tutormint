@@ -9,6 +9,7 @@ import { ExternalLink, FileCheck2, MessageCircle, Phone, Search } from 'lucide-r
 
 import AdminAvatar from '@/components/admin/AdminAvatar'
 import BadgeRow from '@/components/badges/BadgeRow'
+import { dupLine, dupStrong, type DupReason } from '@/lib/peopleDirectoryCore'
 import DuplicateActions from '@/components/admin/DuplicateActions'
 import { formatDate } from '@/lib/datetime'
 import type { BadgeName } from '@/lib/planBadges'
@@ -587,20 +588,42 @@ function MemberBody({
 
 /** "Possible duplicate: <name> (same mobile)" with its actions. */
 function DupesLine({ it }: { it: GridItem }) {
+  // PR-23: STRONG matches (same CNIC / verified mobile / verified email) are red
+  // with Merge and name what matched; a WEAK one (similar name, same city) is a
+  // small grey note with no buttons.
+  const all = it.dupes ?? []
+  const strong = all.filter((d) => dupStrong(d.reasonKey))
+  const weak = all.filter((d) => !dupStrong(d.reasonKey))
   return (
-    <p className="rounded-lg bg-tm-tint-red px-2 py-1 text-[11px] font-semibold text-tm-red">
-      Possible duplicate:{' '}
-      {(it.dupes ?? []).map((d, i) => (
-        <span key={d.id}>
-          {i > 0 ? ', ' : ''}
-          <Link href={`/admin/users/${d.id}`} className="underline underline-offset-2">
-            {d.name}
-          </Link>{' '}
-          ({d.reason})
-          <DuplicateActions aId={it.memberId ?? it.id} bId={d.id} reason={d.reasonKey ?? null} />
-        </span>
-      ))}
-    </p>
+    <>
+      {strong.length > 0 && (
+        <p className="rounded-lg bg-tm-tint-red px-2 py-1 text-[11px] font-semibold text-tm-red" data-dup-strong="">
+          {strong.map((d, i) => (
+            <span key={d.id}>
+              {i > 0 ? ' · ' : ''}
+              {dupLine(d.reasonKey as DupReason, '')}
+              <Link href={`/admin/users/${d.id}`} className="underline underline-offset-2">
+                {d.name}
+              </Link>
+              <DuplicateActions aId={it.memberId ?? it.id} bId={d.id} reason={d.reasonKey ?? null} />
+            </span>
+          ))}
+        </p>
+      )}
+      {weak.length > 0 && (
+        <p className="text-[10px] font-semibold text-gray-600" data-dup-weak="">
+          {weak.map((d, i) => (
+            <span key={d.id}>
+              {i > 0 ? ' · ' : ''}
+              Similar name:{' '}
+              <Link href={`/admin/users/${d.id}`} className="underline underline-offset-2">
+                {d.name}
+              </Link>
+            </span>
+          ))}
+        </p>
+      )}
+    </>
   )
 }
 

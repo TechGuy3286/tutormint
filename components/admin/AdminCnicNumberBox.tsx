@@ -45,9 +45,13 @@ export function CnicDuplicateWarning({ duplicate }: { duplicate: Duplicate }) {
   return (
     <p role="status" className="rounded-lg border border-tm-gold/40 bg-tm-tint-gold p-2 text-[11px] font-semibold text-tm-gold-ink">
       {CNIC_DUPLICATE_STAFF}:{' '}
-      <Link href={`/admin/users/${duplicate.id}`} target="_blank" className="font-black underline underline-offset-2">
-        {duplicate.name}
-      </Link>
+      {duplicate.id ? (
+        <Link href={`/admin/users/${duplicate.id}`} target="_blank" className="font-black underline underline-offset-2">
+          {duplicate.name}
+        </Link>
+      ) : (
+        <span className="font-black">{duplicate.name}</span>
+      )}
     </p>
   )
 }

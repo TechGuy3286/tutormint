@@ -200,8 +200,8 @@ test('People stages, the badge and Overview read the corrected status', () => {
   )
   const docs = pipeDocsOf({ statuses, oldestUploadAt: null })
   assert.equal(pipelineStage({ ...docs, feePaid: false, completion: 90 }), 'waiting')
-  // Under 80% it stays in Documents missing (the existing rule), not "not uploaded".
-  assert.equal(pipelineStage({ ...docs, feePaid: false, completion: 50 }), 'missing')
+  // PR-23: the completion no longer decides — under 80% is Waiting too.
+  assert.equal(pipelineStage({ ...docs, feePaid: false, completion: 50 }), 'waiting')
   // Every loader passes the CNIC file fact.
   assert.match(read('lib/tutorDocSummaries.ts'), /hasCnicFile: mine\.some/)
   assert.match(read('lib/tutorDocuments.ts'), /hasCnicFile: cnicDoc/)

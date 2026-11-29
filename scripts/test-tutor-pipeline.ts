@@ -84,18 +84,18 @@ test('every tutor lands in exactly one stage, with the right precedence', () => 
           // The selfie is optional (owner, 12 Nov 2026): only CNIC + photo decide.
           void selfie
           const all = [cnic, photo]
-          // Precedence: Paid → Rejected → Waiting (both in, one pending) → Missing → Approved.
+          // PR-23 precedence: Paid → Rejected → Missing (no CNIC) → Waiting (CNIC or photo pending) → Approved.
           if (feePaid) assert.equal(s, 'paid')
           else if (all.includes('rejected')) assert.equal(s, 'rejected')
-          else if (all.includes('waiting') && !all.includes('none')) assert.equal(s, 'waiting')
-          else if (all.includes('none') || all.includes('waiting')) assert.equal(s, 'missing')
+          else if (cnic === 'none') assert.equal(s, 'missing')
+          else if (all.includes('waiting')) assert.equal(s, 'waiting')
           else assert.equal(s, 'approved')
         }
   // 2 × 4³ combinations, each counted once.
   assert.equal(Object.values(seen).reduce((a, b) => a + b, 0), 128)
   for (const s of PIPE_STAGES) assert.ok(seen[s] > 0, s)
-  // A pending upload with another REQUIRED document not uploaded is Documents missing.
-  assert.equal(pipelineStage({ cnic: 'waiting', photo: 'none', selfie: 'approved', feePaid: false, completion: 90 }), 'missing')
+  // PR-23: the photo is optional — a pending CNIC with no photo is Waiting.
+  assert.equal(pipelineStage({ cnic: 'waiting', photo: 'none', selfie: 'approved', feePaid: false, completion: 90 }), 'waiting')
   assert.equal(pipelineStage({ cnic: 'waiting', photo: 'approved', selfie: 'none', feePaid: false, completion: 90 }), 'waiting', 'no selfie needed')
   // The card says what is missing / rejected.
   const m = card({ cnic: 'none', selfie: 'none' })

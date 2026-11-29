@@ -63,6 +63,8 @@ export default function StatementClient({ board, settlements }: { board: Stateme
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null)
   const [filter, setFilter] = useState<StatementClass | 'all' | 'personal'>('all')
+  // PR-23: withdrawals / expenses stay out of the list until asked for.
+  const [showWithdrawals, setShowWithdrawals] = useState(false)
   const [linking, setLinking] = useState<{ rowId: string; transferId?: string; member?: { id: string; name: string } } | null>(null)
   const [revealed, setRevealed] = useState<Record<string, string | null>>({})
 
@@ -176,9 +178,13 @@ export default function StatementClient({ board, settlements }: { board: Stateme
   }
 
   const rows = useMemo(
-    () => board.rows.filter((r) => (filter === 'all' ? true : filter === 'personal' ? !!r.personalAt : r.cls === filter && !r.personalAt)),
-    [board.rows, filter],
+    () =>
+      board.rows
+        .filter((r) => (filter === 'all' ? true : filter === 'personal' ? !!r.personalAt : r.cls === filter && !r.personalAt))
+        .filter((r) => showWithdrawals || filter === 'debit' || !(r.withdrawal > 0 && !(r.deposit > 0))),
+    [board.rows, filter, showWithdrawals],
   )
+  const withdrawalCount = useMemo(() => board.rows.filter((r) => r.withdrawal > 0 && !(r.deposit > 0)).length, [board.rows])
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: board.rows.length, personal: 0 }
     for (const r of board.rows) {
@@ -530,17 +536,41 @@ export default function StatementClient({ board, settlements }: { board: Stateme
               {k === 'all' ? 'All' : k === 'personal' ? 'Personal, excluded' : CLASS_LABEL[k]} ({counts[k] ?? 0})
             </button>
           ))}
+          {filter !== 'debit' && (
+            <button
+              type="button"
+              onClick={() => setShowWithdrawals((v) => !v)}
+              aria-pressed={showWithdrawals}
+              data-show-withdrawals=""
+              className={`min-h-[36px] rounded-full border px-3 text-[11px] font-bold ${showWithdrawals ? 'border-tm-navy bg-tm-navy text-white' : 'border-gray-200 bg-white text-slate-700'}`}
+            >
+              {showWithdrawals ? 'Hide withdrawals' : 'Show withdrawals'} ({withdrawalCount})
+            </button>
+          )}
         </div>
         <ul className="divide-y divide-gray-100">
           {rows.slice(0, 300).map((row) => (
             <li key={row.id} className={`space-y-1 py-2 text-xs ${row.personalAt ? 'text-gray-500' : ''}`} data-row-class={row.cls}>
+              {/* PR-23: one plain line per row; the type, account, CONTRA ACCT text,
+                  type dropdown and Show sit inside Details. An old PayPro
+                  settlement is one line marked "PayPro (closed)". */}
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <span>
                   <span className={`font-bold ${row.deposit > 0 ? 'text-tm-green-deep' : 'text-tm-red'}`}>
                     {row.deposit > 0 ? '+' : '−'}
                     {pkr(row.deposit || row.withdrawal)}
                   </span>{' '}
-                  · {dayLabel(row.date, row.time)} · {row.type ?? ''} · {row.clsLabel}
+                  · {dayLabel(row.date, row.time)}
+                  {row.cls === 'paypro' ? ' · PayPro (closed)' : row.sender ? ` · ${row.sender}` : ''}
+                  {row.personalAt ? ' · Personal, excluded' : ''}
+                </span>
+              </div>
+              <details className="group" data-row-details="">
+                <summary className="inline-flex min-h-[36px] cursor-pointer items-center text-[11px] font-bold text-tm-navy underline">Details</summary>
+                <div className="mt-1 space-y-1">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span>
+                  {row.type ?? ''} · {row.clsLabel}
                   {row.clsAuto !== row.cls ? ' (changed)' : ''}
                 </span>
                 <span className="text-gray-500">
@@ -592,6 +622,8 @@ export default function StatementClient({ board, settlements }: { board: Stateme
                   )}
                 </div>
               )}
+                </div>
+              </details>
             </li>
           ))}
         </ul>

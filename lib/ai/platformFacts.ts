@@ -65,7 +65,8 @@ const FEE_NAME_RE =
   /\b(?:spam[- ]free\s+platform|platform|verify|verified|registration|sign-?up|listing|joining|profile|badge|activation|entry)\s+fees?\b/i
 
 const BADGE_WORD = /\b(verified badge|the badge|verified|verification|get verified|getting verified)\b/i
-const BADGE_ITEM = /\b(degree|degrees|certificate|certificates|intro(?:duction)? video|video introduction)\b/i
+// PR-23: the profile photo and the selfie are optional too (Verified = fee + CNIC approved).
+const BADGE_ITEM = /\b(degree|degrees|certificate|certificates|intro(?:duction)? video|video introduction|profile (?:photo|picture)|selfie)\b/i
 const REQUIRE_WORD = /\b(requires?|required|needs?|needed|must|includes?|including|comes? with|on file|depends on|based on|proof of|by (?:uploading|submitting|adding|providing|having))\b/i
 const OPTIONAL_WORD = /\b(optional|not (?:needed|required|necessary)|(?:is|are)n'?t (?:needed|required)|(?:do|does)(?: not|n'?t) need|no need|not a requirement)\b/i
 
@@ -101,7 +102,7 @@ function rulesFor(facts: PlatformFacts): FactRule[] {
     },
     {
       kind: 'badge_rule',
-      why: `The Verified badge comes from the ${fee} plus a CNIC and a profile photo. A selfie, a degree, certificates and an intro video are optional and not needed for any badge.`,
+      why: `The Verified badge comes from the ${fee} plus our team approving the CNIC. A profile photo, a selfie, a degree, certificates and an intro video are optional and not needed for any badge.`,
       find: (s) => {
         if (!BADGE_WORD.test(s) || !BADGE_ITEM.test(s) || OPTIONAL_WORD.test(s)) return null
         const m = REQUIRE_WORD.exec(s)

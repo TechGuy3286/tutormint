@@ -224,7 +224,8 @@ test('erase requested: in no list or count, only under its grey chip; back after
 })
 
 test('erase requested: every work list reads the same exclusion, at once on schedule and cancel', () => {
-  assert.match(read('lib/peopleDirectory.ts'), /from\('account_erasures'\)\.select\('id, member_id, due_at'\)\.eq\('status', 'scheduled'\)/)
+  // PR-23: a FAILED erase counts as requested too (it is resumed).
+  assert.match(read('lib/peopleDirectory.ts'), /from\('account_erasures'\)\.select\('id, member_id, due_at'\)\.in\('status', \['scheduled', 'failed'\]\)/)
   assert.match(read('lib/peopleDirectory.ts'), /eraseRequested: eraseDue\.has\(id\)/)
   // Follow-ups, parent follow-ups, Paid tutors and the Overview filter on excluded.
   assert.match(read('lib/staffOutreach.ts'), /p\.excluded !== null/)

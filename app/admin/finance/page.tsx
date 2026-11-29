@@ -10,6 +10,8 @@ import { TILE_TONE } from '@/lib/tileTones'
 import { financeHref, isLegacyFinanceQuery } from '@/lib/financeTabsCore'
 
 import SettlementTab from './settlement/SettlementTab'
+import DepositBoard from './DepositBoard'
+import { loadDepositView } from '@/lib/depositView'
 import PersonalEntries from './PersonalEntries'
 import { personalMonthLine } from '@/lib/personalCreditCore'
 
@@ -190,7 +192,14 @@ export default async function FinancePage({
     </div>
   )
 
-  return <SettlementTab sp={sp} extra={extra} />
+  // PR-23: the Yes / No deposit view comes first; everything that was here stays below it.
+  const deposits = await loadDepositView().catch(() => null)
+  return (
+    <div className="space-y-5">
+      {deposits && <DepositBoard view={deposits} />}
+      <SettlementTab sp={sp} extra={extra} />
+    </div>
+  )
 }
 
 function SumTable({ title, rows }: { title: string; rows: { label: string; count: number; amount: number }[] }) {

@@ -7,11 +7,14 @@
 //
 //   paid      Verification Fee paid. No follow-up.
 //   rejected  the CNIC or the profile photo rejected and not re-uploaded.
-//   waiting   both uploaded, at least one waiting for a decision. A staff
-//             action (Review), not a follow-up.
-//   missing   at least one not uploaded (nothing waiting or rejected).
-//   approved  CNIC and profile photo approved, fee not paid ("Approved, fee
-//             pending").
+//   missing   the CNIC not uploaded (PR-23: ONLY the CNIC — the profile photo
+//             and the selfie never make "Documents missing").
+//   waiting   the CNIC uploaded and it, or an uploaded profile photo, waiting
+//             for a decision — whatever the profile completion (PR-23; the
+//             card shows "Profile X%" under 80%). A staff action (Review).
+//   approved  CNIC approved, nothing waiting, fee not paid ("Approved, fee
+//             pending"). The photo is optional (PR-23): "Photo missing" is a
+//             tag on the card, never a stage.
 // THE SELFIE IS OPTIONAL (owner, 12 Nov 2026): it never decides a stage and is
 // never "missing". An uploaded selfie still waits for review, and an approved
 // one shows "Selfie checked" on the card.
@@ -49,6 +52,10 @@ export const PIPE_STAGES = ['missing', 'waiting', 'rejected', 'approved', 'paid'
 /** The stage row's "Re-uploaded" chip (owner, 15 Nov 2026): tutors who uploaded
  *  a new document after a rejection, whatever their stage. */
 export const REUPLOADED = 'reuploaded'
+/** The stage row's "Paid, not verified" chip (PR-23): paid the Verification
+ *  Fee but no Verified badge (fee + CNIC approved) — the reason on each card. */
+export const PAID_UNVERIFIED = 'paid_unverified'
+export const PAID_UNVERIFIED_LABEL = 'Paid, not verified'
 export type PipeStage = (typeof PIPE_STAGES)[number]
 /** The stages staff follow up. */
 export const FOLLOW_STAGES = ['missing', 'rejected', 'approved'] as const
@@ -74,22 +81,32 @@ export type PipeDocs = { cnic: DocState; photo: DocState; selfie: DocState }
 export type PipeFacts = PipeDocs & { feePaid: boolean; completion: number }
 
 const DOCS = ['cnic', 'photo', 'selfie'] as const
-/** The documents a stage needs; the selfie is optional (owner, 12 Nov 2026). */
-const REQUIRED = ['cnic', 'photo'] as const
+/** The documents a stage needs: the CNIC only (PR-23, owner — the profile photo
+ *  became optional like the selfie). */
+const REQUIRED = ['cnic'] as const
+/** Rejections that put a tutor in Rejected: the CNIC or an uploaded photo. */
+const REJECTABLE = ['cnic', 'photo'] as const
 export const DOC_NAME: Record<(typeof DOCS)[number], string> = { cnic: 'CNIC', photo: 'Profile photo', selfie: 'Selfie' }
 
-/** A tutor's documents are ready for staff review only from this profile
- *  completion up (owner, 9 Nov 2026). */
+/** Under this profile completion a card shows a small "Profile X%" tag (PR-23).
+ *  It no longer gates "Waiting for approval" (owner, 9 Nov 2026 → PR-23). */
 export const WAITING_MIN_COMPLETION = 80
 
+/** The "Profile X%" tag on a card: shown under 80% (PR-23). */
+export function profilePctTag(completion: number | null | undefined): string | null {
+  const c = Math.round(Number(completion ?? 0) || 0)
+  return c < WAITING_MIN_COMPLETION ? `Profile ${c}%` : null
+}
+
 /**
- * The "Waiting for approval" STAGE (owner, 9 Nov 2026; selfie optional 12 Nov):
- * CNIC and profile photo both uploaded, at least one of them waiting for a
- * decision, neither rejected, and the profile 80% complete or more.
+ * The "Waiting for approval" STAGE (PR-23): the CNIC uploaded, nothing
+ * rejected, and the CNIC or an uploaded profile photo waiting for a decision.
+ * The profile completion no longer matters (`_completion` kept for callers).
  */
-export function requiredReadyForReview(d: PipeDocs, completion: number): boolean {
-  const s = REQUIRED.map((k) => d[k])
-  return !s.includes('none') && !s.includes('rejected') && s.includes('waiting') && completion >= WAITING_MIN_COMPLETION
+export function requiredReadyForReview(d: PipeDocs, _completion?: number): boolean {
+  if (d.cnic === 'none') return false
+  if (REJECTABLE.some((k) => d[k] === 'rejected')) return false
+  return d.cnic === 'waiting' || d.photo === 'waiting'
 }
 
 /**
@@ -100,26 +117,29 @@ export function requiredReadyForReview(d: PipeDocs, completion: number): boolean
  * paid tutor with a re-upload waiting is counted too, though their stage is
  * Paid.
  */
-export function docsReadyForReview(d: PipeDocs, completion: number): boolean {
-  const req = REQUIRED.map((k) => d[k])
-  if (req.includes('none') || req.includes('rejected') || completion < WAITING_MIN_COMPLETION) return false
-  return req.includes('waiting') || d.selfie === 'waiting'
+export function docsReadyForReview(d: PipeDocs, _completion?: number): boolean {
+  if (d.cnic === 'none') return false
+  if (REJECTABLE.some((k) => d[k] === 'rejected')) return false
+  return d.cnic === 'waiting' || d.photo === 'waiting' || d.selfie === 'waiting'
 }
 
-/** The ONE stage — precedence Paid → Rejected → Waiting → Missing → Approved.
- *  A tutor with a document waiting who is not ready for review (one not
- *  uploaded, or the profile under 80%) is in Documents missing. */
+/** The ONE stage — precedence Paid → Rejected → Missing → Waiting → Approved
+ *  (PR-23: Missing = no CNIC; the completion never decides a stage). */
 export function pipelineStage(f: PipeFacts): PipeStage {
   if (f.feePaid) return 'paid'
-  const s = REQUIRED.map((k) => f[k])
-  if (s.includes('rejected')) return 'rejected'
-  if (requiredReadyForReview(f, f.completion)) return 'waiting'
-  if (s.includes('none') || s.includes('waiting')) return 'missing'
+  if (REJECTABLE.some((k) => f[k] === 'rejected')) return 'rejected'
+  if (f.cnic === 'none') return 'missing'
+  if (requiredReadyForReview(f)) return 'waiting'
   return 'approved'
 }
 
-/** "CNIC, Profile photo" — the REQUIRED documents not uploaded (never the
- *  optional selfie). */
+/** No profile photo on file — the card's "Photo missing" tag (PR-23; never a stage). */
+export function photoMissing(f: PipeDocs): boolean {
+  return f.photo === 'none'
+}
+
+/** "CNIC" — the REQUIRED documents not uploaded (PR-23: never the optional
+ *  photo or selfie). */
 export function missingDocs(f: PipeDocs): string[] {
   return REQUIRED.filter((k) => f[k] === 'none').map((k) => DOC_NAME[k])
 }
@@ -132,7 +152,7 @@ export function pendingDocs(f: PipeDocs): string[] {
 /** The REQUIRED documents rejected — an optional selfie's rejection is shown on
  *  its own review card, not in the stage. */
 export function rejectedDocs(f: PipeDocs, reasons: Partial<Record<(typeof DOCS)[number], string | null>> = {}): { name: string; reason: string | null }[] {
-  return REQUIRED.filter((k) => f[k] === 'rejected').map((k) => ({ name: DOC_NAME[k], reason: reasons[k] ?? null }))
+  return REJECTABLE.filter((k) => f[k] === 'rejected').map((k) => ({ name: DOC_NAME[k], reason: reasons[k] ?? null }))
 }
 
 // ------------------------------------------------------------ contacts ---
@@ -367,18 +387,19 @@ export const FU_DONE = 'done'
  */
 export const CHIP_HINT = {
   all: 'Every tutor, each in exactly one stage — the stages add up to this number.',
-  missing: 'The CNIC or profile photo is not uploaded yet, or the profile is under 80% with a document waiting.',
-  waiting: 'CNIC and profile photo uploaded, one waiting for our decision, and the profile 80% or more.',
+  missing: 'The CNIC is not uploaded yet. (The profile photo and selfie are optional.)',
+  waiting: 'CNIC uploaded and it (or an uploaded profile photo) waiting for our decision — whatever the profile completion.',
   rejected: 'The CNIC or profile photo was rejected and has not been uploaded again.',
-  approved: 'CNIC and profile photo approved; the Verification Fee is not paid yet.',
+  approved: 'CNIC approved; the Verification Fee is not paid yet. (The profile photo is optional.)',
   paid: 'The Verification Fee is paid.',
   reuploaded: 'Uploaded a new document after a rejection; we have not decided on it yet.',
+  paidUnverified: 'Paid the Verification Fee but no Verified badge yet — the CNIC is waiting, rejected or not uploaded (shown on each card).',
   not: 'Never contacted in this stage, or their next follow-up date has arrived.',
   f1: 'Had 1 follow-up in this stage; the next one is not due yet.',
   f2: 'Had 2 follow-ups in this stage; the next one is not due yet.',
   f3: 'Had 3 or more follow-ups in this stage; the next one is not due yet.',
   tried: 'Started a Verification Fee payment, did not finish, and a follow-up is due now.',
-  approvedToday: 'CNIC and profile photo approved today (Pakistan time), fee not paid, not contacted in this stage yet. Leaves this chip after the first follow-up.',
+  approvedToday: 'CNIC approved today (Pakistan time), fee not paid, not contacted in this stage yet. Leaves this chip after the first follow-up.',
   ni: 'Marked Not interested — counted here only, never in the chips above.',
   deleted: 'Accounts erased at the member’s request — counted here only.',
   staffTest: 'Staff and test accounts — never counted in the chips.',
@@ -588,7 +609,7 @@ export function followUpsToPeople(sp: Record<string, string | string[] | undefin
 }
 
 /** A People → Tutors address on a stage (and a follow-up chip). */
-export function stageHref(stage: PipeStage | 'all' | typeof REUPLOADED, fu?: FuBucket | typeof FU_DONE | typeof FU_TRIED | typeof FU_APPROVED_TODAY | null): string {
+export function stageHref(stage: PipeStage | 'all' | typeof REUPLOADED | typeof PAID_UNVERIFIED, fu?: FuBucket | typeof FU_DONE | typeof FU_TRIED | typeof FU_APPROVED_TODAY | null): string {
   const q = new URLSearchParams()
   q.set('tab', 'tutors')
   q.set('stage', stage)
@@ -606,10 +627,10 @@ const TUTOR_FILTER_KEYS = ['stage', 'fu', 'q', 'ni', 'signed', 'deleted', 'all',
  * enough). "All" is written into the address as stage=all, so it stays one
  * click away. Any filter in the address wins.
  */
-export function tutorStageFromAddress(sp: Record<string, string | string[] | undefined>): PipeStage | 'all' | typeof REUPLOADED {
+export function tutorStageFromAddress(sp: Record<string, string | string[] | undefined>): PipeStage | 'all' | typeof REUPLOADED | typeof PAID_UNVERIFIED {
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
   const stage = one(sp.stage)
-  if (stage === 'all' || stage === REUPLOADED || isPipeStage(stage)) return stage as PipeStage | 'all' | typeof REUPLOADED
+  if (stage === 'all' || stage === REUPLOADED || stage === PAID_UNVERIFIED || isPipeStage(stage)) return stage as PipeStage | 'all' | typeof REUPLOADED | typeof PAID_UNVERIFIED
   const filtered = TUTOR_FILTER_KEYS.some((k) => one(sp[k]).trim() !== '')
   return filtered ? 'all' : 'approved'
 }
@@ -643,3 +664,6 @@ export function legacyPeopleTutorHref(sp: Record<string, string | string[] | und
   for (const k of ['q', 'all', 'deleted']) if (one(sp[k])) q.set(k, one(sp[k]))
   return `/admin/users?${q}`
 }
+
+/** The card tag for a tutor with no profile photo (PR-23; never a stage). */
+export const PHOTO_MISSING_TAG = 'Photo missing'

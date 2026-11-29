@@ -91,8 +91,13 @@ export async function loadTutorDocSummaries(tutorIds: string[]): Promise<Map<str
 
     const cnicAt = (p.cnic_verified_at as string | null) ?? null
     const picAt = (p.profile_pic_reviewed_at as string | null) ?? null
+    // PR-23: the photo is optional — "approved" = the CNIC approved (and the
+    // photo too when one was approved; a missing photo never holds it back).
+    const photoState = itemState(statuses.profilePic)
     const approvedAt =
-      itemState(statuses.cnic) === 'approved' && itemState(statuses.profilePic) === 'approved' ? ([cnicAt, picAt].filter(Boolean).sort().pop() ?? null) : null
+      itemState(statuses.cnic) === 'approved' && photoState !== 'waiting' && photoState !== 'rejected'
+        ? ([cnicAt, photoState === 'approved' ? picAt : null].filter(Boolean).sort().pop() ?? null)
+        : null
     const rejectedAt =
       [
         itemState(statuses.cnic) === 'rejected' ? ((p.cnic_reviewed_at as string | null) ?? null) : null,

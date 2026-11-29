@@ -104,7 +104,7 @@ async function loadCounted(admin: Admin, jobIds?: string[]) {
   const eraseScheduled = new Set(
     (
       await pageAllIn<{ id: string; member_id: string }, string>(tutorIds, (ids, from, to) =>
-        admin.from('account_erasures').select('id, member_id').eq('status', 'scheduled').in('member_id', ids).order('id').range(from, to),
+        admin.from('account_erasures').select('id, member_id').in('status', ['scheduled', 'failed']).in('member_id', ids).order('id').range(from, to),
       )
     ).map((e) => String(e.member_id)),
   )

@@ -77,7 +77,8 @@ import { maskEmailDisplay, maskPhoneDisplay } from '@/lib/contactMaskCore'
 import RestoreStaffCard from '@/components/admin/RestoreStaffCard'
 import { canRestore as canRestoreStaff } from '@/lib/formerStaffCore'
 import { postedAsParent } from '@/lib/convertAccountCore'
-import { loadPendingErasure } from '@/lib/accountErase'
+import { loadErasure, loadPendingErasure } from '@/lib/accountErase'
+import { eraseFailedLine, pkDate } from '@/lib/accountEraseCore'
 import AdminAvatar from '@/components/admin/AdminAvatar'
 import { pickAvatarSrc } from '@/lib/adminAvatarCore'
 import { ERASE_BANNER, eraseContactPolicy, eraseDateLine } from '@/lib/eraseRequestedCore'
@@ -296,7 +297,7 @@ export default async function AdminMemberPage({
     : parentDocs
       ? parentDocKind([parentDocs.cnic, parentDocs.addressItem])
       : null
-  const docFact = docKind ? documentsFact(docKind) : null
+  const docFact = docKind ? documentsFact(docKind, { erased: !!profile.erased_at }) : null
 
   // Copy profile link / Share on WhatsApp — the public address, or why not.
   const shareState = isTutor
@@ -380,6 +381,75 @@ export default async function AdminMemberPage({
     flags: (abuseFlags ?? []).length,
   }
   const emptyLine = emptySectionsLine((Object.keys(boxes) as MemberBox[]).filter((k) => boxes[k] === 0))
+
+  // PR-23: an ERASED member's page is read-only — when it was erased, the
+  // payment history and the timeline. No document review, Read number from
+  // photo, Warn, Suspend/ban, Message, Grant plan, Edit, Change to
+  // Parent/Tutor or Record a bank payment (the routes refuse them too —
+  // lib/erasedGuard). An erase that has not finished every step says so, and
+  // the Owner can run it again from the step that failed.
+  if (profile.erased_at) {
+    const erasure = await loadErasure(id).catch(() => null)
+    const finished = erasure?.status === 'done'
+    const via = (provider: string | null) => (provider === 'manual' ? 'Bank transfer' : provider === 'paypro' ? 'PayPro' : (provider ?? 'Payment'))
+    return (
+      <div className="space-y-5" data-erased-readonly="">
+        <header className="flex items-start gap-3">
+          <AdminAvatar name="Deleted user" src={null} gender={null} className="h-14 w-14 text-sm" px={56} />
+          <div className="min-w-0">
+            <h2 className="truncate text-xl font-black text-slate-700 sm:text-2xl">Deleted user</h2>
+            <p className="text-xs font-semibold capitalize text-gray-600">{profile.role as string}</p>
+          </div>
+        </header>
+        {finished ? (
+          <p role="status" data-erased-on="" className="rounded-2xl border border-gray-200 bg-gray-100 p-4 text-sm font-black text-slate-700">
+            Erased on {pkDate((erasure?.done_at as string | null) ?? (profile.erased_at as string))}
+            <span className="mt-1 block text-xs font-semibold">Personal data erased at the member&rsquo;s request. Payments and history are kept with no personal details.</span>
+          </p>
+        ) : (
+          <div className="space-y-3">
+            <p role="alert" data-erase-unfinished="" className="rounded-2xl border border-tm-red/40 bg-tm-tint-red p-4 text-sm font-black text-tm-red-hover">
+              {eraseFailedLine(erasure?.failed_step ?? null)}
+            </p>
+            {canApprove(actor.adminRole) && (
+              <div id="erase" className="scroll-mt-20">
+                <EraseAccountCard memberId={id} />
+              </div>
+            )}
+          </div>
+        )}
+        <Panel title={`Payments (${paymentRows.length})${refundDues.length ? ` · ${refundDues.length} refund due` : ''}`}>
+          {[
+            ...groupPaymentLines(paymentRows, nowMs).map((line) =>
+              line.kind === 'attempts' ? (
+                <Row key={line.key} main={attemptsLine(line)} sub={`${via(line.provider)} · ${formatDate(line.createdAt)}`} />
+              ) : (
+                <Row key={line.id} main={paymentLabel(line.facts, nowMs, { showAmount: showAmounts })} sub={`${via(line.facts.provider)} · ${formatDate(line.facts.createdAt)}`} />
+              ),
+            ),
+            // The Owner's money actions stay (PR-11): a refund due can be marked refunded.
+            ...refundDues.map((r) => (
+              <Row
+                key={`refund-${r.id}`}
+                main={`Refund due — Rs ${r.amountPkr.toLocaleString('en-PK')} (paid twice)`}
+                sub={`${r.paymentRef ? `Duplicate of ${r.paymentRef} · ` : ''}marked ${formatDate(r.createdAt)}`}
+                extra={canApprove(actor.adminRole) ? <MarkRefundedButton id={r.id} /> : null}
+              />
+            )),
+          ]}
+        </Panel>
+        <Timeline
+          events={timeline.rows}
+          memberId={id}
+          group={group}
+          initialCursor={timeline.nextCursor}
+          total={timeline.total}
+          summaryLine={activity ? activitySummaryLine(activity) : null}
+          erasedAt={(profile.erased_at as string | null) ?? null}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-5">
@@ -627,6 +697,7 @@ export default async function AdminMemberPage({
               cnicName={cnicNameShown}
               nameFlagged={!!(profile.name_rereview_at as string | null)}
               nameMismatch={nameMismatch}
+              gender={(tutor?.gender as string | null) ?? null}
             />
           )}
           {/* PR-07: an address read from the CNIC back, not confirmed by the member yet. */}

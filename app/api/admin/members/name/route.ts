@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { checkAdminRole, roleMayWrite, SCREEN_ACCESS } from '@/lib/adminAuth'
+import { refuseErasedMember } from '@/lib/erasedGuard'
 import { OWNER_ONLY_APPROVAL } from '@/lib/adminAccessCore'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { refuseOwnerTarget } from '@/lib/ownerGuard'
@@ -35,6 +36,9 @@ export async function POST(request: Request) {
   const parsed = await parseBody(request, Body)
   if (!parsed.ok) return parsed.response
   const { memberId, name, reason } = parsed.data
+  // PR-23: an erased member's page is read-only.
+  const erasedRefusal = await refuseErasedMember(memberId)
+  if (erasedRefusal) return erasedRefusal
   const field = parsed.data.field ?? 'cnic'
 
   const admin = createAdminClient()

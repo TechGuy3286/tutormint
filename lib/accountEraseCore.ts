@@ -122,6 +122,11 @@ export function profileErasePatch(memberId: string, nowIso: string): Record<stri
     address: null,
     area: null,
     avatar_url: null,
+    // PR-23: a photo waiting to replace the approved one, and the old name kept
+    // for a name re-review, are personal too.
+    avatar_pending_url: null,
+    avatar_pending_at: null,
+    name_rereview_from: null,
     linked_account_id: null,
     phone_verified_at: null,
     email_pending_confirm: false,
@@ -137,7 +142,7 @@ export function profileErasePatch(memberId: string, nowIso: string): Record<stri
 }
 
 /** The profile fields the erase empties — for tests and the admin summary. */
-export const PROFILE_FIELDS_CLEARED = ['full_name', 'cnic_name', 'display_name', 'email', 'phone_number', 'whatsapp', 'secondary_phone', 'cnic_number', 'cnic_image_path', 'address', 'area', 'avatar_url'] as const
+export const PROFILE_FIELDS_CLEARED = ['full_name', 'cnic_name', 'display_name', 'email', 'phone_number', 'whatsapp', 'secondary_phone', 'cnic_number', 'cnic_image_path', 'address', 'area', 'avatar_url', 'avatar_pending_url', 'name_rereview_from'] as const
 
 /** tutor_profiles: the patch. The slug becomes a neutral one (the old one holds
  *  the name), locked so the name trigger does not re-derive it. */
@@ -277,4 +282,104 @@ export function selfDeleteProblem(p: { phoneVerified: boolean; phone: string | n
   if (p.isStaff) return 'Staff accounts are closed by the Owner.'
   if (!p.phoneVerified || !p.phone) return 'Verify your mobile number first, or ask support on WhatsApp 0321 5872222 to delete your account.'
   return null
+}
+
+// ------------------------------------------------------- PR-23: all or nothing
+
+/** The erase's steps, in order. Each is recorded on account_erasures.steps
+ *  when it succeeds; a failed run records `failed_step` and is resumed from the
+ *  first step not done. The account shows "erased" only when every step is. */
+export const ERASE_STEPS = ['email', 'collect', 'fingerprints', 'rows', 'storage', 'youtube', 'verify'] as const
+export type EraseStep = (typeof ERASE_STEPS)[number]
+
+export const ERASE_STEP_LABEL: Record<EraseStep, string> = {
+  email: 'Confirmation email',
+  collect: 'Finding stored files',
+  fingerprints: 'Re-sign-up block',
+  rows: 'Personal details',
+  storage: 'Stored files (CNIC, photos, receipts)',
+  youtube: 'Intro video',
+  verify: 'Final check',
+}
+
+/** The steps still to run, in order. */
+export function stepsToRun(done: Record<string, unknown> | null | undefined): EraseStep[] {
+  return ERASE_STEPS.filter((s) => !(done && done[s]))
+}
+
+/** Every step done → the erase may be shown as finished. */
+export function eraseComplete(done: Record<string, unknown> | null | undefined): boolean {
+  return stepsToRun(done).length === 0
+}
+
+/** "The erase did not finish at: Stored files…" for the member page. */
+export function eraseFailedLine(step: string | null | undefined): string {
+  const label = step && (ERASE_STEPS as readonly string[]).includes(step) ? ERASE_STEP_LABEL[step as EraseStep] : null
+  return label ? `The erase did not finish at: ${label}. Run it again to finish — the steps already done are kept.` : 'The erase did not finish. Run it again to finish — the steps already done are kept.'
+}
+
+/** What an erased account still holds, as read by lib/eraseCheck. Counts and
+ *  yes/no only — never a value. */
+export type EraseLeftoverFacts = {
+  profile: Record<string, unknown> | null
+  tutor: Record<string, unknown> | null
+  documents: number
+  addressSuggestions: number
+  areas: number
+  photoRotations: number
+  otps: number
+  messagesNotDeleted: number
+  receiptPaths: number
+  jobContacts: number
+  storageFiles: number
+  authEmailLeft: boolean
+  authPhoneLeft: boolean
+}
+
+const filledValue = (v: unknown): boolean => {
+  if (v == null) return false
+  if (Array.isArray(v)) return v.length > 0
+  if (typeof v === 'string') return v.trim() !== ''
+  return true
+}
+
+const PROFILE_MUST_BE_EMPTY = ['cnic_name', 'display_name', 'phone_number', 'whatsapp', 'secondary_phone', 'cnic_number', 'cnic_image_path', 'address', 'area', 'avatar_url', 'avatar_pending_url', 'name_rereview_from'] as const
+const TUTOR_MUST_BE_EMPTY = ['phone_number', 'whatsapp_number', 'headline', 'bio', 'area', 'degrees', 'certifications', 'specialty_subjects', 'avatar_url', 'cover_image_url', 'cnic_front_url', 'cnic_back_url', 'selfie_url', 'video_intro_url', 'experience_letter_url', 'video_youtube_id'] as const
+
+/** The leftovers of an erased account — empty when the erase is complete.
+ *  Names fields and kinds only. */
+export function eraseLeftovers(f: EraseLeftoverFacts): string[] {
+  const out: string[] = []
+  if (f.profile) {
+    if (String(f.profile.full_name ?? '') !== ERASED_NAME) out.push('profile.full_name')
+    if (!isErasedEmail(f.profile.email as string | null)) out.push('profile.email')
+    for (const k of PROFILE_MUST_BE_EMPTY) if (filledValue(f.profile[k])) out.push(`profile.${k}`)
+  }
+  if (f.tutor) {
+    if (String(f.tutor.full_name ?? '') !== ERASED_NAME) out.push('tutor.full_name')
+    if (!isErasedEmail(f.tutor.email as string | null)) out.push('tutor.email')
+    if (!String(f.tutor.slug ?? '').startsWith('deleted-')) out.push('tutor.slug')
+    for (const k of TUTOR_MUST_BE_EMPTY) if (filledValue(f.tutor[k])) out.push(`tutor.${k}`)
+  }
+  const counts: [keyof EraseLeftoverFacts, string][] = [
+    ['documents', 'documents'],
+    ['addressSuggestions', 'CNIC address read'],
+    ['areas', 'areas'],
+    ['photoRotations', 'photo rotation'],
+    ['otps', 'one-time codes'],
+    ['messagesNotDeleted', 'message contents'],
+    ['receiptPaths', 'receipt file paths'],
+    ['jobContacts', 'tuition contact details'],
+    ['storageFiles', 'stored files'],
+  ]
+  for (const [k, label] of counts) if (Number(f[k] ?? 0) > 0) out.push(label)
+  if (f.authEmailLeft) out.push('sign-in email')
+  if (f.authPhoneLeft) out.push('sign-in phone')
+  return out
+}
+
+/** A file named at a bucket's root that carries the member's id (an older
+ *  upload path, e.g. "<id>-<time>.jpg") — the folder listing misses it. */
+export function rootFileOfMember(name: string, memberId: string): boolean {
+  return !!name && !name.includes('/') && name.includes(memberId)
 }

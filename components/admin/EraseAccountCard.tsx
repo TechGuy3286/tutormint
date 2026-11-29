@@ -16,7 +16,7 @@ import { useToast } from '@/components/ui/Toast'
 // already confirmed. Afterwards: a confirmation message to copy and send.
 
 type State = {
-  erasure: { status: 'scheduled' | 'cancelled' | 'done' | 'failed'; source: 'owner' | 'member'; dueAt: string; doneAt: string | null; countdown: string | null } | null
+  erasure: { status: 'scheduled' | 'cancelled' | 'done' | 'failed'; source: 'owner' | 'member'; dueAt: string; doneAt: string | null; countdown: string | null; failedLine?: string | null } | null
   confirmation: string
 }
 
@@ -129,7 +129,7 @@ export default function EraseAccountCard({ memberId }: { memberId: string }) {
           <p className="mt-2 text-xs text-slate-700">
             Only when the member asks. Their name, phone numbers, emails, CNIC, address, profile text, areas, documents, photo, selfie, video and message contents are deleted. Payments and history stay, with no personal details.
           </p>
-          {e?.status === 'failed' && <p className="mt-2 text-xs font-bold text-tm-red">The last erase did not finish. You can run it again.</p>}
+          {e?.status === 'failed' && <p data-erase-failed="" className="mt-2 text-xs font-bold text-tm-red">{e.failedLine ?? 'The last erase did not finish. You can run it again.'}</p>}
           {!open && (
             <button type="button" onClick={() => setOpen(true)} className="mt-3 min-h-[44px] rounded-xl border border-tm-red/40 bg-white px-4 text-xs font-extrabold text-tm-red hover:bg-tm-tint-red">
               Close account and erase data

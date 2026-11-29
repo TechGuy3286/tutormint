@@ -56,22 +56,22 @@ const pipe = (cnic: [string, boolean], photo: [string, boolean], selfie: [string
 
 // ------------------------------------------------ Verified and stages ---
 
-test('Verified badge: fee + CNIC + photo, no selfie', () => {
+test('Verified badge: fee + CNIC approved, no selfie (PR-23: no photo needed either)', () => {
   assert.equal(tutorVerifiedBadgeOk(true, docs(doc('approved'), doc('approved'), doc('none'))), true)
-  assert.equal(tutorVerifiedBadgeOk(true, docs(doc('pending'), doc('pending'), doc('none'))), true, 'submitted is enough, as before')
+  assert.equal(tutorVerifiedBadgeOk(true, docs(doc('pending'), doc('pending'), doc('none'))), false, 'PR-23: the CNIC must be approved')
   // A rejected (optional) selfie never pauses the badge or names a re-upload.
   assert.equal(tutorVerifiedBadgeOk(true, docs(doc('approved'), doc('approved'), doc('rejected', true))), true)
   assert.equal(firstRejectedDoc(docs(doc('approved'), doc('approved'), doc('rejected', true))), null)
-  // The photo is still required.
-  assert.equal(tutorVerifiedBadgeOk(true, docs(doc('approved'), doc('none'), doc('approved'))), false)
+  // PR-23: the photo is optional too.
+  assert.equal(tutorVerifiedBadgeOk(true, docs(doc('approved'), doc('none'), doc('approved'))), true)
   assert.equal(firstRejectedDoc(docs(doc('approved'), doc('rejected'), doc('none')))?.key, 'photo')
 })
 
-test('Google indexing: fee + CNIC + photo approved, selfie not needed', () => {
+test('Google indexing: fee + CNIC approved, selfie and photo not needed (PR-23)', () => {
   const base = { feePaid: true, cnicApproved: true, profilePicApproved: true }
   assert.equal(tutorProfileIndexable({ ...base, selfieApproved: false }), true)
-  assert.equal(tutorProfileIndexable({ ...base, profilePicApproved: false }), false)
-  assert.deepEqual(tutorIndexRequirements(base).map((r) => r.key), ['fee', 'cnic', 'photo'])
+  assert.equal(tutorProfileIndexable({ ...base, profilePicApproved: false }), true)
+  assert.deepEqual(tutorIndexRequirements(base).map((r) => r.key), ['fee', 'cnic'])
 })
 
 test('People stages read CNIC + photo only', () => {
@@ -79,10 +79,10 @@ test('People stages read CNIC + photo only', () => {
   assert.equal(s('approved', 'approved', 'none'), 'approved')
   assert.equal(s('approved', 'approved', 'rejected'), 'approved')
   assert.equal(s('waiting', 'approved', 'none'), 'waiting')
-  assert.equal(s('waiting', 'waiting', 'none', 79), 'missing', 'the 80% rule stands')
+  assert.equal(s('waiting', 'waiting', 'none', 79), 'waiting', 'PR-23: the completion no longer decides')
   assert.equal(s('none', 'approved', 'approved'), 'missing')
   assert.equal(s('rejected', 'approved', 'none'), 'rejected')
-  assert.deepEqual(missingDocs({ cnic: 'approved', photo: 'none', selfie: 'none' }), ['Profile photo'], 'never "Selfie" missing')
+  assert.deepEqual(missingDocs({ cnic: 'approved', photo: 'none', selfie: 'none' }), [], 'PR-23: never "Profile photo" or "Selfie" missing')
   // A selfie added later still goes to review (Documents to approve).
   assert.equal(docsReadyForReview({ cnic: 'approved', photo: 'approved', selfie: 'waiting' }, 90), true)
   assert.equal(docsReadyForReview({ cnic: 'approved', photo: 'approved', selfie: 'none' }, 90), false)

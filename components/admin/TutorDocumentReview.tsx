@@ -19,6 +19,7 @@ import { UnlockedNote, useUnlockDoc } from '@/components/admin/UnlockDocButton'
 import DocChangeMenu from '@/components/admin/DocChangeMenu'
 import { changeMenuOptions } from '@/lib/docChangeMenuCore'
 import AdminCnicNumberBox, { CNIC_NUMBER_BOX_ID } from '@/components/admin/AdminCnicNumberBox'
+import AdminAvatar from '@/components/admin/AdminAvatar'
 import DocumentsApprovedWhatsApp from '@/components/admin/DocumentsApprovedWhatsApp'
 import { allDocumentsApproved } from '@/lib/documentsApprovedCore'
 import RejectReasonPicker from '@/components/admin/RejectReasonPicker'
@@ -69,6 +70,7 @@ export default function TutorDocumentReview({
   nameFlagged = false,
   nameMismatch = false,
   blankItems = [],
+  gender = null,
 }: {
   tutorId: string
   canReview: boolean
@@ -103,6 +105,8 @@ export default function TutorDocumentReview({
   nameMismatch?: boolean
   /** The current profile photo / selfie / CNIC image looks almost entirely black or blank (lib/photoBlank). A flag only. */
   blankItems?: BlankItem[]
+  /** PR-23: the default picture shown when no photo / selfie is on file. */
+  gender?: string | null
 }) {
   const [numberHighlight, setNumberHighlight] = useState(false)
   // Each item's status as it changes on this card, so "Send WhatsApp" appears
@@ -207,7 +211,7 @@ export default function TutorDocumentReview({
               <img src={avatarUrl} alt="Profile picture" loading="lazy" decoding="async" className="h-32 w-32 rounded-xl object-cover" />
             </Zoomable>
           ) : (
-            <NoImage label="No picture" />
+            <NotUploadedPicture gender={gender} what="profile photo" />
           )}
           {pendingAvatarUrl && (
             <NewUpload>
@@ -240,7 +244,7 @@ export default function TutorDocumentReview({
               <SecureDocumentPreview documentId={selfieDocId} alt="Selfie" />
             </Zoomable>
           ) : (
-            <NoImage label="No selfie" />
+            <NotUploadedPicture gender={gender} what="selfie" />
           )}
           {rv?.selfieId && (
             <NewUpload>
@@ -265,6 +269,18 @@ function NewUpload({ children }: { children: React.ReactNode }) {
     <div className="space-y-1 rounded-lg border border-tm-navy/30 bg-tm-tint-navy p-2">
       <p className="text-[11px] font-bold text-tm-navy">New upload — waiting. The approved one above stays on record until you decide.</p>
       {children}
+    </div>
+  )
+}
+
+/** PR-23: no photo / selfie on file — the default (gender) picture with a clear
+ *  "Not uploaded" label. There is nothing to approve (no Approve button: the
+ *  item has no upload, and the server refuses approving a missing file). */
+function NotUploadedPicture({ gender, what }: { gender: string | null; what: string }) {
+  return (
+    <div className="flex items-center gap-2" data-not-uploaded="">
+      <AdminAvatar name={null} src={null} gender={gender} className="h-16 w-16 text-xs" px={64} />
+      <p className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-bold text-gray-700">Not uploaded · default {what} shown</p>
     </div>
   )
 }

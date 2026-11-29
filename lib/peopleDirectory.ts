@@ -10,6 +10,7 @@
 // Service role, admin only. Emails, mobiles and CNIC numbers are read only to
 // decide staff links and possible duplicates; nothing here is logged.
 
+import { isSyntheticAddress } from '@/lib/notify/recipient'
 import 'server-only'
 import { runMemo } from '@/lib/runMemo'
 
@@ -94,7 +95,7 @@ export type Directory = {
 }
 
 const PROFILE_COLS =
-  'id, role, admin_role, full_name, email, phone_number, whatsapp, city, created_at, is_seed, is_team_account, is_test_name, hidden_from_public, is_suspended, is_banned, linked_account_id, cnic_number, phone_verified_at, verification_state, cnic_verified_at, address, address_status, address_verified_at, merged_into, paused_by_user_at, profile_completion'
+  'id, role, admin_role, full_name, email, phone_number, whatsapp, city, created_at, is_seed, is_team_account, is_test_name, hidden_from_public, is_suspended, is_banned, linked_account_id, cnic_number, phone_verified_at, verification_state, cnic_verified_at, address, address_status, address_verified_at, merged_into, paused_by_user_at, profile_completion, erased_at'
 
 type Row = Record<string, unknown>
 
@@ -152,7 +153,8 @@ async function loadDirectoryFresh(): Promise<Directory> {
     // Accounts erased on request (owner, 5 Nov 2026) — out of every work list.
     pageAll<Row>((a, b) => admin.from('account_erasures').select('id, member_id').eq('status', 'done').order('id').range(a, b)),
     // Erase requested (PR-04): scheduled, not run yet — out of every work list too.
-    pageAll<Row>((a, b) => admin.from('account_erasures').select('id, member_id, due_at').eq('status', 'scheduled').order('id').range(a, b)),
+    // PR-23: a FAILED run counts as requested (it is resumed), never back in a list.
+    pageAll<Row>((a, b) => admin.from('account_erasures').select('id, member_id, due_at').in('status', ['scheduled', 'failed']).order('id').range(a, b)),
   ])
   const erased = new Set(erasures.map((e) => String(e.member_id)))
   const eraseDue = new Map(eraseRequests.map((e) => [String(e.member_id), String(e.due_at ?? '')]))
@@ -249,14 +251,14 @@ async function loadDirectoryFresh(): Promise<Directory> {
         staffLinked: isStaffLinked(p),
         activity,
         mergedInto: (p.merged_into as string | null) ?? null,
-        erased: erased.has(id),
+        erased: erased.has(id) || !!p.erased_at,
         eraseRequested: eraseDue.has(id),
       }),
       suspended: !!p.is_suspended,
       banned: !!p.is_banned,
       selfPaused: !!p.paused_by_user_at,
-      deleted: erased.has(id),
-      eraseDueAt: erased.has(id) ? null : (eraseDue.get(id) ?? null),
+      deleted: erased.has(id) || !!p.erased_at,
+      eraseDueAt: erased.has(id) || p.erased_at ? null : (eraseDue.get(id) ?? null),
       searchText: [String(p.email ?? '').toLowerCase(), ...digits].join(' '),
       phoneVerifiedAt: (p.phone_verified_at as string | null) ?? null,
       onboardedAt: (t?.onboarded_at as string | null) ?? null,
@@ -283,19 +285,28 @@ async function loadDirectoryFresh(): Promise<Directory> {
 }
 
 /** The duplicate tags for a set of people (the ones the view shows). */
-export const loadDuplicateFacts = cache(async (): Promise<Map<string, { phones: string[]; cnic: string | null; linkedId: string | null }>> => {
+export const loadDuplicateFacts = cache(async (): Promise<Map<string, { phones: string[]; verifiedEmail: string | null; cnic: string | null; linkedId: string | null }>> => {
   const admin = createAdminClient()
-  const out = new Map<string, { phones: string[]; cnic: string | null; linkedId: string | null }>()
+  const out = new Map<string, { phones: string[]; verifiedEmail: string | null; cnic: string | null; linkedId: string | null }>()
   if (!admin) return out
   const rows = await pageAll<Row>((a, b) =>
-    admin.from('profiles').select('id, phone_number, whatsapp, cnic_number, linked_account_id').in('role', ['tutor', 'parent', 'academy']).order('id').range(a, b),
+    admin
+      .from('profiles')
+      .select('id, phone_number, phone_verified_at, email, email_verified, email_pending_confirm, cnic_number, linked_account_id')
+      .in('role', ['tutor', 'parent', 'academy'])
+      .order('id')
+      .range(a, b),
   )
-  for (const r of rows)
+  for (const r of rows) {
+    const email = String(r.email ?? '').trim().toLowerCase()
     out.set(r.id as string, {
-      phones: [r.phone_number as string | null, r.whatsapp as string | null].filter((x): x is string => !!x),
+      // PR-23: only a VERIFIED mobile / email is a strong match.
+      phones: r.phone_verified_at && r.phone_number ? [r.phone_number as string] : [],
+      verifiedEmail: email && r.email_verified && !r.email_pending_confirm && !isSyntheticAddress(email) ? email : null,
       cnic: (r.cnic_number as string | null) ?? null,
       linkedId: (r.linked_account_id as string | null) ?? null,
     })
+  }
   return out
 })
 
@@ -304,7 +315,7 @@ export async function duplicateTags(people: DirectoryPerson[]): Promise<Map<stri
   return findPossibleDuplicates(
     people.map((p) => {
       const f = facts.get(p.id)
-      return { id: p.id, name: p.name, city: p.city, phones: f?.phones ?? [], cnic: f?.cnic ?? null, linkedId: f?.linkedId ?? null }
+      return { id: p.id, name: p.name, city: p.city, phones: f?.phones ?? [], verifiedEmail: f?.verifiedEmail ?? null, cnic: f?.cnic ?? null, linkedId: f?.linkedId ?? null }
     }),
   )
 }

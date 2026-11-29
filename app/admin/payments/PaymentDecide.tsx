@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { rejectionReasonProblem } from '@/lib/paymentFiltersCore'
 import { useRouter } from 'next/navigation'
 import { Check, X } from 'lucide-react'
 
@@ -74,8 +75,9 @@ export default function PaymentDecide({
   const reject = async () => {
     const reason = window.prompt('Why are you rejecting this receipt? The member will see this and can upload a new one.')
     if (reason == null) return
-    if (reason.trim().length < 3) {
-      toast.error('Give a short reason the member can read.')
+    const problem = rejectionReasonProblem(reason)
+    if (problem) {
+      toast.error(problem)
       return
     }
     setBusy(true)

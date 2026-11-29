@@ -43,7 +43,7 @@ const LOADERS: Record<QueueKind, (args: Args) => Promise<{
     loadTutorQueue({ filter, search, cursor, limit: QUEUE_PAGE }),
   parents: ({ filter, cursor }) => loadParentQueue({ filter, cursor, limit: QUEUE_PAGE }),
   payments: ({ filter, search, cursor, params }) =>
-    loadPaymentQueue({ filter, search, cursor, limit: QUEUE_PAGE, showHidden: params.get('hidden') === '1' }),
+    loadPaymentQueue({ filter, search, cursor, limit: QUEUE_PAGE, showHidden: params.get('hidden') === '1', unpaidChip: params.get('u') }),
   subscriptions: ({ cursor }) => loadSubscriptionLedger({ cursor, limit: QUEUE_PAGE }),
   reports: ({ filter, cursor }) => loadReportQueue({ filter, cursor, limit: QUEUE_PAGE }),
   blocks: ({ cursor }) => loadBlockList({ cursor, limit: QUEUE_PAGE }),

@@ -13,7 +13,7 @@ import { ERASE_CONTACT_REFUSED, eraseContactPolicy } from '@/lib/eraseRequestedC
 export async function eraseRequested(memberId: string): Promise<boolean> {
   const admin = createAdminClient()
   if (!admin) return false
-  const { data } = await admin.from('account_erasures').select('id').eq('member_id', memberId).eq('status', 'scheduled').limit(1).maybeSingle()
+  const { data } = await admin.from('account_erasures').select('id').eq('member_id', memberId).in('status', ['scheduled', 'failed']).limit(1).maybeSingle()
   return !!data
 }
 

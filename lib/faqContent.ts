@@ -155,7 +155,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'What does the Verified badge on a tutor mean?',
-        a: 'It means the tutor paid the one-time Verification Fee and sent a CNIC and a profile photo that our team checked (a selfie is optional). A degree, certificates and an introduction video are optional and not needed for the badge. It does not mean we have watched them teach or that we guarantee results. It means the person in the profile is the person in the documents.',
+        a: 'It means the tutor paid the one-time Verification Fee and our team approved their CNIC (a profile photo and a selfie are optional). A degree, certificates and an introduction video are optional and not needed for the badge. It does not mean we have watched them teach or that we guarantee results. It means the person in the profile is the person in the documents.',
         links: [
           { label: 'Verified tutors', href: '/browse/tutors' },
           { label: 'How verification works', href: '/faq#choosing' },
@@ -233,7 +233,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'How do I get Verified?',
-        a: 'Pay the one-time Verification Fee and send your CNIC and a profile photo (a selfie is optional). That is all the Verified badge needs. A degree, certificates and an introduction video are optional extras that help parents trust you, but none of them is needed for any badge.',
+        a: 'Pay the one-time Verification Fee and send your CNIC; once our team approves it, you are Verified (a profile photo and a selfie are optional). That is all the Verified badge needs. A degree, certificates and an introduction video are optional extras that help parents trust you, but none of them is needed for any badge.',
         links: [
           { label: 'Complete your profile', href: '/tutor/complete-profile' },
           { label: 'Tutor memberships', href: '/membership-plans?for=tutors' },

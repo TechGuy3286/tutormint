@@ -26,15 +26,13 @@ const docs = (over: Partial<Record<'cnic' | 'photo' | 'selfie', Partial<TutorDoc
 })
 
 // ----------------------------------------------- STEP 1: badge on payment ---
-test('badge is on the moment fee is paid and docs submitted — no staff approval', () => {
-  assert.equal(tutorVerifiedBadgeOk(true, docs()), true) // all submitted (pending), none rejected
-  assert.equal(tutorVerifiedBadgeOk(false, docs()), false) // fee not paid
-  // a required doc not yet submitted
-  assert.equal(tutorVerifiedBadgeOk(true, docs({ photo: { present: false, rawStatus: 'none' } })), false)
-  // the selfie is optional (owner, 12 Nov 2026)
-  assert.equal(tutorVerifiedBadgeOk(true, docs({ selfie: { present: false, rawStatus: 'none' } })), true)
-  // approved also counts (an already-approved tutor stays verified)
+test('badge = fee paid + CNIC approved (PR-23, supersedes "on submission")', () => {
+  assert.equal(tutorVerifiedBadgeOk(true, docs()), false) // CNIC only submitted → not yet
   assert.equal(tutorVerifiedBadgeOk(true, docs({ cnic: { rawStatus: 'approved' } })), true)
+  assert.equal(tutorVerifiedBadgeOk(false, docs({ cnic: { rawStatus: 'approved' } })), false) // fee not paid
+  // the profile photo is optional now, like the selfie
+  assert.equal(tutorVerifiedBadgeOk(true, docs({ cnic: { rawStatus: 'approved' }, photo: { present: false, rawStatus: 'none' } })), true)
+  assert.equal(tutorVerifiedBadgeOk(true, docs({ cnic: { rawStatus: 'approved' }, selfie: { present: false, rawStatus: 'none' } })), true)
 })
 
 // ----------------------------------------------- STEP 2: rejection pauses ---
@@ -48,12 +46,16 @@ test('a rejected document pauses the badge and blocks activity', () => {
 
 test('re-upload after rejection keeps the badge paused until approval (reason lingers)', () => {
   // status back to pending but the rejection reason still set → still blocked.
-  const reuploaded = docs({ photo: { rawStatus: 'pending', reasonPresent: true } })
+  const reuploaded = docs({ cnic: { rawStatus: 'submitted', reasonPresent: true } })
   assert.equal(tutorVerifiedBadgeOk(true, reuploaded), false)
-  assert.equal(firstRejectedDoc(reuploaded)?.key, 'photo')
+  assert.equal(firstRejectedDoc(reuploaded)?.key, 'cnic')
+  // A re-uploaded PHOTO still blocks activity (the badge rests on the CNIC).
+  const photoBack = docs({ cnic: { rawStatus: 'approved' }, photo: { rawStatus: 'pending', reasonPresent: true } })
+  assert.equal(tutorDocRejected(photoBack), true)
+  assert.equal(firstRejectedDoc(photoBack)?.key, 'photo')
   assert.equal(firstRejectedDoc(reuploaded)?.awaitingReview, true) // being re-reviewed
   // only an APPROVAL (reason cleared, status approved) restores it.
-  const approved = docs({ photo: { rawStatus: 'approved', reasonPresent: false } })
+  const approved = docs({ cnic: { rawStatus: 'approved', reasonPresent: false } })
   assert.equal(tutorVerifiedBadgeOk(true, approved), true)
 })
 

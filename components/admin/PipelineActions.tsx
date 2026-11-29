@@ -19,7 +19,7 @@ import { useToast } from '@/components/ui/Toast'
 import { formatDate, formatDayMonth } from '@/lib/datetime'
 import type { BadgeName } from '@/lib/planBadges'
 import { niChip, niMenuAllowed, type NiMark } from '@/lib/notInterestedCore'
-import { CHIP_HINT, FU_APPROVED_TODAY_LABEL, isFollowStage } from '@/lib/tutorPipelineCore'
+import { CHIP_HINT, FU_APPROVED_TODAY_LABEL, isFollowStage, PAID_UNVERIFIED_LABEL, PHOTO_MISSING_TAG, profilePctTag } from '@/lib/tutorPipelineCore'
 import { TRIED_TO_PAY_LABEL } from '@/lib/paymentAttemptsCore'
 import {
   blankLine,
@@ -29,6 +29,7 @@ import {
   pipeMetaLine,
   REUPLOADED_LABEL,
   approvedTodayLabel,
+  paidNotVerifiedReason,
   type PipeCard,
 } from '@/lib/tutorPipelineCardCore'
 import { BLANK_REJECT_LABEL, blankRejectReason, type BlankItem } from '@/lib/photoBlankCore'
@@ -133,6 +134,10 @@ export default function PipelineCardBody({
   const detail = pipeDetailLine(pipe, now)
   // "Approved today" (PR-07): all day, in every view, contacted or not.
   const approvedToday = approvedTodayLabel(pipe, now)
+  // PR-23: small tags that never change the stage.
+  const pctTag = pipe.stage !== 'paid' ? profilePctTag(pipe.completion ?? m.completion) : null
+  const photoTag = !!pipe.photoMissing
+  const notVerified = paidNotVerifiedReason(pipe)
   const outcome = followable && !pipe.noMobile ? lastOutcomeLine(pipe, formatDayMonth, now) : null
   const contact = !readOnly && followable && !pipe.noMobile && follow && isFollowStage(pipe.stage)
 
@@ -157,8 +162,23 @@ export default function PipelineCardBody({
 
         {/* "Selfie checked" is not on People cards (owner, 15 Nov 2026) — it
             stays on the member page and the tutor's own dashboard. */}
-        {(pipe.reuploaded || approvedToday || (pipe.stage === 'approved' && pipe.triedToPay)) && (
+        {(pipe.reuploaded || approvedToday || (pipe.stage === 'approved' && pipe.triedToPay) || pctTag || photoTag || notVerified) && (
           <p className="flex flex-wrap gap-1">
+            {notVerified && (
+              <span data-paid-not-verified="" className="rounded-full bg-tm-tint-red px-2 py-0.5 text-[10px] font-bold text-tm-red">
+                {PAID_UNVERIFIED_LABEL} · {notVerified}
+              </span>
+            )}
+            {pctTag && (
+              <span data-profile-pct="" className="rounded-full bg-tm-tint-gold px-2 py-0.5 text-[10px] font-bold text-tm-gold-ink">
+                {pctTag}
+              </span>
+            )}
+            {photoTag && (
+              <span data-photo-missing="" className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                {PHOTO_MISSING_TAG}
+              </span>
+            )}
             {pipe.reuploaded && (
               <span data-reuploaded="" className="inline-flex items-center gap-1 rounded-full bg-tm-tint-navy px-2 py-0.5 text-[10px] font-bold text-tm-navy">
                 <RotateCcw aria-hidden size={10} /> {REUPLOADED_LABEL}

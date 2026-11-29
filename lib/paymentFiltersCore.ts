@@ -153,3 +153,51 @@ export function paymentsHeading(shown: number, total: number): string {
   if (shown < total) return `Payments — showing ${shown} of ${total}`
   return `Payments (${total})`
 }
+
+// ------------------------------------------------- PR-23: Unpaid chips, rejections
+
+/** The Unpaid / Incomplete chips (PR-23, owner): Waiting for approval (the
+ *  default, first) · Rejected · Started, not submitted — plus Refunded, shown
+ *  only when there is one, so the chips always add up to the Unpaid total. */
+export type UnpaidChip = 'waiting' | 'rejected' | 'started' | 'refunded'
+export const UNPAID_CHIPS: { key: UnpaidChip; label: string; hideWhenZero?: boolean }[] = [
+  { key: 'waiting', label: 'Waiting for approval' },
+  { key: 'rejected', label: 'Rejected' },
+  { key: 'started', label: 'Started, not submitted' },
+  { key: 'refunded', label: 'Refunded', hideWhenZero: true },
+]
+export function isUnpaidChip(v: unknown): v is UnpaidChip {
+  return UNPAID_CHIPS.some((c) => c.key === v)
+}
+/** Which Unpaid chip a payment is under (only for the Unpaid filter). */
+export function unpaidChipOf(b: PaymentBucket): UnpaidChip {
+  if (b.waiting) return 'waiting'
+  if (b.label === 'Rejected') return 'rejected'
+  if (b.label === 'Refunded' || b.label === 'Partly refunded') return 'refunded'
+  return 'started'
+}
+
+/** A stored rejection reason, or null when what was stored is not a reason a
+ *  person wrote — e.g. "@name@" (an address or handle filled into the box). */
+export function cleanRejectionReason(raw: string | null | undefined): string | null {
+  const t = (raw ?? '').trim()
+  if (!t) return null
+  if (!/\s/.test(t) && /@/.test(t)) return null
+  return t
+}
+
+/** "Rejected by Ali Khan · Receipt unclear · 18 Nov 2026" (PR-23). The
+ *  automatic closes (duplicate / expired orders) have no staff name. */
+export function rejectionLine(o: { byName: string | null; reason: string | null | undefined; at: string | null }): string {
+  const reason = cleanRejectionReason(o.reason) ?? 'No reason recorded'
+  const when = o.at ? new Date(o.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Karachi' }) : null
+  return [o.byName ? `Rejected by ${o.byName}` : 'Rejected', reason, when].filter(Boolean).join(' · ')
+}
+
+/** The reason box on Reject: words a member can read, never an address or handle. */
+export function rejectionReasonProblem(raw: string): string | null {
+  const t = raw.trim()
+  if (t.length < 3) return 'Give a short reason the member can read.'
+  if (!cleanRejectionReason(t)) return 'Write the reason in words — not an email address or a handle.'
+  return null
+}

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { refuseErasedMember } from '@/lib/erasedGuard'
 import { checkAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
 import { refuseOwnerTarget, refuseUnlessOwnerModeration } from '@/lib/ownerGuard'
 import { cnicNumberDecision } from '@/lib/adminDocUploadCore'
@@ -67,6 +68,9 @@ export async function POST(request: Request) {
   const reason = (body.reason ?? '').trim()
 
   if (!tutorId) return NextResponse.json({ error: 'Missing tutor.' }, { status: 400 })
+  // PR-23: an erased member's page is read-only.
+  const erasedRefusal = await refuseErasedMember(tutorId)
+  if (erasedRefusal) return erasedRefusal
   const ownerRefusal = await refuseOwnerTarget(gate.actor, tutorId, "edit the Owner account")
   if (ownerRefusal) return ownerRefusal
   if (reason.length < 3) {

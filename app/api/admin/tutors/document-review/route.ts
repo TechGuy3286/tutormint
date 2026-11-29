@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { checkAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
+import { refuseErasedMember } from '@/lib/erasedGuard'
 import { beginDocDecision, finishDocDecision } from '@/lib/docDecisionGate'
 import { reviewTutorDocument, type DocItem } from '@/lib/tutorDocuments'
 import { parseBody, z, uuid, text } from '@/lib/validate'
@@ -30,6 +31,9 @@ export async function POST(request: Request) {
   const parsed = await parseBody(request, Body)
   if (!parsed.ok) return parsed.response
   const { tutorId, item, decision } = parsed.data
+  // PR-23: an erased member's page is read-only.
+  const erasedRefusal = await refuseErasedMember(tutorId)
+  if (erasedRefusal) return erasedRefusal
 
   const what = `${decision} a tutor's ${item === 'profile_pic' ? 'profile photo' : item === 'cnic' ? 'CNIC' : 'selfie'}`
   const begun = await beginDocDecision({ actor: gate.actor, memberId: tutorId, item, decision, nameChecked: !!parsed.data.nameChecked, what })

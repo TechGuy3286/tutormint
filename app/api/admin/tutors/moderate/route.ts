@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { serverError } from '@/lib/errorResponse'
+import { refuseErasedMember } from '@/lib/erasedGuard'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { checkAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
 import { refuseUnlessOwnerApproval, refuseUnlessOwnerModeration } from '@/lib/ownerGuard'
@@ -56,6 +57,9 @@ export async function POST(request: Request) {
   const body = parsed.data
 
   const { tutorId, action } = body
+  // PR-23: an erased member's page is read-only.
+  const erasedRefusal = await refuseErasedMember(tutorId)
+  if (erasedRefusal) return erasedRefusal
   const reason = (body.reason ?? '').trim()
 
   if (!tutorId || !action) {

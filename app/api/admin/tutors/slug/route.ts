@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { checkAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
+import { refuseErasedMember } from '@/lib/erasedGuard'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { logAdminAction } from '@/lib/auditLog'
 import { logActivity } from '@/lib/activityLog'
@@ -46,6 +47,9 @@ export async function POST(request: Request) {
   if (!parsed.ok) return parsed.response
 
   const tutorId = parsed.data.tutorId ?? ''
+  // PR-23: an erased member's page is read-only.
+  const erasedRefusal = await refuseErasedMember(tutorId)
+  if (erasedRefusal) return erasedRefusal
   // Normalised the same way the database will normalise it, so the admin is
   // shown the address that was actually saved rather than the one they typed.
   const wanted = slugify(parsed.data.slug ?? '')

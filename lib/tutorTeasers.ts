@@ -98,7 +98,7 @@ export async function loadTeaserTutors(admin: Admin, nowMs: number, ids?: string
         .order('id')
         .range(f, t),
     100, READ_CONCURRENCY),
-    pageAllIn(tutorIds, (part, f, t) => admin.from('account_erasures').select('id, member_id, status').in('member_id', part).in('status', ['scheduled', 'done']).order('id').range(f, t), 100, READ_CONCURRENCY),
+    pageAllIn(tutorIds, (part, f, t) => admin.from('account_erasures').select('id, member_id, status').in('member_id', part).in('status', ['scheduled', 'done', 'failed']).order('id').range(f, t), 100, READ_CONCURRENCY),
     pageAllIn(tutorIds, (part, f, t) => admin.from('follow_up_dismissals').select('id, member_id').in('member_id', part).is('undone_at', null).order('id').range(f, t), 100, READ_CONCURRENCY),
     pageAllIn(tutorIds, (part, f, t) => admin.from('tutor_areas').select('id, tutor_id, city').in('tutor_id', part).order('id').range(f, t), 100, READ_CONCURRENCY),
     pageAllIn(tutorIds, (part, f, t) => admin.from('tutor_subjects').select('tutor_id, master_id').in('tutor_id', part).order('tutor_id').order('master_id').range(f, t), 100, READ_CONCURRENCY),
@@ -132,7 +132,7 @@ export async function loadTeaserTutors(admin: Admin, nowMs: number, ids?: string
         suspended: p?.is_suspended as boolean | null,
         banned: p?.is_banned as boolean | null,
         selfPaused: !!p?.paused_by_user_at,
-        eraseRequested: erased.get(id) === 'scheduled',
+        eraseRequested: erased.get(id) === 'scheduled' || erased.get(id) === 'failed',
         erased: erased.get(id) === 'done',
         notInterested: ni.has(id),
         unclaimedImport: !!t.imported && !t.claimed_at,

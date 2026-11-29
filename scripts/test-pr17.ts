@@ -324,9 +324,10 @@ async function main() {
   })
   await t('FAQ: the selfie is optional in the four answers', () => {
     const all = JSON.stringify(FAQ)
-    assert.ok(!/a profile photo and a selfie/.test(all))
+    // PR-23: "a profile photo and a selfie are optional" is the new Verified wording.
+    assert.ok(!/a profile photo and a selfie(?! are optional)/.test(all))
     assert.ok(!/profile photo aur selfie/.test(all))
-    assert.ok((all.match(/a selfie is optional/g) ?? []).length >= 3)
+    assert.ok((all.match(/a selfie is optional|a profile photo and a selfie are optional/g) ?? []).length >= 3)
     assert.ok((all.match(/selfie ikhtiyari hai/g) ?? []).length >= 2)
   })
   await t('homepage tutor card: "Free profile"', () => {

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { serverError } from '@/lib/errorResponse'
+import { refuseErasedMember } from '@/lib/erasedGuard'
 import { checkAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
 import { refuseOwnerTarget, refuseUnlessOwnerModeration } from '@/lib/ownerGuard'
 import { memberActionAllowed, OWNER_ONLY_MEMBER_ACTIONS, type MemberAction } from '@/lib/memberActionsCore'
@@ -57,6 +58,9 @@ export async function POST(request: Request) {
   const reason = (body.reason ?? '').trim()
 
   if (!userId) return NextResponse.json({ error: 'Missing member.' }, { status: 400 })
+  // PR-23: an erased member's page is read-only.
+  const erasedRefusal = await refuseErasedMember(userId)
+  if (erasedRefusal) return erasedRefusal
   // Owner protection (owner, 13 Oct 2026): nobody but the Owner changes the
   // Owner account — warn, suspend, ban, or its mobile number.
   const tried =

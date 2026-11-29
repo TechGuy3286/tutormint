@@ -15,7 +15,11 @@ export const DOC_KIND_WORD: Record<DocSummaryKind, string> = {
   none: 'Not uploaded',
 }
 
-export function documentsFact(kind: DocSummaryKind): { text: string; tone: string } {
+/** PR-23: an erased member's documents read "Erased" — never a status of a file that no longer exists. */
+export const ERASED_DOC_WORD = 'Erased'
+
+export function documentsFact(kind: DocSummaryKind, opts: { erased?: boolean } = {}): { text: string; tone: string } {
+  if (opts.erased) return { text: ERASED_DOC_WORD, tone: 'text-gray-600' }
   return { text: DOC_KIND_WORD[kind], tone: DOC_KIND_TONE[kind] }
 }
 

@@ -69,8 +69,8 @@ test('erase: tutor profile text, documents, video and areas are cleared; slug ha
   assert.equal(patch.slug, erasedSlug(ID))
   assert.match(String(patch.slug), /^deleted-[0-9a-f]{10}$/)
   assert.equal(patch.slug_locked, true)
-  // Areas are rows, removed by the erase.
-  assert.match(src('lib/accountErase.ts'), /from\('tutor_areas'\)\.delete\(\)\.eq\('tutor_id', id\)/)
+  // Areas are rows, removed by the erase — in its one transaction (PR-23, migration 248).
+  assert.match(src('supabase/migrations/248_pr23_erase_atomic_verified_rule.sql'), /delete from public\.tutor_areas where tutor_id = p_uid/)
 })
 
 test('erase: an erased account is not a test/staff account — People counts do not change', () => {
@@ -108,14 +108,17 @@ test('erase: CNIC images, photo, selfie, receipts and attachments are the files 
   assert.deepEqual(storageFileFromUrl('https://abc.supabase.co/storage/v1/object/public/tutor-media/a/b%20c.png'), { bucket: 'tutor-media', path: 'a/b c.png' })
   assert.equal(storageFileFromUrl(null), null)
   // Every bucket folder under the member's id is listed and emptied too.
-  assert.match(src('lib/accountErase.ts'), /for \(const bucket of ERASE_BUCKETS\)/)
+  assert.match(src('lib/eraseCheck.ts'), /for \(const bucket of ERASE_BUCKETS\)/)
+  assert.match(src('lib/accountErase.ts'), /listMemberFiles\(admin, id\)/)
 })
 
 test('erase: message contents become "[deleted]" and staff notes are masked', () => {
   assert.equal(DELETED_MESSAGE, '[deleted]')
   const s = src('lib/accountErase.ts')
-  assert.match(s, /from\('messages'\)\.update\(\{ body: DELETED_MESSAGE, message: DELETED_MESSAGE/)
-  assert.match(s, /from\('member_notes'\)\.update\(\{ body: masked \}\)/)
+  const m = src('supabase/migrations/248_pr23_erase_atomic_verified_rule.sql')
+  assert.match(m, /set body = '\[deleted\]', message = '\[deleted\]', sender = '\[deleted\]'/)
+  assert.match(m, /update public\.member_notes m set body = r\.v/)
+  assert.match(s, /texts\.member_notes\.push\(\{ id: n\.id, v \}\)/)
   assert.equal(maskNote('Called on 0300 1234567, email a.b@example.com'), 'Called on [hidden], email [hidden]')
   assert.equal(maskNote('Wants Grade 5 maths'), 'Wants Grade 5 maths')
 })
@@ -126,7 +129,7 @@ test('erase: the auth user is scrubbed, not deleted, because it cascades into ke
   assert.equal(authUserDecision(live), 'scrub')
   assert.equal(authUserDecision(['notifications', 'saved_jobs']), 'delete')
   const s = src('lib/accountErase.ts')
-  assert.match(s, /rpc\('erase_auth_user', \{ p_uid: id \}\)/)
+  assert.match(src('supabase/migrations/248_pr23_erase_atomic_verified_rule.sql'), /perform public\.erase_auth_user\(p_uid\)/)
   assert.doesNotMatch(s, /auth\.admin\.deleteUser/)
   const m = src('supabase/migrations/203_account_erase.sql')
   for (const bit of ["email = 'erased-' || p_uid::text || '@users.tutormint.org'", 'phone = null', "encrypted_password = ''", 'delete from auth.identities', 'delete from auth.sessions', "banned_until = now() + interval '100 years'"])
@@ -140,7 +143,9 @@ test('erase: the auth user is scrubbed, not deleted, because it cascades into ke
 test('erase: payments are kept — only receipt files and personal payload fields go', () => {
   const s = src('lib/accountErase.ts')
   assert.doesNotMatch(s, /from\('payments'\)\.delete/)
-  assert.match(s, /from\('payments'\)\.update\(\{ screenshot_path: null, refund_proof_path: null, raw: scrubPaymentRaw/)
+  assert.match(s, /texts\.payments\.push\(\{ id: y\.id, raw: scrubPaymentRaw\(/)
+  assert.match(src('supabase/migrations/248_pr23_erase_atomic_verified_rule.sql'), /set screenshot_path = null, refund_proof_path = null/)
+  assert.doesNotMatch(src('supabase/migrations/248_pr23_erase_atomic_verified_rule.sql'), /delete from public\.payments/)
   const raw = { amount: 199, reference: 'RAAST-123', customer_name: 'Invented Name', CustomerMobile: '03001234567', nested: { payerEmail: 'x@example.com', status: 'PAID' }, note: 'paid by 03001234567' }
   assert.deepEqual(scrubPaymentRaw(raw), { amount: 199, reference: 'RAAST-123', nested: { status: 'PAID' }, note: 'paid by [hidden]' })
 })
@@ -199,7 +204,7 @@ test('erase: the owner request needs a reason and how identity was confirmed', (
 test('erase: the confirmation email goes out BEFORE the address is cleared', () => {
   const s = src('lib/accountErase.ts')
   const send = s.indexOf("{ id: 'account_erased'")
-  const clear = s.indexOf("from('profiles').update(profileErasePatch(id, now))")
+  const clear = s.indexOf("admin.rpc('erase_member_rows'")
   assert.ok(send > 0 && clear > 0 && send < clear)
 })
 

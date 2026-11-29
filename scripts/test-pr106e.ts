@@ -107,7 +107,8 @@ test('the Verified badge needs the files present — a status without a file nev
 
   const rule = read('lib/badgeRule.ts')
   assert.ok(/function docSubmitted[\s\S]*d\.present/.test(rule), 'submitted requires a present file')
-  assert.ok(/feePaid && tutorDocsSubmitted\(docs\) && !tutorDocRejected\(docs\)/.test(rule), 'fee + submitted + not rejected')
+  // PR-23 (owner): Verified = fee paid + the CNIC APPROVED (a present file).
+  assert.ok(/feePaid && docs\.cnic\.present && docs\.cnic\.rawStatus === 'approved'/.test(rule), 'fee + CNIC approved')
 })
 
 // ---------------------------------------------- STEP 3: one view count ---------

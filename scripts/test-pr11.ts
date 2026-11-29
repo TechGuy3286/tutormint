@@ -109,9 +109,10 @@ test('nothing stores or logs a number: tables, logs and the erase', () => {
   }
   const erase = src('lib/accountErase.ts')
   const fpAt = erase.indexOf('recordErasedFingerprints(admin')
-  const clearAt = erase.indexOf("must('profile', admin.from('profiles').update(profileErasePatch")
+  // PR-23: the numbers are cleared by the one-transaction rows step.
+  const clearAt = erase.indexOf("admin.rpc('erase_member_rows'")
   assert.ok(fpAt > 0 && clearAt > fpAt, 'fingerprints are stored BEFORE the numbers are cleared')
-  assert.match(erase, /mobiles: \[prof\.phone_number, prof\.whatsapp, prof\.secondary_phone, t\.phone_number, t\.whatsapp_number\]/)
+  assert.match(erase, /const mobiles = \[prof\.phone_number, prof\.whatsapp, prof\.secondary_phone, \(tp\?\.phone_number as string \| null\) \?\? null, \(tp\?\.whatsapp_number as string \| null\) \?\? null, au\?\.user\?\.phone \?\? null\]/)
   assert.match(io, new RegExp(`${FINGERPRINT_ENV}|FINGERPRINT_ENV`), 'the missing key is named')
   assert.match(io, /not stored|skippedNote/, 'a missing key never fails the erase')
 })
@@ -372,7 +373,8 @@ test('the tutor sitemap lists only indexable tutors, lastmod = last real change'
     { path: '/tutor/e', feePaid: true, cnicApproved: true, profilePicApproved: true, isSeed: true },
     { path: '/tutor/f', feePaid: true, cnicApproved: true, profilePicApproved: true, underReview: true },
   ])
-  assert.deepEqual(entries.map((e) => e.url), [`${base}/tutor/a`])
+  // PR-23: the photo is optional (the Verified rule) — /tutor/d is listed.
+  assert.deepEqual(entries.map((e) => e.url), [`${base}/tutor/a`, `${base}/tutor/d`])
   assert.ok(String(entries[0].lastmod).startsWith('2026-11-10'))
   assert.match(src('lib/sitemaps.ts'), /db\.rpc\('listed_tutor_slugs'\)/, 'from the SQL mirror of the index rule')
   const mig = src('supabase/migrations/239_erase_fingerprints_and_crawl.sql')

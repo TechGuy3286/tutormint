@@ -24,6 +24,8 @@ import {
   isFollowStage,
   PIPE_STAGES,
   REUPLOADED,
+  PAID_UNVERIFIED,
+  PAID_UNVERIFIED_LABEL,
   STAGE_LABEL,
   tutorStageFromAddress,
 } from '@/lib/tutorPipelineCore'
@@ -80,6 +82,7 @@ export function peopleListQuery(
             { key: 'all', label: 'All', hint: CHIP_HINT.all },
             ...PIPE_STAGES.map((s) => ({ key: s, label: STAGE_LABEL[s], hint: CHIP_HINT[s] })),
             { key: REUPLOADED, label: REUPLOADED_LABEL, hint: CHIP_HINT.reuploaded },
+            { key: PAID_UNVERIFIED, label: PAID_UNVERIFIED_LABEL, hint: CHIP_HINT.paidUnverified },
           ],
         },
         // People → Paid (owner, 10 Nov 2026): All paid · Verified · Premium · Featured.

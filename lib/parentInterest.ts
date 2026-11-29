@@ -223,7 +223,7 @@ export async function loadParentInfo(admin: Admin, ids: string[]): Promise<Map<s
         .order('id')
         .range(f, t),
     100, READ_CONCURRENCY),
-    pageAllIn(ids, (part, f, t) => admin.from('account_erasures').select('id, member_id').in('member_id', part).in('status', ['scheduled', 'done']).order('id').range(f, t), 100, READ_CONCURRENCY),
+    pageAllIn(ids, (part, f, t) => admin.from('account_erasures').select('id, member_id').in('member_id', part).in('status', ['scheduled', 'done', 'failed']).order('id').range(f, t), 100, READ_CONCURRENCY),
   ])
   const erased = new Set(erasures.map((e) => e.member_id as string))
   return new Map(

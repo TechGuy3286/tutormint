@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { checkAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
+import { refuseErasedMember } from '@/lib/erasedGuard'
 import { refuseUnlessOwnerApproval } from '@/lib/ownerGuard'
 import { rateLimit } from '@/lib/rateLimit'
 import { cachedSuggestion, cnicDuplicateFor, readCnicForMember } from '@/lib/cnicReader'
@@ -36,6 +37,9 @@ export async function POST(request: Request) {
   const parsed = await parseBody(request, Body)
   if (!parsed.ok) return parsed.response
   const { memberId, action, cnicNumber } = parsed.data
+  // PR-23: an erased member's page is read-only.
+  const erasedRefusal = await refuseErasedMember(memberId)
+  if (erasedRefusal) return erasedRefusal
 
   if (action === 'check') {
     let number = cnicNumber ?? null

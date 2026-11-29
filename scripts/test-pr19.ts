@@ -372,7 +372,8 @@ async function main() {
 
   await t('a tutor with a scheduled erase is off the board, its badges and the Overview to-do (nothing written)', () => {
     const track = code('lib/applicationTracking.ts')
-    assert.match(track, /from\('account_erasures'\)\.select\('id, member_id'\)\.eq\('status', 'scheduled'\)/)
+    // PR-23: a failed erase counts as scheduled (it is resumed).
+    assert.match(track, /from\('account_erasures'\)\.select\('id, member_id'\)\.in\('status', \['scheduled', 'failed'\]\)/)
     assert.match(track, /!applicantExcluded\(flagBy\.get\(a\.tutor_id\)\) && !eraseScheduled\.has\(a\.tutor_id\)/)
     const loader = track.slice(track.indexOf('async function loadCounted'), track.indexOf('const toItem'))
     assert.doesNotMatch(loader, /\.(update|insert|delete|upsert)\(/)

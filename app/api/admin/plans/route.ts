@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { serverError } from '@/lib/errorResponse'
+import { refuseErasedMember } from '@/lib/erasedGuard'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { checkAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
 import { logAdminAction } from '@/lib/auditLog'
@@ -69,6 +70,9 @@ export async function POST(request: Request) {
   if (!userId || (action !== 'grant' && action !== 'revoke')) {
     return NextResponse.json({ error: 'Missing account or unknown action.' }, { status: 400 })
   }
+  // PR-23: an erased member's page is read-only.
+  const erasedRefusal = await refuseErasedMember(userId)
+  if (erasedRefusal) return erasedRefusal
 
   const { data: target } = await admin
     .from('profiles')

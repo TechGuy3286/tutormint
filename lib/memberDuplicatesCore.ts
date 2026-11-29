@@ -5,7 +5,7 @@
 // become PAIRS (each once), minus every pair the Owner marked "Not a
 // duplicate" — that mark hides the warning for that pair for good.
 
-import type { DupLink, DupReason } from '@/lib/peopleDirectoryCore'
+import { dupStrong, type DupLink, type DupReason } from '@/lib/peopleDirectoryCore'
 
 export type DuplicatePair = {
   aId: string
@@ -39,7 +39,8 @@ export function openPairs(
       out.push({ aId, bId, aName: a.name, bName: b.name, role: a.role, reason: l.reason })
     }
   }
-  return out.sort((x, y) => x.aName.localeCompare(y.aName))
+  // PR-23: strong matches first, then by name.
+  return out.sort((x, y) => Number(dupStrong(y.reason)) - Number(dupStrong(x.reason)) || x.aName.localeCompare(y.aName))
 }
 
 /** Tags without the dismissed pairs (the People cards' "Possible duplicate" line). */

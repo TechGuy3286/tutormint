@@ -110,7 +110,10 @@ export function receiptStateOf(rows: ReceiptRow[]): ReceiptState {
   // Only a receipt staff looked at and refused — not an order that never got one.
   const latest = manual.find((r) => r.status !== 'pending' || r.screenshot_path)
   if (latest && latest.status === 'rejected' && latest.screenshot_path) {
-    return { state: 'rejected', reason: latest.rejection_reason?.trim() || 'We could not match this receipt to a payment.' }
+    // PR-23: a stored "reason" that is only an address / handle ("@name@") is not shown.
+    const r = latest.rejection_reason?.trim() ?? ''
+    const clean = r && !(!/\s/.test(r) && r.includes('@')) ? r : ''
+    return { state: 'rejected', reason: clean || 'We could not match this receipt to a payment.' }
   }
   return { state: 'none' }
 }

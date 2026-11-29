@@ -257,3 +257,19 @@ export async function keepBlocked(attemptId: string, actor: Actor): Promise<Acti
   })
   return { ok: true }
 }
+
+/**
+ * PR-23: is this CNIC number one of an erased account (not allowed back by the
+ * Owner)? A plain look-up for staff screens — nothing is logged or belled (the
+ * sign-up block keeps its own logged check). Fails closed to "no".
+ */
+export async function erasedCnicMatch(raw: string | null | undefined): Promise<boolean> {
+  const secret = fingerprintSecret()
+  if (!secret) return false
+  const fp = accountFingerprints({ mobiles: [], cnic: raw }, secret).find((f) => f.kind === 'cnic')
+  if (!fp) return false
+  const admin = createAdminClient()
+  if (!admin) return false
+  const { data } = await admin.from('erased_fingerprints').select('id').eq('kind', 'cnic').eq('fingerprint', fp.fingerprint).is('allowed_at', null).limit(1)
+  return (data ?? []).length > 0
+}

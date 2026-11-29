@@ -5,6 +5,7 @@ import { refuseUnlessOwnerApproval } from '@/lib/ownerGuard'
 import { requireFreshAuth } from '@/lib/reauth'
 import { convertAccount, convertPreview } from '@/lib/convertAccount'
 import { parseBody, z, uuid } from '@/lib/validate'
+import { refuseErasedMember } from '@/lib/erasedGuard'
 
 // Convert account type, Parent ↔ Tutor (owner, 23 Oct 2026) — lib/convertAccount.
 //
@@ -38,6 +39,9 @@ export async function POST(request: Request) {
   if (!parsed.ok) return parsed.response
   const notOwner = await refuseUnlessOwnerApproval(gate.actor, 'change an account type', parsed.data.memberId)
   if (notOwner) return notOwner
+  // PR-23: an erased member's page is read-only.
+  const erasedRefusal = await refuseErasedMember(parsed.data.memberId)
+  if (erasedRefusal) return erasedRefusal
   const fresh = await requireFreshAuth(gate.actor.id)
   if (!fresh.ok) return fresh.response
   const res = await convertAccount({ actor: gate.actor, memberId: parsed.data.memberId, reason: parsed.data.reason, override: !!parsed.data.override })

@@ -43,10 +43,10 @@ export type TutorIndexFacts = {
 
 /**
  * A tutor profile is indexable and in the sitemap ONLY when BOTH are true
- * (owner, 5 Oct 2026 — "paid + approved"; supersedes PR100's 100% requirement):
+ * (owner, 5 Oct 2026 — "paid + approved"; PR-23 — the Verified rule):
  *   (1) the Rs 199 verification fee is paid, and
- *   (2) staff have APPROVED the CNIC and the profile photo (the selfie is
- *       optional since 12 Nov 2026 — listed_tutor_slugs(), migration 230).
+ *   (2) staff have APPROVED the CNIC (the profile photo and the selfie are
+ *       optional — listed_tutor_slugs(), migration 248).
  * 100% profile completion is NO LONGER required (`completion` is accepted for
  * callers that still pass it and ignored). Otherwise the page is still VISIBLE
  * on TutorMint (browse, search, direct link) but carries noindex and stays out
@@ -68,7 +68,7 @@ export function tutorProfileIndexable(f: TutorIndexFacts): boolean {
   if (f.underReview) return false
   if (!f.feePaid) return false
   if (!f.cnicApproved) return false
-  if (!f.profilePicApproved) return false
+  // PR-23: the profile photo is optional (the Verified rule: fee + CNIC).
   return true
 }
 
@@ -85,7 +85,6 @@ export function tutorIndexRequirements(f: TutorIndexFacts): IndexRequirement[] {
   return [
     { key: 'fee', label: 'the Verification Fee is paid', met: !!f.feePaid },
     { key: 'cnic', label: 'our team has approved your CNIC', met: !!f.cnicApproved },
-    { key: 'photo', label: 'our team has approved your profile photo', met: !!f.profilePicApproved },
   ]
 }
 

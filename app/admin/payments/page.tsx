@@ -28,7 +28,7 @@ export const dynamic = 'force-dynamic'
 export default async function AdminPaymentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string; q?: string; hidden?: string }>
+  searchParams: Promise<{ filter?: string; q?: string; hidden?: string; u?: string }>
 }) {
   const actor = await requireAdminRole(...SCREEN_ACCESS.payments)
   // Approving a bank-transfer receipt is the Owner's alone (owner, 15 Oct
@@ -39,7 +39,7 @@ export default async function AdminPaymentsPage({
   const canReconcile = roleSatisfies(actor.adminRole, SCREEN_ACCESS.finance)
   const canRefund = roleMayWrite(actor.adminRole, SCREEN_ACCESS.paymentsRefund)
   const seesAmounts = roleSatisfies(actor.adminRole, SCREEN_ACCESS.paymentAmounts)
-  const { filter: rawFilter, q = '', hidden } = await searchParams
+  const { filter: rawFilter, q = '', hidden, u } = await searchParams
   const search = q.trim()
   const showHidden = hidden === '1'
   // Two filters only (owner, 21 Oct 2026). The old ones (All, Bank transfer
@@ -65,7 +65,8 @@ export default async function AdminPaymentsPage({
   }
 
   const [payments, subscriptions] = await Promise.all([
-    loadPaymentQueue({ filter: wanted ?? '', search, showHidden }),
+    // PR-23: the Paid breakdown is the Owner's view (counts only).
+    loadPaymentQueue({ filter: wanted ?? '', search, showHidden, unpaidChip: u ?? null, withBreakdown: canApproveRole(actor.adminRole) }),
     loadSubscriptionLedger({}),
   ])
 
@@ -118,6 +119,8 @@ export default async function AdminPaymentsPage({
         canRefund={canRefund}
         subscriptions={subscriptions.rows}
         filter={payments.filter}
+        unpaidChip={payments.unpaidChip}
+        breakdown={payments.breakdown}
         counts={payments.counts}
         showHidden={showHidden}
         search={search}

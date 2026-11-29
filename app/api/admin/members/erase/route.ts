@@ -4,7 +4,7 @@ import { checkAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
 import { refuseUnlessOwnerApproval } from '@/lib/ownerGuard'
 import { requireFreshAuth } from '@/lib/reauth'
 import { cancelErase, loadErasure, scheduleErase } from '@/lib/accountErase'
-import { ERASE_CONFIRMATION, eraseCountdown, eraseRequestProblem } from '@/lib/accountEraseCore'
+import { ERASE_CONFIRMATION, eraseCountdown, eraseFailedLine, eraseRequestProblem } from '@/lib/accountEraseCore'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { parseBody, z, uuid } from '@/lib/validate'
 
@@ -38,6 +38,8 @@ export async function GET(request: Request) {
           source: e.source,
           dueAt: e.due_at,
           doneAt: e.done_at,
+          // PR-23: the step a failed erase stopped at (resumed from there).
+          failedLine: e.status === 'failed' ? eraseFailedLine(e.failed_step) : null,
           countdown: e.status === 'scheduled' ? eraseCountdown(new Date(e.due_at).getTime(), Date.now()) : null,
         }
       : null,

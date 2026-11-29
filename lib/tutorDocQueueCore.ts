@@ -85,9 +85,12 @@ export function tutorCardStatuses(f: TutorDocFacts): CardStatuses {
   const cnic: CardDocStatus =
     single === 'submitted' ? 'pending' : single === 'none' && fileWithoutDecision(f.verification_state, cnicFile) ? 'pending' : single
   const picRaw = norm(f.profile_pic_status)
-  const pic: CardDocStatus = picRaw === 'none' && fileWithoutDecision(f.profile_pic_status, filled(f.avatar_url)) ? 'pending' : picRaw
+  // PR-23: never 'Approved' for a file that does not exist — no file → Not uploaded.
+  const pic: CardDocStatus =
+    picRaw === 'none' && fileWithoutDecision(f.profile_pic_status, filled(f.avatar_url)) ? 'pending' : picRaw === 'approved' && !filled(f.avatar_url) ? 'none' : picRaw
   const selfieRaw = norm(f.selfie_status)
-  const selfie: CardDocStatus = selfieRaw === 'none' && fileWithoutDecision(f.selfie_status, f.hasSelfieFile) ? 'pending' : selfieRaw
+  const selfie: CardDocStatus =
+    selfieRaw === 'none' && fileWithoutDecision(f.selfie_status, f.hasSelfieFile) ? 'pending' : selfieRaw === 'approved' && !f.hasSelfieFile ? 'none' : selfieRaw
   const cnicRe = cnic === 'approved' && !!f.hasCnicReview
   const picRe = pic === 'approved' && filled(f.profile_pic_rereview_at) && filled(f.avatar_url)
   const selfieRe = selfie === 'approved' && !!f.hasSelfieReview

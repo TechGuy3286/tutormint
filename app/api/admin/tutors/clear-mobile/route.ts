@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { serverError } from '@/lib/errorResponse'
+import { refuseErasedMember } from '@/lib/erasedGuard'
 
 import { checkAdminRole } from '@/lib/adminAuth'
 import { refuseOwnerTarget, refuseUnlessOwnerModeration } from '@/lib/ownerGuard'
@@ -30,6 +31,9 @@ export async function POST(request: Request) {
   if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status })
 
   const parsed = await parseBody(request, Body)
+  // PR-23: an erased member's page is read-only.
+  const erasedRefusal = await refuseErasedMember(parsed.ok ? parsed.data.tutorId : null)
+  if (erasedRefusal) return erasedRefusal
   if (!parsed.ok) return parsed.response
 
   if (!canClearMobileVerification(gate.actor.adminRole)) {

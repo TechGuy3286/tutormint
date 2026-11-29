@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { checkAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
+import { refuseErasedMember } from '@/lib/erasedGuard'
 import { beginDocDecision, finishDocDecision } from '@/lib/docDecisionGate'
 import { reviewParentDocument } from '@/lib/parentDocuments'
 import { parseBody, z, uuid, text } from '@/lib/validate'
@@ -27,6 +28,9 @@ export async function POST(request: Request) {
   const parsed = await parseBody(request, Body)
   if (!parsed.ok) return parsed.response
   const { parentId, item, decision } = parsed.data
+  // PR-23: an erased member's page is read-only.
+  const erasedRefusal = await refuseErasedMember(parentId)
+  if (erasedRefusal) return erasedRefusal
 
   // The Owner decides; Backend Support may decide the CNIC (never the address)
   // within lib/docDecisionCore (owner, 5 Nov 2026).

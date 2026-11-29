@@ -402,15 +402,17 @@ test('entitlements: a fee-paid tutor is on Basic — Verified badge, listed, 10 
   assert.equal(e.quota, 10)
 })
 
-test('entitlements: a fee-paid tutor whose docs are NOT yet staff-approved has verificationPending and no Verified badge (PR105-B §3)', () => {
-  // Fee paid, on Basic, but no profile photo yet → no Verified badge, and the
-  // dashboard shows "Verification pending". (The selfie is optional since 12 Nov
-  // 2026, so a missing selfie no longer withholds the badge.)
-  const e = computeEntitlements(inputs({ profile: { ...baseTutor, avatar_url: null } }))
+test('entitlements: a fee-paid tutor whose CNIC is NOT yet staff-approved has verificationPending and no Verified badge (PR105-B §3, PR-23)', () => {
+  // PR-23: Verified = fee paid + CNIC APPROVED. A CNIC only submitted → no
+  // badge yet, and the dashboard shows "Verification pending".
+  const e = computeEntitlements(inputs({ profile: { ...baseTutor, cnic_verified_at: null, verification_state: 'submitted' } }))
   assert.equal(e.plan, 'basic', 'the fee still puts them on Basic')
   assert.equal(e.verified, true, 'verified (the fee) is unchanged')
   assert.equal(e.verificationPending, true)
-  assert.deepEqual(e.badges, [], 'Verified is withheld until all three docs are approved')
+  assert.deepEqual(e.badges, [], 'Verified is withheld until the CNIC is approved')
+  // …and the profile photo is optional: no photo, CNIC approved → Verified.
+  const noPhoto = computeEntitlements(inputs({ profile: { ...baseTutor, avatar_url: null, profile_pic_status: null } }))
+  assert.ok(noPhoto.badges.includes('Verified'), 'no photo is fine (PR-23)')
 })
 
 test('entitlements: a Premium tutor whose document is REJECTED keeps Premium but loses Verified and is blocked (PR106-H4 §2)', () => {
@@ -420,7 +422,9 @@ test('entitlements: a Premium tutor whose document is REJECTED keeps Premium but
       activeSubs: [{ plan_code: 'premium', expires_at: future() }],
     }),
   )
-  assert.deepEqual(e.badges, ['Premium'], 'the plan-tier badge stays, Verified is paused')
+  // PR-23: the badge rests on the CNIC (approved here), so it stays; the
+  // rejected photo still blocks new activity until it is fixed.
+  assert.deepEqual(e.badges, ['Verified', 'Premium'], 'Verified = fee + CNIC approved')
   assert.equal(e.docRejected, true)
   assert.equal(e.rejectedDoc?.key, 'photo')
 })
@@ -566,7 +570,7 @@ test('tutorProfileNoindex: fee + staff approvals index; any missing is noindex; 
   assert.equal(tutorProfileNoindex({ ...ok, completion: 99 }), false, 'below 100% is STILL indexable (paid + approved)')
   assert.equal(tutorProfileNoindex({ ...ok, completion: 0 }), false, '0% is still indexable')
   assert.equal(tutorProfileNoindex({ ...ok, cnicApproved: false }), true, 'CNIC not approved → noindex')
-  assert.equal(tutorProfileNoindex({ ...ok, profilePicApproved: false }), true, 'photo not approved → noindex')
+  assert.equal(tutorProfileNoindex({ ...ok, profilePicApproved: false }), false, 'the photo is optional (PR-23: the Verified rule)')
   assert.equal(tutorProfileNoindex({ ...ok, selfieApproved: false }), false, 'the selfie is optional (12 Nov 2026)')
   assert.equal(tutorProfileNoindex({ ...ok, underReview: true }), true)
   assert.equal(tutorProfileNoindex({ ...ok, isSeed: true }), true, 'seed → still noindex')
@@ -739,7 +743,7 @@ test('tutor index rule = paid + approved (owner, 5 Oct 2026): fee + staff-approv
   assert.equal(tutorProfileIndexable({ ...base, cnicApproved: false, profilePicApproved: false, selfieApproved: false }), false, 'paid, not approved')
   assert.equal(tutorProfileIndexable({ ...base, feePaid: false, completion: 100 }), false, 'approved, not paid')
   assert.equal(tutorProfileIndexable({ ...base, cnicApproved: false }), false, 'CNIC not approved')
-  assert.equal(tutorProfileIndexable({ ...base, profilePicApproved: false }), false, 'photo not approved')
+  assert.equal(tutorProfileIndexable({ ...base, profilePicApproved: false }), true, 'the photo is optional (PR-23)')
   assert.equal(tutorProfileIndexable({ ...base, selfieApproved: false }), true, 'the selfie is optional (12 Nov 2026)')
   assert.equal(tutorProfileIndexable({ ...base, isSeed: true }), false, 'seed never indexable')
   assert.equal(tutorProfileIndexable({ ...base, underReview: true }), false, 'under review')

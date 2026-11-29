@@ -204,20 +204,39 @@ export type DupPerson = {
   id: string
   name: string
   city: string | null
-  /** Canonical mobile / WhatsApp numbers (any form; compared by last 10 digits). */
+  /** PR-23: only a VERIFIED mobile makes a strong match (any form; compared by
+   *  last 10 digits). Unverified numbers and WhatsApp never match. */
   phones: (string | null | undefined)[]
+  /** PR-23: a verified, real sign-in email (lower case) — a strong match. */
+  verifiedEmail?: string | null
   /** 13 digits once normalised; never shown. */
   cnic: string | null | undefined
   /** The member's own second-role account — the same person by design. */
   linkedId?: string | null
 }
 
-export type DupReason = 'mobile' | 'cnic' | 'name'
+export type DupReason = 'mobile' | 'cnic' | 'email' | 'name'
 export type DupLink = { id: string; name: string; reason: DupReason }
 
+/** PR-23 (owner): STRONG = the same CNIC number (normalised digits), the same
+ *  verified mobile, or the same verified email — red, with Merge. WEAK = a
+ *  similar name in the same city — a small grey "Similar name" note, no Merge. */
+export type DupStrength = 'strong' | 'weak'
+export const DUP_STRENGTH: Record<DupReason, DupStrength> = { cnic: 'strong', mobile: 'strong', email: 'strong', name: 'weak' }
+export function dupStrong(reason: DupReason | string | null | undefined): boolean {
+  return DUP_STRENGTH[reason as DupReason] === 'strong'
+}
+/** "Same CNIC as Ali Raza" / "Similar name: Ali Raza" — the line names what matched. */
+export function dupLine(reason: DupReason, otherName: string): string {
+  if (reason === 'name') return `Similar name: ${otherName}`
+  const w = DUP_WORDS[reason]
+  return `${w[0].toUpperCase()}${w.slice(1)} as ${otherName}`
+}
+
 export const DUP_WORDS: Record<DupReason, string> = {
-  mobile: 'same mobile',
+  mobile: 'same verified mobile',
   cnic: 'same CNIC',
+  email: 'same verified email',
   name: 'similar name, same city',
 }
 
@@ -261,8 +280,8 @@ const cnicKey = (c: string | null | undefined) => {
 }
 
 /**
- * Members who look like the same person: the same mobile, the same CNIC, or a
- * very similar name in the same city. A member's own linked second-role
+ * Members who look like the same person: the same CNIC, the same VERIFIED
+ * mobile or email (strong), or a very similar name in the same city (weak). A member's own linked second-role
  * account is never tagged. Only tags — nothing is merged or changed.
  */
 export function findPossibleDuplicates(people: DupPerson[]): Map<string, DupLink[]> {
@@ -276,17 +295,22 @@ export function findPossibleDuplicates(people: DupPerson[]): Map<string, DupLink
     }
   }
   const byPhone = new Map<string, DupPerson[]>()
+  const byEmail = new Map<string, DupPerson[]>()
   const byCnic = new Map<string, DupPerson[]>()
   const byCity = new Map<string, DupPerson[]>()
   for (const p of people) {
     for (const ph of new Set(p.phones.map(last10).filter((x): x is string => !!x))) byPhone.set(ph, [...(byPhone.get(ph) ?? []), p])
     const c = cnicKey(p.cnic)
     if (c) byCnic.set(c, [...(byCnic.get(c) ?? []), p])
+    const e = (p.verifiedEmail ?? '').trim().toLowerCase()
+    if (e) byEmail.set(e, [...(byEmail.get(e) ?? []), p])
     const k = cityKey(p.city)
     if (k) byCity.set(k, [...(byCity.get(k) ?? []), p])
   }
-  for (const group of byPhone.values()) for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) add(group[i], group[j], 'mobile')
+  // Strongest first: a pair keeps the first reason found (CNIC → mobile → email → name).
   for (const group of byCnic.values()) for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) add(group[i], group[j], 'cnic')
+  for (const group of byPhone.values()) for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) add(group[i], group[j], 'mobile')
+  for (const group of byEmail.values()) for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) add(group[i], group[j], 'email')
   for (const group of byCity.values())
     for (let i = 0; i < group.length; i++)
       for (let j = i + 1; j < group.length; j++) if (similarNames(group[i].name, group[j].name)) add(group[i], group[j], 'name')

@@ -22,10 +22,12 @@ import {
   KIND_LABEL,
   retryPending,
   REUPLOADED,
+  PAID_UNVERIFIED,
   type CallAttempt,
   type PipeKind,
   isFollowStage,
   missingDocs,
+  photoMissing,
   pendingDocs,
   pipelineStage,
   pipeMessage,
@@ -46,6 +48,9 @@ export type PipeCard = {
   /** 'not' / 'done' for a stage that is followed up; null otherwise. */
   section: 'not' | 'done' | null
   missing: string[]
+  /** PR-23: no profile photo on file — the small "Photo missing" tag (never a
+   *  stage). Older stored rows have none until the next summary run. */
+  photoMissing?: boolean
   /** Uploaded and waiting for a decision (owner, 9 Nov 2026). Older stored
    *  rows have none until the next summary run. */
   pending?: string[]
@@ -184,6 +189,7 @@ export function pipeCardFrom(a: {
     stage,
     section: follow ? follow.section : null,
     missing,
+    photoMissing: photoMissing(d),
     pending: pendingDocs(d),
     completion,
     noMobile: a.mobileOk === false,
@@ -204,7 +210,8 @@ export function pipeCardFrom(a: {
     lastActiveAt: a.lastActiveAt,
     oldestUploadAt: a.docs?.oldestUploadAt ?? null,
     paidAt: a.feePaid ? (a.paidAt ?? null) : null,
-    badge: a.feePaid && d.cnic === 'approved' && d.photo === 'approved',
+    // PR-23: Verified = fee paid + CNIC approved (lib/badgeRule).
+    badge: a.feePaid && d.cnic === 'approved',
     selfieChecked: d.selfie === 'approved',
     welcome: a.feePaid ? (a.welcome ?? null) : null,
     plan: a.feePaid ? (a.plan ?? null) : null,
@@ -352,7 +359,7 @@ export function pipeTags(p: PipeCard, nowMs: number = Date.now()): {
 } {
   return {
     stage: p.stage,
-    stages: p.reuploaded ? [p.stage, REUPLOADED] : [p.stage],
+    stages: [p.stage, ...(p.reuploaded ? [REUPLOADED] : []), ...(paidNotVerified(p) ? [PAID_UNVERIFIED] : [])],
     fu: p.section ?? 'na',
     fus: [
       ...followTag({ section: p.section, sent: p.follow?.sent ?? 0 }),
@@ -364,6 +371,20 @@ export function pipeTags(p: PipeCard, nowMs: number = Date.now()): {
     informed: p.informed,
     plan: planTag(p.stage, p.plan),
   }
+}
+
+/** Paid but no Verified badge (PR-23: Verified = fee + CNIC approved). */
+export function paidNotVerified(p: Pick<PipeCard, 'stage' | 'badge'>): boolean {
+  return p.stage === 'paid' && !p.badge
+}
+
+/** Why a paid tutor is not Verified, from the card: "CNIC rejected" /
+ *  "CNIC not uploaded" / "CNIC waiting". null when Verified or not paid. */
+export function paidNotVerifiedReason(p: Pick<PipeCard, 'stage' | 'badge' | 'missing' | 'rejected'>): string | null {
+  if (!paidNotVerified(p)) return null
+  if ((p.rejected ?? []).some((r) => r.name === 'CNIC')) return 'CNIC rejected'
+  if ((p.missing ?? []).includes('CNIC')) return 'CNIC not uploaded'
+  return 'CNIC waiting'
 }
 
 /** A re-upload sorts before everyone when the list is in sort-time order. */

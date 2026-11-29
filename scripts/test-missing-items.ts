@@ -117,14 +117,14 @@ test('"Fix now" opens the exact step, and older links still land', () => {
 
 test('"visible on Google" is the real index rule, all eight cases (the selfie is optional)', () => {
   const reqs = tutorIndexRequirements({ feePaid: false, cnicApproved: false, profilePicApproved: false, selfieApproved: false })
-  assert.deepEqual(reqs.map((r) => r.key), ['fee', 'cnic', 'photo'])
+  assert.deepEqual(reqs.map((r) => r.key), ['fee', 'cnic']) // PR-23: the photo is optional
   for (let n = 0; n < 16; n++) {
     const f = { feePaid: !!(n & 1), cnicApproved: !!(n & 2), profilePicApproved: !!(n & 4), selfieApproved: !!(n & 8) }
     assert.equal(tutorIndexRequirements(f).every((r) => r.met), tutorProfileIndexable(f), JSON.stringify(f))
   }
   assert.equal(
     googleVisibilityLine(reqs),
-    'Your profile appears on Google once: the Verification Fee is paid, our team has approved your CNIC, and our team has approved your profile photo.',
+    'Your profile appears on Google once: the Verification Fee is paid, and our team has approved your CNIC.',
   )
   // The rule does NOT need onboarding to be complete, so the line does not say so.
   assert.ok(!/onboarding|100%/i.test(googleVisibilityLine(reqs)))

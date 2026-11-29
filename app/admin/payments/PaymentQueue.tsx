@@ -17,14 +17,14 @@ import StaffReceiptActions from './StaffReceiptActions'
 import DocumentViewer from '@/components/admin/DocumentViewer'
 import { OwnerOnlyNote } from '@/components/admin/ReadOnly'
 import { channelLabel } from '@/lib/payments/receiptCore'
-import { PAYMENT_FILTERS, WAITING_LABEL, paymentsHeading } from '@/lib/paymentFiltersCore'
+import { PAYMENT_FILTERS, UNPAID_CHIPS, WAITING_LABEL, paymentsHeading, rejectionLine } from '@/lib/paymentFiltersCore'
 import RefundControl from './RefundControl'
 import ReopenPayment from './ReopenPayment'
 import { refundLabel } from '@/lib/payments/refundCore'
 import { formatDate, formatDateTime } from '@/lib/datetime'
 import { useInfinite } from '@/lib/useInfinite'
 import { dedupeById } from '@/lib/dedupe'
-import type { PaymentQueueCounts, QueuePaymentRow, QueueSubscriptionRow } from '@/lib/adminQueues'
+import type { PaidBreakdown, PaymentQueueCounts, QueuePaymentRow, QueueSubscriptionRow } from '@/lib/adminQueues'
 
 // The payments screen: the manual-transfer queue (awaiting approval) and the
 // ledger of what is currently active.
@@ -52,17 +52,36 @@ function awaitingApproval(p: QueuePayment): boolean {
   return p.waitingReview
 }
 
-function filterHref(key: string, search: string, showHidden: boolean): string {
+function filterHref(key: string, search: string, showHidden: boolean, unpaid?: string | null): string {
   const qs = new URLSearchParams({ filter: key })
+  if (unpaid && key === 'unpaid') qs.set('u', unpaid)
   if (search) qs.set('q', search)
   if (showHidden) qs.set('hidden', '1')
   return `/admin/payments?${qs.toString()}`
+}
+
+/** PR-23: "221 payments = 180 tutor fees + 25 tutor plans + 10 parent plans + 6 staff/test/erased". */
+function BreakdownLine({ b }: { b: PaidBreakdown }) {
+  const n = (v: number, one: string, many: string) => `${v} ${v === 1 ? one : many}`
+  return (
+    <div className="rounded-2xl border border-gray-200 bg-white p-3 text-xs text-slate-700" data-paid-breakdown="">
+      <p className="font-bold text-tm-navy">
+        {n(b.total, 'payment', 'payments')} = {n(b.tutorFees, 'tutor fee', 'tutor fees')} + {n(b.tutorPlans, 'tutor plan', 'tutor plans')} +{' '}
+        {n(b.parentPlans, 'parent plan', 'parent plans')} + {b.excluded} staff/test/erased
+      </p>
+      <p className="mt-0.5 text-gray-600">
+        Of the {n(b.tutorFees, 'tutor fee', 'tutor fees')}, {b.tutorFeesVerified} {b.tutorFeesVerified === 1 ? 'is' : 'are'} from a tutor who is Verified now (fee paid + CNIC approved).
+      </p>
+    </div>
+  )
 }
 
 export default function PaymentQueue({
   payments,
   subscriptions,
   filter,
+  unpaidChip = 'waiting',
+  breakdown = null,
   counts,
   showHidden,
   search,
@@ -78,6 +97,10 @@ export default function PaymentQueue({
   payments: QueuePayment[]
   subscriptions: SubscriptionRow[]
   filter: string
+  /** PR-23: the Unpaid chip shown. */
+  unpaidChip?: string
+  /** PR-23: the Owner's Paid breakdown (counts only). */
+  breakdown?: PaidBreakdown | null
   counts: PaymentQueueCounts
   showHidden: boolean
   search: string
@@ -100,9 +123,9 @@ export default function PaymentQueue({
   // rows; the ledger below is unaffected.
   const morePayments = useInfinite<QueuePayment>({
     endpoint: '/api/admin/queues/payments',
-    params: { filter, ...(search ? { search } : {}), ...(showHidden ? { hidden: '1' } : {}) },
+    params: { filter, ...(filter === 'unpaid' ? { u: unpaidChip } : {}), ...(search ? { search } : {}), ...(showHidden ? { hidden: '1' } : {}) },
     initialCursor: paymentsCursor,
-    storageKey: `tm:more:admin-payments:v2:${filter}:${search}:${showHidden ? 'h' : ''}`,
+    storageKey: `tm:more:admin-payments:v3:${filter}:${filter === 'unpaid' ? unpaidChip : ''}:${search}:${showHidden ? 'h' : ''}`,
   })
   const moreSubs = useInfinite<SubscriptionRow>({
     endpoint: '/api/admin/queues/subscriptions',
@@ -138,6 +161,23 @@ export default function PaymentQueue({
           </Link>
         ))}
       </nav>
+      {filter === 'paid' && breakdown && <BreakdownLine b={breakdown} />}
+      {filter === 'unpaid' && (
+        <nav className="flex flex-wrap gap-2" aria-label="Unpaid payments" data-unpaid-chips="">
+          {UNPAID_CHIPS.filter((c) => !c.hideWhenZero || (counts.unpaidChips?.[c.key] ?? 0) > 0 || unpaidChip === c.key).map((c) => (
+            <Link
+              key={c.key}
+              href={filterHref('unpaid', search, showHidden, c.key)}
+              aria-current={unpaidChip === c.key ? 'page' : undefined}
+              className={`inline-flex min-h-[44px] items-center rounded-full px-3 text-xs font-bold ${
+                unpaidChip === c.key ? 'bg-tm-navy text-white' : 'border border-gray-200 bg-white text-slate-700'
+              }`}
+            >
+              {c.label} ({counts.unpaidChips?.[c.key] ?? 0})
+            </Link>
+          ))}
+        </nav>
+      )}
 
       {/* ------------------------------------------------------- payments --- */}
       <section className="space-y-3">
@@ -232,9 +272,9 @@ export default function PaymentQueue({
                   <p className="text-[11px] font-bold text-tm-navy">Reopened {formatDateTime(p.reopenedAt)}</p>
                 )}
 
-                {p.rejectionReason && (
-                  <p className="rounded-xl bg-tm-tint-red p-2 text-[11px] text-tm-red">
-                    Rejected: {p.rejectionReason}
+                {(p.rejectedLine || p.rejectionReason) && (
+                  <p className="rounded-xl bg-tm-tint-red p-2 text-[11px] text-tm-red" data-rejected-line="">
+                    {p.rejectedLine ?? rejectionLine({ byName: null, reason: p.rejectionReason, at: p.reviewedAt })}
                   </p>
                 )}
 

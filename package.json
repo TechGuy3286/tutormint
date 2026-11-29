@@ -271,6 +271,7 @@
     "test:forwardteaser": "tsx --test scripts/test-forward-teaser.ts",
     "check:people": "tsx --env-file=.env.local scripts/report-people-counts-check.ts",
     "check:inboxstored": "tsx --conditions=react-server --env-file=.env.local scripts/check-inbox-stored.ts",
+    "check:erased": "tsx --env-file=.env.local scripts/check-erased.ts",
     "check:counts": "tsx --conditions=react-server --env-file=.env.local scripts/check-counts.ts",
     "test:staffrights": "tsx --test scripts/test-staff-rights.ts",
     "test:pipelinecards": "tsx scripts/test-pipeline-cards-mobile.tsx",
@@ -294,6 +295,7 @@
     "test:pr20": "tsx --conditions=react-server scripts/test-pr20.ts",
     "test:pr21": "tsx --conditions=react-server scripts/test-pr21.ts",
     "test:pr22": "tsx --conditions=react-server scripts/test-pr22.ts",
+    "test:pr23": "tsx --conditions=react-server scripts/test-pr23.ts",
     "test:imagedrop": "tsx --test scripts/test-image-drop.ts"
   },
   "dependencies": {

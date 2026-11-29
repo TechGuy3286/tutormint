@@ -1,5 +1,6 @@
 import { NextResponse, after } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { refuseErasedMember } from '@/lib/erasedGuard'
 import { checkAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
 import { storeDocument } from '@/lib/documents'
 import { checkSelfieAgainstProfilePhoto } from '@/lib/selfieMatch'
@@ -75,6 +76,9 @@ export async function POST(request: Request) {
   }
 
   // The target must be a tutor.
+  // PR-23: an erased member's page is read-only.
+  const erasedRefusal = await refuseErasedMember(tutorId)
+  if (erasedRefusal) return erasedRefusal
   const { data: prof } = await admin.from('profiles').select('role').eq('id', tutorId).maybeSingle()
   if (!prof || prof.role !== 'tutor') {
     return NextResponse.json({ error: 'Not a tutor account.' }, { status: 404 })

@@ -78,16 +78,17 @@ function card(a: { cnic?: DocState; photo?: DocState; selfie?: DocState; feePaid
 
 // ---------------------------------------------------- 4. waiting rule ---
 
-test('Waiting for approval needs CNIC + photo uploaded, one pending, none rejected and 80%+ (selfie optional)', () => {
-  assert.equal(WAITING_MIN_COMPLETION, 80)
+test('Waiting for approval: CNIC uploaded, nothing rejected, one pending — whatever the completion (PR-23)', () => {
+  assert.equal(WAITING_MIN_COMPLETION, 80) // now only the "Profile X%" tag
   const f = { cnic: 'waiting', photo: 'approved', selfie: 'waiting', feePaid: false } as const
-  // The 79% vs 80% edge.
+  // PR-23: the 80% gate is gone.
   assert.equal(pipelineStage({ ...f, completion: 80 }), 'waiting')
-  assert.equal(pipelineStage({ ...f, completion: 79 }), 'missing')
+  assert.equal(pipelineStage({ ...f, completion: 79 }), 'waiting')
   assert.equal(docsReadyForReview(f, 80), true)
-  assert.equal(docsReadyForReview(f, 79), false)
-  // A required document not uploaded → Documents missing, even at 100%.
-  assert.equal(pipelineStage({ cnic: 'waiting', photo: 'none', selfie: 'approved', feePaid: false, completion: 100 }), 'missing')
+  assert.equal(docsReadyForReview(f, 79), true)
+  // No photo is fine (PR-23); no CNIC → Documents missing.
+  assert.equal(pipelineStage({ cnic: 'waiting', photo: 'none', selfie: 'approved', feePaid: false, completion: 100 }), 'waiting')
+  assert.equal(pipelineStage({ cnic: 'none', photo: 'waiting', selfie: 'approved', feePaid: false, completion: 100 }), 'missing')
   // No selfie is fine (owner, 12 Nov 2026).
   assert.equal(pipelineStage({ cnic: 'waiting', photo: 'waiting', selfie: 'none', feePaid: false, completion: 100 }), 'waiting')
   // Nothing pending → not waiting.
@@ -96,13 +97,13 @@ test('Waiting for approval needs CNIC + photo uploaded, one pending, none reject
   assert.equal(pipelineStage({ cnic: 'waiting', photo: 'rejected', selfie: 'waiting', feePaid: false, completion: 100 }), 'rejected')
 })
 
-test('a tutor moved to Documents missing keeps a status line naming the pending document(s)', () => {
+test('an under-80% tutor with a pending CNIC is in Waiting; the status line names the pending document(s)', () => {
   const c = card({ cnic: 'waiting', photo: 'approved', selfie: 'none', completion: 64 })
-  assert.equal(c.stage, 'missing')
-  assert.equal(pipeStatusLine(c), 'CNIC waiting approval · Profile 64% (80% needed for review)')
+  assert.equal(c.stage, 'waiting')
+  assert.equal(pipeStatusLine(c), 'Waiting approval: CNIC · Profile 64%')
   const low = card({ cnic: 'waiting', photo: 'waiting', selfie: 'approved', completion: 79 })
-  assert.equal(low.stage, 'missing')
-  assert.equal(pipeStatusLine(low), 'CNIC waiting approval · Profile photo waiting approval · Profile 79% (80% needed for review)')
+  assert.equal(low.stage, 'waiting')
+  assert.equal(pipeStatusLine(low), 'Waiting approval: CNIC, Profile photo · Profile 79%')
   assert.equal(pipeStatusLine(card({ cnic: 'none', selfie: 'none', completion: 64 })), 'Missing: CNIC · Profile 64%', 'never "Selfie" missing')
   assert.equal(pipeStatusLine(card({ cnic: 'waiting', completion: 85 })), 'Waiting approval: CNIC · Profile 85%')
   assert.equal(pipeStatusLine(card({ completion: 95 })), 'Documents approved · fee pending · Profile 95%')
@@ -132,8 +133,10 @@ test('every tutor stays in exactly one stage, for every combination and completi
 
 test('the Overview row and the People badge use the same ready-for-review rule', () => {
   assert.equal(readyForReviewFrom(docs('waiting', 'approved', 'approved'), 80), true)
-  assert.equal(readyForReviewFrom(docs('waiting', 'approved', 'approved'), 79), false)
-  assert.equal(readyForReviewFrom(docs('waiting', 'none', 'approved'), 100), false)
+  // PR-23: the completion and a missing photo no longer hold a review back.
+  assert.equal(readyForReviewFrom(docs('waiting', 'approved', 'approved'), 79), true)
+  assert.equal(readyForReviewFrom(docs('waiting', 'none', 'approved'), 100), true)
+  assert.equal(readyForReviewFrom(docs('none', 'waiting', 'approved'), 100), false)
   const ov = read('lib/overviewItems.ts')
   assert.ok(ov.includes("filter((p) => readyForReviewFrom(docs.get(p.id), p.completion))"))
   assert.ok(read('lib/adminSummary.ts').includes('readyForReviewFrom(docs.get(t.id), t.completion)'))

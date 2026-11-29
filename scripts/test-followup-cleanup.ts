@@ -226,9 +226,9 @@ test('a re-upload after a rejection is tagged, sorted first, and clears on the d
   assert.equal(c.stage, 'waiting', 'meets the Waiting rule (both in, one pending, 80%+)')
   assert.deepEqual(pipeTags(c).stages, ['waiting', REUPLOADED])
   assert.equal(pipeSortAt(c), REUPLOAD_SORT_AT, 'first in the oldest-first Waiting list')
-  // Under 80%: not Waiting — top of its own stage instead.
+  // PR-23: under 80% is Waiting too (the completion no longer decides).
   const low = card({ d: reup, completion: 60 })
-  assert.equal(low.stage, 'missing')
+  assert.equal(low.stage, 'waiting')
   assert.ok(low.reuploaded)
   const sorted = pipelineOrder([
     { stage: 'missing' as const, section: 'not' as const, paused: false, lastActiveAt: iso(T0 + DAY), id: 'other' },

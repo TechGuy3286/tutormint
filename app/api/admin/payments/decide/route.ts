@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { rejectionReasonProblem } from '@/lib/paymentFiltersCore'
 import { checkAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
 import { refuseUnlessOwnerApproval } from '@/lib/ownerGuard'
 import { activatePayment, rejectPayment } from '@/lib/payments/activate'
@@ -93,9 +94,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, approved: true, credit })
   }
 
-  if (reason.length < 3) {
-    return NextResponse.json({ error: 'Give a short reason the member can read.' }, { status: 400 })
-  }
+  // PR-23: words a member can read — never an address or handle ("@name@").
+  const reasonProblem = rejectionReasonProblem(reason)
+  if (reasonProblem) return NextResponse.json({ error: reasonProblem }, { status: 400 })
   const result = await rejectPayment({ paymentId, reason, actor })
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status ?? 400 })
   return NextResponse.json({ ok: true, rejected: true })
