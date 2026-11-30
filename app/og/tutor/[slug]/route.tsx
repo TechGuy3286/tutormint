@@ -1,5 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
-import { brandMonogramDataUri } from '@/lib/covers/assets'
+import { brandLockupDataUri, brandMonogramDataUri } from '@/lib/covers/assets'
 import { cvQrDataUri } from '@/lib/cv/assets'
 import { loadPostTutor } from '@/lib/social/postTutor'
 import { PROFILE_CTA, SITE } from '@/lib/social/copy'
@@ -38,7 +38,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   const post = await loadPostTutor(admin, slug)
   if (!post || post.isFixture) return new Response('Not found.', { status: 404 })
 
-  const [qrDataUri, logoDataUri] = await Promise.all([cvQrDataUri(post.profileUrl), brandMonogramDataUri()])
+  const [qrDataUri, logoDataUri, logoLockupDataUri] = await Promise.all([cvQrDataUri(post.profileUrl), brandMonogramDataUri(), brandLockupDataUri()])
   const verified = post.eligible
   const res = renderSocialBanner({
     tutor: post.tutor,
@@ -53,6 +53,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     // (PR-24 — never the full tagline, which was cut mid-word).
     headline: verified ? (post.tutor.short_line ?? '') : '',
     logoDataUri,
+    logoLockupDataUri,
     verified,
     cta: { label: PROFILE_CTA, site: SITE },
   })

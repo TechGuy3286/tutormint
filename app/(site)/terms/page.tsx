@@ -282,8 +282,8 @@ const SECTIONS: LegalSection[] = [
         <p>
           <strong>A tutor may pay before their profile is complete.</strong> A Premium or Featured
           month starts the day the tutor is verified and their profile is complete. The Verified
-          badge appears once the Verification Fee is paid and the CNIC and profile photo
-          are sent. Paying does not shorten, replace or guarantee verification.
+          badge appears once the Verification Fee is paid and the CNIC is approved (a profile
+          photo and a selfie are optional). Paying does not shorten, replace or guarantee verification.
         </p>
       </>
     ),

@@ -89,7 +89,7 @@ export type TutorCardData = {
    */
   verified?: boolean
   /**
-   * PR105-B §1 — staff have approved this tutor's CNIC, photo AND selfie. The
+   * PR-23/25 — fee paid + staff have approved this tutor's CNIC (photo and selfie optional). The
    * VERIFIED badge needs this (the fee alone is no longer enough). Optional;
    * absent is treated as NOT approved, so a surface that does not carry the fact
    * shows no Verified badge rather than claiming one it cannot back up.

@@ -1,5 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
-import { brandMonogramDataUri } from '@/lib/covers/assets'
+import { brandLockupDataUri, brandMonogramDataUri } from '@/lib/covers/assets'
 import { NOT_VERIFIED_MESSAGE } from '@/lib/social/eligibilityCore'
 import { parseCropAdjust } from '@/lib/social/cropCore'
 import { getAdminActor, roleSatisfies, SCREEN_ACCESS } from '@/lib/adminAuth'
@@ -60,7 +60,7 @@ export async function GET(request: Request) {
   const admin = createAdminClient()
   if (!admin) return new Response('Server not configured.', { status: 503 })
 
-  const logoDataUri = await brandMonogramDataUri()
+  const [logoDataUri, logoLockupDataUri] = await Promise.all([brandMonogramDataUri(), brandLockupDataUri()])
 
   // ---- the group post: 4–6 verified tutors from one city ----------------------
   if (template === 'group') {
@@ -89,6 +89,7 @@ export async function GET(request: Request) {
       qrDataUri,
       profileUrl: cityTutorsUrl(city),
       logoDataUri,
+      logoLockupDataUri,
       verified: true,
       group: {
         city,
@@ -130,6 +131,7 @@ export async function GET(request: Request) {
     dateLabel,
     successKind,
     logoDataUri,
+    logoLockupDataUri,
     // Every tutor here passed the verified-only rule above.
     verified: true,
   })

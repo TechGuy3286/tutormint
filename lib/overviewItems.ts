@@ -440,7 +440,7 @@ export async function loadOverviewList(
       return {
         key,
         rows: list.map((r) => ({ id: r.id, title: r.name, detail: r.card.follow ? `Follow-up ${r.card.follow.nextNumber} due` : null, href: `/admin/users/${r.id}`, memberId: r.id })),
-        filter: 'with CNIC and profile photo approved, the Verification Fee not paid, and a follow-up due',
+        filter: 'with the CNIC approved, the Verification Fee not paid, and a follow-up due',
         workHref: stageHref('approved', 'not'),
       }
     }
@@ -453,7 +453,7 @@ export async function loadOverviewList(
       return {
         key,
         rows: list.map((r) => ({ id: r.id, title: r.name, detail: 'Approved today · never contacted', href: `/admin/users/${r.id}`, memberId: r.id })),
-        filter: 'with CNIC and profile photo approved today (Pakistan time), the Verification Fee not paid, and not contacted yet',
+        filter: 'with the CNIC approved today (Pakistan time), the Verification Fee not paid, and not contacted yet',
         workHref: stageHref('approved', FU_APPROVED_TODAY),
       }
     }

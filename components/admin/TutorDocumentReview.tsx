@@ -22,6 +22,7 @@ import AdminCnicNumberBox, { CNIC_NUMBER_BOX_ID } from '@/components/admin/Admin
 import AdminAvatar from '@/components/admin/AdminAvatar'
 import DocumentsApprovedWhatsApp from '@/components/admin/DocumentsApprovedWhatsApp'
 import { allDocumentsApproved } from '@/lib/documentsApprovedCore'
+import { NOT_NEEDED_LABEL } from '@/lib/tutorDocSummaryCore'
 import RejectReasonPicker from '@/components/admin/RejectReasonPicker'
 import SelfieMatchWarning from '@/components/admin/SelfieMatchWarning'
 import { SELFIE_CHECKED_LABEL, showSelfieChecked } from '@/lib/selfieOptionalCore'
@@ -211,7 +212,7 @@ export default function TutorDocumentReview({
               <img src={avatarUrl} alt="Profile picture" loading="lazy" decoding="async" className="h-32 w-32 rounded-xl object-cover" />
             </Zoomable>
           ) : (
-            <NotUploadedPicture gender={gender} what="profile photo" />
+            <NotNeededPicture gender={gender} />
           )}
           {pendingAvatarUrl && (
             <NewUpload>
@@ -244,7 +245,7 @@ export default function TutorDocumentReview({
               <SecureDocumentPreview documentId={selfieDocId} alt="Selfie" />
             </Zoomable>
           ) : (
-            <NotUploadedPicture gender={gender} what="selfie" />
+            <NotNeededPicture gender={gender} />
           )}
           {rv?.selfieId && (
             <NewUpload>
@@ -273,14 +274,15 @@ function NewUpload({ children }: { children: React.ReactNode }) {
   )
 }
 
-/** PR-23: no photo / selfie on file — the default (gender) picture with a clear
- *  "Not uploaded" label. There is nothing to approve (no Approve button: the
- *  item has no upload, and the server refuses approving a missing file). */
-function NotUploadedPicture({ gender, what }: { gender: string | null; what: string }) {
+/** PR-25: no photo / selfie on file — both are optional, so the default
+ *  (gender) picture with a green-grey "✓ Not needed" (never "Not uploaded",
+ *  never "Approved"). There is nothing to approve (no Approve button: the item
+ *  has no upload, and the server refuses approving a missing file). */
+function NotNeededPicture({ gender }: { gender: string | null }) {
   return (
-    <div className="flex items-center gap-2" data-not-uploaded="">
+    <div className="flex items-center gap-2" data-not-needed="">
       <AdminAvatar name={null} src={null} gender={gender} className="h-16 w-16 text-xs" px={64} />
-      <p className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-bold text-gray-700">Not uploaded · default {what} shown</p>
+      <p className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-bold text-tm-green-deep">✓ {NOT_NEEDED_LABEL}</p>
     </div>
   )
 }
@@ -358,7 +360,9 @@ function ReviewItem({
   const [changing, setChanging] = useState(false)
 
   const unlocker = useUnlockDoc(tutorId, unlock?.item ?? 'cnic', !!unlock?.unlockOpen)
-  const s = STATUS_LABEL[status]
+  // PR-25: an optional item (photo, selfie) with nothing on file is "✓ Not needed".
+  const notNeeded = item !== 'cnic' && !state.hasUpload && status !== 'approved' && status !== 'rejected'
+  const s = notNeeded ? { text: `✓ ${NOT_NEEDED_LABEL}`, cls: 'bg-gray-100 text-tm-green-deep' } : STATUS_LABEL[status]
   const decided = status === 'approved' || status === 'rejected'
   // A staff CNIC approval needs the name check first (lib/docDecisionCore).
   const needsNameTick = item === 'cnic' && !ownerApproves && decider === 'staff' && !nameChecked
@@ -463,7 +467,7 @@ function ReviewItem({
       {/* PR106-E §3 — no file, nothing to review: show "Not uploaded", no
           Approve/Reject (the server rejects approving a missing file too). */}
       {canReview && !state.hasUpload && (
-        <p className="text-[11px] font-semibold text-gray-500">Not uploaded yet — nothing to review.</p>
+        <p className="text-[11px] font-semibold text-gray-500">{notNeeded ? 'Optional — nothing to review.' : 'Not uploaded yet — nothing to review.'}</p>
       )}
 
       {unlock && unlocker.open && <UnlockedNote />}

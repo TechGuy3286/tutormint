@@ -12,7 +12,8 @@ export const DOC_KIND_WORD: Record<DocSummaryKind, string> = {
   waiting: 'Waiting for approval',
   partial: 'Partly approved',
   rejected: 'Rejected',
-  none: 'Not uploaded',
+  // PR-25: the CNIC (tutor) / both items (parent) not uploaded.
+  none: 'Missing',
 }
 
 /** PR-23: an erased member's documents read "Erased" — never a status of a file that no longer exists. */
@@ -52,12 +53,13 @@ export function videoFact(status: string | null | undefined, visibility: string 
 // ── Tutor status, with why it is pending ────────────────────────────────
 
 /**
- * "Pending: fee not paid · documents waiting", or the status in words.
- *
+ * The Tutor status line (PR-25 — Verified = Verification Fee paid + CNIC
+ * approved; the photo and selfie are optional):
+ *   fee paid + documents Approved      → "Verified"
+ *   fee not paid + documents Approved  → "Approved, fee pending" (the People stage)
+ *   otherwise "Pending: fee not paid · CNIC waiting / rejected / missing".
  * tutor_profiles.verification_status stays 'pending' after the fee and the
- * documents are done (only the video review sets 'verified'), so a tutor with
- * the Verification Fee paid and CNIC, photo and selfie approved — the site's
- * Verified-badge rule — reads "Verified", not "Pending" (owner, 21 Oct 2026).
+ * documents are done (only the video review sets 'verified').
  */
 export function tutorStatusFact(
   status: string | null | undefined,
@@ -66,14 +68,17 @@ export function tutorStatusFact(
   const s = (status ?? '').trim().toLowerCase()
   if (!s) return '—'
   if (s !== 'pending') return cap(s)
-  if (f.feePaid && f.docKind === 'approved') return 'Verified'
+  if (f.docKind === 'approved') return f.feePaid ? 'Verified' : APPROVED_FEE_PENDING
   const why: string[] = []
   if (!f.feePaid) why.push('fee not paid')
-  if (f.docKind === 'waiting') why.push('documents waiting')
+  if (f.docKind === 'waiting') why.push('CNIC waiting')
   if (f.docKind === 'rejected') why.push('documents rejected')
-  if (f.docKind === 'none' || f.docKind === 'partial') why.push('documents missing')
+  if (f.docKind === 'none' || f.docKind === 'partial') why.push('CNIC missing')
   return why.length ? `Pending: ${why.join(' · ')}` : 'Pending'
 }
+
+/** The People stage's own words (lib/tutorPipelineCore STAGE_LABEL.approved). */
+export const APPROVED_FEE_PENDING = 'Approved, fee pending'
 
 // ── Empty boxes on one grey line ────────────────────────────────────────
 

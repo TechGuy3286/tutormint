@@ -107,8 +107,10 @@ test('an under-80% tutor with a pending CNIC is in Waiting; the status line name
   assert.equal(pipeStatusLine(card({ cnic: 'none', selfie: 'none', completion: 64 })), 'Missing: CNIC · Profile 64%', 'never "Selfie" missing')
   assert.equal(pipeStatusLine(card({ cnic: 'waiting', completion: 85 })), 'Waiting approval: CNIC · Profile 85%')
   assert.equal(pipeStatusLine(card({ completion: 95 })), 'Documents approved · fee pending · Profile 95%')
-  // Staff can still open Review: the card's own documents summary still says waiting.
-  assert.match(read('lib/tutorDocSummaryCore.ts'), /if \(waitingCount > 0\) return \{ kind: 'waiting'/)
+  // PR-25: the CNIC decides the summary; a waiting CNIC still reads waiting
+  // (staff open Review), and a waiting upload beside an approved CNIC is counted.
+  assert.match(read('lib/tutorDocSummaryCore.ts'), /if \(cnic === 'waiting'\) return 'waiting'/)
+  assert.match(read('lib/tutorDocSummaryCore.ts'), /Approved · \$\{waitingCount\}/)
 })
 
 test('every tutor stays in exactly one stage, for every combination and completion', () => {

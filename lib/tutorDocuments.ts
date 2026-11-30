@@ -20,6 +20,7 @@ import type { AdminRole } from '@/lib/adminAuth'
 import { logAdminAction } from '@/lib/auditLog'
 import { logActivity } from '@/lib/activityLog'
 import { notify } from '@/lib/notifications'
+import { cnicApprovedNote } from '@/lib/documentsApprovedCore'
 import { deliverEmail } from '@/lib/notify'
 import { finalRejectReason, rejectionNoticeBody } from '@/lib/rejectReasonsCore'
 import { tutorCardStatuses, type CardDocState } from '@/lib/tutorDocQueueCore'
@@ -261,12 +262,21 @@ export async function reviewTutorDocument(params: {
   // What the member sees named — "CNIC photo" reads better than "CNIC" here.
   const whatLabel = item === 'cnic' ? 'CNIC photo' : label
 
+  // PR-25: Verified = fee paid + CNIC approved (the photo and selfie are
+  // optional), so a CNIC approval says what it means — Verified now, or the
+  // Verification Fee is the one step left. Never a price.
+  let approvedNote: string | null = null
+  if (approved && item === 'cnic') {
+    const { data: tp } = await admin.from('tutor_profiles').select('verified_fee_paid_at').eq('id', tutorId).maybeSingle()
+    approvedNote = cnicApprovedNote(!!tp?.verified_fee_paid_at)
+  }
+
   await notify({
     userId: tutorId,
     kind: approved ? 'verification_approved' : 'verification_rejected',
     title: approved ? `Your ${label} is approved` : `Your ${whatLabel} needs another look`,
     body: approved
-      ? `Your ${label} has been approved.`
+      ? `Your ${label} has been approved.${approvedNote ? ` ${approvedNote}` : ''}`
       : rejectionNoticeBody(whatLabel, reason, 'Please upload a clear one here.'),
     href: approved ? '/tutor/dashboard/settings' : reuploadHref,
   })
@@ -281,7 +291,7 @@ export async function reviewTutorDocument(params: {
   } else {
     // The approval email (owner, 15 Oct 2026) — the in-app notice above had no
     // email partner. No SMS: SendPK sends only the verification-code template.
-    const mailed = await deliverEmail({ userId: tutorId }, { id: 'document_approved', what: label, href: '/tutor/dashboard' })
+    const mailed = await deliverEmail({ userId: tutorId }, { id: 'document_approved', what: label, href: '/tutor/dashboard', note: approvedNote })
   }
 
   await logActivity({

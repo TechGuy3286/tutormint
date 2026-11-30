@@ -11,8 +11,8 @@ import type { CrawlTutor } from '@/lib/tutorCrawlCore'
 //
 // PR-15: each link is a small photo (or the branded default) + name + the
 // Verified tick, not a text chip. Every tutor here is indexable — fee paid and
-// CNIC and photo approved (lib/seo/indexable) — which is more than the
-// Verified badge asks (lib/badgeRule), so the tick is always true.
+// CNIC approved (lib/seo/indexable) — the same as the
+// Verified badge rule (lib/badgeRule), so the tick is always true.
 // Renders nothing for an empty list.
 //
 // PR-19: a rated tutor shows the shared gold stars under the name (nothing

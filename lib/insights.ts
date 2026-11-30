@@ -236,9 +236,11 @@ async function tutorFunnel(admin: Admin, cohort: R[]): Promise<number[]> {
       return [
         true,
         !!c.phone_verified_at,
-        !!((t.cnic_front_url || c.cnic_image_path) && (t.avatar_url || c.avatar_url)),
+        // PR-25: the CNIC only — the profile photo and the selfie are optional.
+        !!(t.cnic_front_url || c.cnic_image_path),
         !!t.onboarded_at,
-        cnicApprovedMarker({ cnic_verified_at: c.cnic_verified_at as string | null, verification_state: c.verification_state as string | null }) && c.profile_pic_status === 'approved',
+        // PR-25: documents approved = the CNIC approved (a rejected photo still blocks).
+        cnicApprovedMarker({ cnic_verified_at: c.cnic_verified_at as string | null, verification_state: c.verification_state as string | null }) && c.profile_pic_status !== 'rejected',
         opened.has(c.id as string),
         !!t.verified_fee_paid_at,
       ]

@@ -696,7 +696,7 @@ export async function TutorProfileView({ slug, ownerId }: { slug: string; ownerI
   const similarTutors = indexable && !preview ? await similarTutorLinks(tutor.id).catch(() => []) : []
   const tutorCity = similarTutors.length > 0 && tutor.city ? await tutorCityBySlug(citySegment(tutor.city)).catch(() => null) : null
 
-  // PR105-B §1 — the Verified badge needs staff-approved CNIC, photo AND selfie
+  // PR-23/25 — the Verified badge needs the fee + a staff-approved CNIC (photo and selfie optional; lib/badgeRule)
   // (replacing the old reviewed-degree rule). A verified, plan-holding tutor whose
   // documents are not yet all approved shows their plan-tier badges but not
   // Verified.

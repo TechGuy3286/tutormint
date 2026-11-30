@@ -12,8 +12,8 @@
 //   * on each indexable tutor profile: up to 6 similar indexable tutors — the
 //     same city and subject.
 //
-// "Indexable" = tutorProfileIndexable (fee paid + CNIC and profile photo
-// approved; SQL listed_tutor_slugs()). The I/O is lib/tutorCrawl.ts.
+// "Indexable" = tutorProfileIndexable (fee paid + CNIC approved — PR-23/25; the photo is optional;
+// SQL listed_tutor_slugs()). The I/O is lib/tutorCrawl.ts.
 
 import { citySegment } from '@/lib/slugs'
 

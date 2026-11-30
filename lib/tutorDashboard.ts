@@ -13,8 +13,8 @@ export type FeeCardState = {
 
 /**
  * The three verification-fee benefit lines and whether each is active yet.
- *   badge  → the green Verified badge: done once staff approve CNIC + photo +
- *            selfie (verifiedOk).
+ *   badge  → the green Verified badge: done once the fee is paid and staff approve the CNIC (PR-23/25; photo and
+ *            selfie optional — verifiedOk).
  *   google → the public page is findable on Google: done once the profile is
  *            100% complete AND approved (findable).
  *   basic  → apply to tuitions / view parent numbers on Basic: done once the fee

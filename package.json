@@ -299,7 +299,8 @@
     "test:imagedrop": "tsx --test scripts/test-image-drop.ts",
     "test:all": "node scripts/run-tests.mjs",
     "test:quick": "node scripts/run-tests.mjs --quick",
-    "test:pr24": "tsx --test scripts/test-pr24.ts"
+    "test:pr24": "tsx --test scripts/test-pr24.ts",
+    "test:pr25": "tsx --test scripts/test-pr25.ts"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.0",

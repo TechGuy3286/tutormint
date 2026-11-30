@@ -6,8 +6,8 @@
 // /sitemap.xml is an INDEX of four files:
 //   /sitemap-tuitions.xml  OPEN tuitions only (owner, 16 Nov 2026 — a paused
 //                          page stays indexable for 60 days but is not listed)
-//   /sitemap-tutors.xml    indexable tutor profiles only (fee paid + CNIC,
-//                          photo and selfie approved)
+//   /sitemap-tutors.xml    indexable tutor profiles only (fee paid + CNIC
+//                          approved — PR-23/25; photo and selfie optional)
 //   /sitemap-pages.xml     the static pages and the hubs that clear their rule
 //   /sitemap-blog.xml      published posts
 //
@@ -74,7 +74,7 @@ export function tuitionSitemapEntries(base: string, cands: TuitionCandidate[]): 
 
 export type TutorCandidate = TutorIndexFacts & { path: string; lastmod?: string | null }
 
-/** Fee paid + CNIC, photo and selfie approved; never a seed or under-review profile. */
+/** Fee paid + CNIC approved (PR-23/25); never a seed or under-review profile. */
 export function tutorSitemapEntries(base: string, cands: TutorCandidate[]): SitemapEntry[] {
   return cleanEntries(
     cands

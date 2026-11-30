@@ -11,7 +11,7 @@
 //                                  paid, gone after 48 hours or once paid
 //                                  (lib/startedPaymentCore, unchanged)
 //   docs_done  Docs done, fee not paid
-//                                  CNIC, photo and selfie approved, every
+//                                  the CNIC approved (PR-25), every
 //                                  onboarding step done but the fee
 //   stuck      Stuck at a step     an onboarding step (or the email / mobile
 //                                  before it) is not done
@@ -74,7 +74,7 @@ export type TutorFollowFacts = {
   /** Profile completion 0–100. */
   completion: number
   stoppedStep: FollowStep | null
-  /** CNIC and profile photo are approved (the selfie is optional, 12 Nov 2026). */
+  /** The CNIC approved, the photo not rejected (PR-25: photo and selfie optional). */
   docsApproved: boolean
   rejected: RejectedDoc[]
   /** A started-not-finished checkout (lib/startedPaymentCore). */
@@ -341,10 +341,11 @@ export function paymentCheckOutcome(
   return { state: 'mismatch', message: `PayPro's record does not match this order (checked ${checkedText}). Look at it on Payments.` }
 }
 
-/** From the card statuses (lib/tutorDocQueueCore): the CNIC and profile photo
- *  approved (the selfie is optional — owner, 12 Nov 2026 — so it is neither
- *  needed nor counted as rejected), and the rejected ones with their reasons. A Pending re-upload of an approved item
- *  counts as approved for the fee message — the approval still stands. */
+/** From the card statuses (lib/tutorDocQueueCore): the CNIC approved and the
+ *  photo not rejected (PR-25 — the photo and the selfie are optional, so a
+ *  missing or waiting photo never holds it back), and the rejected ones with
+ *  their reasons. A Pending re-upload of an approved item counts as approved
+ *  for the fee message — the approval still stands. */
 export function docFactsFrom(
   s: { cnic: DocLike; profilePic: DocLike; selfie: DocLike } | null | undefined,
 ): { docsApproved: boolean; rejected: RejectedDoc[] } {
@@ -355,7 +356,7 @@ export function docFactsFrom(
   ]
   const ok = (d: DocLike) => d.status === 'approved' || (d.status === 'pending' && !!d.rereview)
   return {
-    docsApproved: items.every(([, d]) => ok(d)),
+    docsApproved: ok(s.cnic) && s.profilePic.status !== 'rejected',
     rejected: items.filter(([, d]) => d.status === 'rejected').map(([doc, d]) => ({ doc, reason: d.reason ?? null })),
   }
 }
@@ -460,7 +461,7 @@ export function followReason(f: TutorFollowFacts, nowMs: number, planName?: stri
   return { kind, text: idle ? `${text} · ${idle}` : text }
 }
 
-/** Done, so off Follow-ups: the Verification Fee paid, CNIC and photo
+/** Done, so off Follow-ups: the Verification Fee paid, the CNIC (PR-25)
  *  approved — and, because a paid tutor whose profile is not finished stays on
  *  the list ("Paid, profile not finished"), every onboarding step done. */
 export function tutorDone(f: Pick<TutorFollowFacts, 'feePaid' | 'docsApproved' | 'stoppedStep' | 'rejected'>): boolean {

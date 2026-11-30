@@ -147,7 +147,7 @@ test('B.3 one visitor rule: page visits = the Overview counter; real people only
   const p = mergePeriod('2026-11-24', '2026-11-24', [day])
   assert.equal(p.totals.pageVisits, 176)
   assert.equal(p.totals.visitorDays, 75)
-  assert.equal(INSIGHTS_DAY_VERSION, 3, 'older stored days are rebuilt')
+  assert.ok(INSIGHTS_DAY_VERSION >= 3, 'older stored days are rebuilt (PR-25: 4)')
   assert.match(src('lib/insights.ts'), /from\('site_visit_counts'\)\.select\('count'\)\.eq\('day', day\)\.eq\('kind', 'public_page'\)/, 'the Overview funnel\'s own counter')
   const page = src('app/admin/insights/page.tsx')
   assert.match(page, /Page visits \(signed out\)/)

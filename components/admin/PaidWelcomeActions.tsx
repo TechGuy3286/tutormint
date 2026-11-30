@@ -123,7 +123,7 @@ export default function PaidWelcomeActions({
           </a>
         )}
       </div>
-      {!badge && <p className="text-[10px] text-gray-500">Status image: after CNIC, photo and selfie are approved.</p>}
+      {!badge && <p className="text-[10px] text-gray-500">Status image: after the CNIC and the profile photo are approved (the image needs a real photo).</p>}
     </div>
   )
 }

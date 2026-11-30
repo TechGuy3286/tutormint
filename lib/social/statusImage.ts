@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { createAdminClient } from '@/lib/supabase/admin'
-import { brandMonogramDataUri } from '@/lib/covers/assets'
+import { brandLockupDataUri, brandMonogramDataUri } from '@/lib/covers/assets'
 import { cvQrDataUri } from '@/lib/cv/assets'
 import { loadPostTutor } from '@/lib/social/postTutor'
 import { loadImageProfileFacts } from '@/lib/social/imageVersion'
@@ -41,9 +41,10 @@ export async function renderStatusImage(admin: Admin, tutorId: string, urlKey: s
   // Only tutors with the Verified badge (the Social posts verified rule).
   if (!post.eligible) return { ok: false, status: 403, error: 'Only verified tutors have a status image.' }
 
-  const [qrDataUri, logoDataUri, live, { data: subs }] = await Promise.all([
+  const [qrDataUri, logoDataUri, logoLockupDataUri, live, { data: subs }] = await Promise.all([
     cvQrDataUri(post.profileUrl),
     brandMonogramDataUri(),
+    brandLockupDataUri(),
     statusImageKey(admin, tutorId),
     admin.from('subscriptions').select('plan_code, status, expires_at').eq('user_id', tutorId).eq('status', 'active'),
   ])
@@ -61,6 +62,7 @@ export async function renderStatusImage(admin: Admin, tutorId: string, urlKey: s
     profileUrl: post.profileUrl,
     headline: post.tutor.short_line ?? '',
     logoDataUri,
+    logoLockupDataUri,
     verified: true,
     statusPlan: plan,
   })

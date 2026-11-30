@@ -46,8 +46,9 @@ export const DEFAULT_PICTURE_VERSION = 2
 
 /** The key: a short FNV-1a hash of every fact the image shows. */
 /** PR-24: the drawing itself changed (the TutorMint wordmark, whole-word text,
- *  the main-subject line), so every image gets a new address once. */
-export const IMAGE_RENDER_VERSION = 2
+ *  the main-subject line), so every image gets a new address once. 3 = PR-25:
+ *  the committed TutorMint lockup image (no tagline) replaces the typed wordmark. */
+export const IMAGE_RENDER_VERSION = 3
 
 export function imageVersionKey(p: ImageProfileFacts, d: ImageDrawFacts): string {
   const crop = d.crop ?? { zoom: 1, x: 0, y: 0 }

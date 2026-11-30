@@ -21,7 +21,7 @@ export type BadgeName = 'Verified' | 'Premium' | 'Featured'
  * `gate` is "may badges show at all" — a tutor's badge clears LISTED; a parent's
  * clears profile completion. `verifiedOk` gates the VERIFIED badge specifically
  * (PR105-B §1), REPLACING the old reviewed-degree rule:
- *   - a TUTOR earns Verified only when staff have approved CNIC, photo and selfie
+ *   - a TUTOR earns Verified only when staff have approved the CNIC (PR-23/25; photo and selfie optional)
  *     (the fee is implied by holding a tutor plan),
  *   - a PARENT earns Verified only when their CNIC is verified.
  * Premium and Featured are plan-tier rewards and are NOT gated by verifiedOk.

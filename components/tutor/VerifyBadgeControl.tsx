@@ -27,7 +27,7 @@ export default function VerifyBadgeControl({
   paymentUnderReview = false,
 }: {
   feePaid: boolean
-  /** Staff approved CNIC + photo + selfie (the Verified badge is earned). */
+  /** Fee paid + staff approved the CNIC (PR-23/25; the Verified badge is earned). */
   verifiedOk: boolean
   /** Fee paid but documents not all approved yet. */
   verificationPending: boolean

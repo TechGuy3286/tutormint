@@ -4,8 +4,9 @@
 // grouped by how near they are to the Rs 199 Verification Fee, hottest first,
 // so Backend Support works the tutors most likely to pay.
 //
-//   ready          CNIC and profile photo approved; fee not paid.
-//   all_uploaded   CNIC and profile photo uploaded, at least one still waiting.
+//   ready          CNIC approved (PR-25: the photo is optional — missing or
+//                  waiting never holds it back; rejected does); fee not paid.
+//   all_uploaded   CNIC uploaded and waiting.
 //   (main_approved / main_uploaded were selfie stages; since the selfie became
 //   optional on 12 Nov 2026 they are never reached.)
 //
@@ -53,11 +54,12 @@ const uploaded = (s: DocState) => s === 'approved' || s === 'waiting'
 /** The ONE stage this tutor is in, or null. */
 export function closestStage(f: ClosestFacts): ClosestStage | null {
   if (f.feePaid) return null
-  // The selfie is optional (owner, 12 Nov 2026): CNIC + profile photo decide.
-  // 'main_approved' and 'main_uploaded' are no longer reached.
+  // PR-25: the CNIC decides (photo and selfie optional; a rejected photo
+  // still blocks). 'main_approved' and 'main_uploaded' are no longer reached.
   const { cnic, photo } = f
-  if (cnic === 'approved' && photo === 'approved') return 'ready'
-  if (uploaded(cnic) && uploaded(photo)) return 'all_uploaded'
+  if (photo === 'rejected') return null
+  if (cnic === 'approved') return 'ready'
+  if (uploaded(cnic)) return 'all_uploaded'
   return null
 }
 
@@ -73,7 +75,7 @@ export function closestMissing(f: ClosestFacts): string {
   const parts: string[] = []
   for (const k of ['cnic', 'photo', 'selfie'] as const) {
     const s = f[k]
-    if (s === 'none' && k === 'selfie') continue // optional
+    if (s === 'none' && k !== 'cnic') continue // optional (PR-25: photo too)
     if (s === 'none') parts.push(`${DOC_NAME[k]} missing`)
     else if (s === 'waiting') parts.push(`${DOC_NAME[k]} waiting approval`)
     else if (s === 'rejected') parts.push(`${DOC_NAME[k]} rejected`)
@@ -146,7 +148,7 @@ export function closestMessage(stage: ClosestStage, f: ClosestFacts, firstName: 
   let link: string
   switch (stage) {
     case 'ready':
-      body = `${hi} good news: your CNIC and profile photo are approved. The last step is the one-time Verification Fee. After that you get the Verified badge and can apply to tuitions.`
+      body = `${hi} good news: your CNIC is approved. The last step is the one-time Verification Fee. After that you get the Verified badge and can apply to tuitions.`
       link = siteLink(PAY_PATH)
       break
     case 'main_approved':

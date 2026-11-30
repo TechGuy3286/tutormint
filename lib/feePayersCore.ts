@@ -53,12 +53,11 @@ export function countFeePayers(rows: FeePaymentRow[], nowMs: number): { month: n
 
 export type DocOverall = 'approved' | 'waiting' | 'rejected'
 
-/** One word for a tutor's required documents (CNIC, photo — the selfie is
- *  optional since 12 Nov 2026): rejected if either is rejected, approved only
- *  when both are, otherwise waiting. */
+/** One word for a tutor's documents (PR-25: the CNIC decides — the photo and
+ *  the selfie are optional): rejected if the CNIC or the photo is rejected,
+ *  approved when the CNIC is, otherwise waiting. */
 export function docOverall(docs: TutorDocs): DocOverall {
-  const states = [docs.cnic.rawStatus, docs.photo.rawStatus]
-  if (states.includes('rejected')) return 'rejected'
-  if (states.every((s) => s === 'approved')) return 'approved'
+  if (docs.cnic.rawStatus === 'rejected' || docs.photo.rawStatus === 'rejected') return 'rejected'
+  if (docs.cnic.rawStatus === 'approved') return 'approved'
   return 'waiting'
 }

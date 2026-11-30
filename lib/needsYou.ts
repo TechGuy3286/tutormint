@@ -459,7 +459,7 @@ export async function tutorNeeds({
   }
 
   // Paid but not yet staff-approved → searchable on-site, held out of Google
-  // until the CNIC and profile photo are approved (the index rule, owner
+  // until the CNIC is approved (the index rule, owner; PR-25 CNIC only —
   // 5 Oct 2026; the selfie is optional since 12 Nov 2026 — 100% completion is no longer part of it). Only for a VERIFIED
   // tutor: an unverified profile is noindex for the fee first.
   if (ent.verified) {
@@ -475,13 +475,14 @@ export async function tutorNeeds({
         cnic_verified_at: (me.cnic_verified_at as string | null) ?? null,
         cnic_number: (me.cnic_number as string | null) ?? null,
         cnic_image_path: (me.cnic_image_path as string | null) ?? null,
-      }) === 'approved' &&
-      (me.profile_pic_status as string | null) === 'approved'
+      }) === 'approved'
+    // PR-25: the CNIC only (the index rule — fee + CNIC approved; the photo
+    // and the selfie are optional).
     if (!docsApproved) {
       rows.push({
         id: 'not-on-google',
         title: 'Your profile is not on Google yet',
-        why: 'Parents can find you on TutorMint now. Your profile appears in Google search once our team has approved your CNIC and profile photo.',
+        why: 'Parents can find you on TutorMint now. Your profile appears in Google search once our team has approved your CNIC.',
         action: { label: 'Check your documents', href: '/tutor/dashboard/settings#identity' },
         tone: 'warn',
       })
@@ -489,7 +490,7 @@ export async function tutorNeeds({
   }
 
   // No "add a degree to earn your Verified badge" row (owner, 7 Oct 2026): the
-  // badge is the Verification Fee + CNIC and photo; the selfie and a degree are
+  // badge is the Verification Fee + CNIC (PR-25); the photo, selfie and a degree are
   // optional and never needed for any badge.
   void hasDegree
 

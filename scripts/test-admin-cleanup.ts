@@ -173,10 +173,16 @@ test('member page facts: documents colours, video line, tutor status reason', ()
   assert.equal(videoFact(null, null), 'None')
   assert.equal(videoFact('uploaded', 'private'), 'Uploaded · Private')
   assert.equal(videoFact('approved', 'public'), 'Approved · Public')
-  assert.equal(tutorStatusFact('pending', { feePaid: false, docKind: 'approved' }), 'Pending: fee not paid')
-  assert.equal(tutorStatusFact('pending', { feePaid: true, docKind: 'waiting' }), 'Pending: documents waiting')
-  assert.equal(tutorStatusFact('pending', { feePaid: true, docKind: 'none' }), 'Pending: documents missing')
-  assert.equal(tutorStatusFact('pending', { feePaid: false, docKind: 'partial' }), 'Pending: fee not paid · documents missing')
+  // PR-25: CNIC approved + fee not paid = "Approved, fee pending" (the People
+  // stage); fee paid + CNIC approved = Verified; never "documents missing"
+  // when the CNIC is approved.
+  assert.equal(tutorStatusFact('pending', { feePaid: false, docKind: 'approved' }), 'Approved, fee pending')
+  assert.equal(tutorStatusFact('pending', { feePaid: true, docKind: 'approved' }), 'Verified')
+  assert.equal(tutorStatusFact('pending', { feePaid: true, docKind: 'waiting' }), 'Pending: CNIC waiting')
+  assert.equal(tutorStatusFact('pending', { feePaid: true, docKind: 'none' }), 'Pending: CNIC missing')
+  assert.equal(tutorStatusFact('pending', { feePaid: false, docKind: 'none' }), 'Pending: fee not paid · CNIC missing')
+  assert.equal(tutorStatusFact('pending', { feePaid: false, docKind: 'rejected' }), 'Pending: fee not paid · documents rejected')
+  assert.equal(documentsFact('none').text, 'Missing')
   assert.equal(tutorStatusFact('verified', { feePaid: true, docKind: 'approved' }), 'Verified')
 })
 
@@ -324,10 +330,10 @@ test('empty sections on one grey line', () => {
 
 // ── Part H: Partly approved ────────────────────────────────────────────
 
-test('Tutors list: a Partly approved chip with its count', () => {
-  assert.ok(DOC_FILTERS.includes('partial'))
-  assert.equal(docFilterLabel('partial', false), 'Partly approved')
-  const items = [{ docs: { kind: 'partial' as const, oldestUploadAt: null } }, { docs: { kind: 'approved' as const, oldestUploadAt: null } }]
-  assert.equal(applyDocFilter(items, 'partial').length, 1)
-  assert.equal(docFilterCounts(items).partial, 1)
+test('Tutors list: no Partly approved chip (PR-25 — the CNIC decides)', () => {
+  assert.ok(!(DOC_FILTERS as string[]).includes('partial'))
+  assert.equal(docFilterLabel('none', false), 'CNIC missing')
+  const items = [{ docs: { kind: 'none' as const, oldestUploadAt: null } }, { docs: { kind: 'approved' as const, oldestUploadAt: null } }]
+  assert.equal(applyDocFilter(items, 'approved').length, 1)
+  assert.equal(docFilterCounts(items).none, 1)
 })

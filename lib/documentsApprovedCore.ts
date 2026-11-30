@@ -30,10 +30,21 @@ export const DOCUMENTS_APPROVED_FALLBACK: Record<string, string> = {
 /** The three documents a tutor's badge reads, as the review card shows them. */
 export type DocStatuses = { cnic: string; profilePic: string; selfie: string }
 
-/** The CNIC and profile photo approved — the only time "your documents are
- *  approved" is true. The selfie is optional (owner, 12 Nov 2026). */
+/** The CNIC approved and the profile photo not rejected — "your documents are
+ *  approved" (PR-25: Verified = fee + CNIC approved; the photo and the selfie
+ *  are optional, so a missing or waiting photo never holds this back; a
+ *  rejected photo does — it still blocks applying). */
 export function allDocumentsApproved(s: DocStatuses): boolean {
-  return s.cnic === 'approved' && s.profilePic === 'approved'
+  return s.cnic === 'approved' && s.profilePic !== 'rejected'
+}
+
+/** PR-25: the line added to a tutor's "Your CNIC is approved" bell and email —
+ *  Verified = Verification Fee paid + CNIC approved (photo and selfie optional).
+ *  Never a price. */
+export const CNIC_APPROVED_VERIFIED_NOTE = 'You are now Verified on TutorMint.'
+export const CNIC_APPROVED_FEE_NOTE = 'One step left: pay the Verification Fee to get your Verified badge. A profile photo and a selfie are optional.'
+export function cnicApprovedNote(feePaid: boolean): string {
+  return feePaid ? CNIC_APPROVED_VERIFIED_NOTE : CNIC_APPROVED_FEE_NOTE
 }
 
 /** Fill {name}, {pay_link}, {profile_link}. Unknown placeholders are left as written. */

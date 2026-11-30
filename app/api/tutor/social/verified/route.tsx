@@ -8,7 +8,7 @@ import { resolveSubjectLabels } from '@/lib/social/data'
 import { isSocialFormat } from '@/lib/social/copy'
 import { croppedPortrait } from '@/lib/social/crop'
 import { silhouetteDataUri } from '@/lib/social/avatars'
-import { brandMonogramDataUri } from '@/lib/covers/assets'
+import { brandLockupDataUri, brandMonogramDataUri } from '@/lib/covers/assets'
 
 import { renderSocialBanner, type BannerTutor } from '@/app/api/admin/social/image/render'
 import { formatName } from '@/lib/formatName'
@@ -66,7 +66,7 @@ export async function GET(request: Request) {
   if (own?.show_avatar === false) (tutor as Record<string, unknown>).avatar_url = null
 
   const profileUrl = absoluteUrl(`/tutor/${tutor.slug as string}`)
-  const [qrDataUri, logoDataUri] = await Promise.all([cvQrDataUri(profileUrl), brandMonogramDataUri()])
+  const [qrDataUri, logoDataUri, logoLockupDataUri] = await Promise.all([cvQrDataUri(profileUrl), brandMonogramDataUri(), brandLockupDataUri()])
   const avatar = (tutor as Record<string, unknown>).avatar_url as string | null
   ;(tutor as Record<string, unknown>).avatar_url = await croppedPortrait(avatar || silhouetteDataUri(own?.gender as string | null))
   // PR105-B §1 — the Verified badge needs staff-approved CNIC+photo+selfie. The
@@ -85,6 +85,7 @@ export async function GET(request: Request) {
     headline,
     successKind: 'verified',
     logoDataUri,
+    logoLockupDataUri,
     verified: verifiedOk,
   })
 }

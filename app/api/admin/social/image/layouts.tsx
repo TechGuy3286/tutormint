@@ -327,7 +327,7 @@ function logoBlock(size: number, p: BannerParams, theme: Theme, width: number, a
     h: size,
     node: (
       <div style={{ display: 'flex', justifyContent: align, width }}>
-        <Logo size={size} logoDataUri={p.logoDataUri} dark={theme.dark} />
+        <Logo size={size} logoDataUri={p.logoDataUri} lockupDataUri={p.logoLockupDataUri} dark={theme.dark} />
       </div>
     ),
   }

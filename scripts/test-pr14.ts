@@ -149,7 +149,7 @@ test('A: check:counts compares every source and names the one that differs', () 
 })
 
 test('A: Insights uses the shared counts and no label means two numbers', () => {
-  assert.equal(INSIGHTS_DAY_VERSION, 3, 'PR-22 rebuilt the days')
+  assert.ok(INSIGHTS_DAY_VERSION >= 3, 'PR-22 rebuilt the days (PR-25: 4)')
   const labels = ACTION_GROUPS.flatMap((g) => g.items)
   for (const [action, key] of Object.entries(SHARED_ACTION_COUNT)) {
     assert.ok(COUNT_KEYS.includes(key!), key)

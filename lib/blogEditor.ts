@@ -40,7 +40,7 @@ export type TutorProfileOption = {
 /**
  * The tutor profiles a post may link (owner, 6 Oct 2026): ONLY indexable ones —
  * the same set the sitemap lists (listed_tutor_slugs(): in the directory, fee
- * paid, CNIC + photo + selfie approved, not a fixture). A link to any other
+ * paid, CNIC approved (PR-23/25), not a fixture). A link to any other
  * profile is flagged by the checker. Names come from tutor_directory, which the
  * anon key may read.
  */

@@ -62,6 +62,26 @@ export async function coverAssetDataUri(slug: string | null | undefined): Promis
  *  shows the typed wordmark alone. */
 export const COVER_MONOGRAM_FILE = 'tutormint-monogram.png'
 
+/** PR-25 Part D: the full TutorMint lockup — the TM monogram + the "TutorMint"
+ *  wordmark, NO tagline (public/brand/tutormint-logo.png, 2048x752, opaque
+ *  near-white ground). Never the public/ files that carry the old "Pakistan's
+ *  Largest Tutors Network" line (tutormint-logo-1080x1080.png,
+ *  TutorMint-Footer-Logo-2448x752.png). Null when it cannot be loaded; the
+ *  creatives then draw the monogram + typed wordmark as before. */
+// The committed copy trimmed to the artwork with a 12% white margin
+// (public/brand/tutormint-logo-tight.png, 2085x631, made once from
+// tutormint-logo.png with sharp trim + extend; PR-25).
+export const BRAND_LOCKUP_FILE = 'tutormint-logo-tight.png'
+export const BRAND_LOCKUP_RATIO = 2085 / 631
+
+export async function brandLockupDataUri(): Promise<string | null> {
+  const key = `brand/${BRAND_LOCKUP_FILE}`
+  if (CACHE.has(key)) return CACHE.get(key) ?? null
+  const uri = (await fromDisk(BRAND_LOCKUP_FILE, 'brand')) ?? (await fromOrigin(BRAND_LOCKUP_FILE, 'brand'))
+  CACHE.set(key, uri)
+  return uri
+}
+
 export async function brandMonogramDataUri(): Promise<string | null> {
   const key = `brand/${COVER_MONOGRAM_FILE}`
   if (CACHE.has(key)) return CACHE.get(key) ?? null

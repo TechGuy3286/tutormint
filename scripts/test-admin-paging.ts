@@ -78,7 +78,7 @@ test('People: chip counts equal the rows each chip shows, over the whole list', 
   assert.equal(v.rowCounts.paid.paid + v.rowCounts.paid.unpaid, 80)
   // Documents counts are over what the chip rows leave.
   const paid = gridView(cards, { q: '', rows: ROWS, sel: { paid: 'paid' }, docFilter: 'all', shown: 25 })
-  for (const f of ['waiting', 'approved', 'rejected', 'partial', 'none'] as const) {
+  for (const f of ['waiting', 'approved', 'rejected', 'none'] as const) {
     const one = gridView(cards, { q: '', rows: ROWS, sel: { paid: 'paid' }, docFilter: f, shown: 2000 })
     assert.equal(one.page.total, paid.docCounts?.[f], f)
   }

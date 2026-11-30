@@ -9,12 +9,13 @@
 //   rejected  the CNIC or the profile photo rejected and not re-uploaded.
 //   missing   the CNIC not uploaded (PR-23: ONLY the CNIC — the profile photo
 //             and the selfie never make "Documents missing").
-//   waiting   the CNIC uploaded and it, or an uploaded profile photo, waiting
-//             for a decision — whatever the profile completion (PR-23; the
-//             card shows "Profile X%" under 80%). A staff action (Review).
-//   approved  CNIC approved, nothing waiting, fee not paid ("Approved, fee
-//             pending"). The photo is optional (PR-23): "Photo missing" is a
-//             tag on the card, never a stage.
+//   waiting   the CNIC uploaded and waiting for a decision — whatever the
+//             profile completion (PR-23; the card shows "Profile X%" under
+//             80%). A staff action (Review).
+//   approved  CNIC approved, fee not paid ("Approved, fee pending") — PR-25:
+//             whatever the photo/selfie (missing, or an uploaded photo still
+//             waiting — it is reviewed in the queue but never holds the tutor
+//             out of this follow-up). "Photo missing" is a card tag, never a stage.
 // THE SELFIE IS OPTIONAL (owner, 12 Nov 2026): it never decides a stage and is
 // never "missing". An uploaded selfie still waits for review, and an approved
 // one shows "Selfie checked" on the card.
@@ -99,14 +100,15 @@ export function profilePctTag(completion: number | null | undefined): string | n
 }
 
 /**
- * The "Waiting for approval" STAGE (PR-23): the CNIC uploaded, nothing
- * rejected, and the CNIC or an uploaded profile photo waiting for a decision.
- * The profile completion no longer matters (`_completion` kept for callers).
+ * The "Waiting for approval" STAGE (PR-25): the CNIC uploaded and waiting for
+ * a decision, nothing rejected. A photo waiting beside an APPROVED CNIC no
+ * longer holds the tutor here — Verified = fee + CNIC approved, so they are
+ * "Approved, fee pending" (the photo stays in the review queue,
+ * docsReadyForReview). The completion never matters (`_completion` kept).
  */
 export function requiredReadyForReview(d: PipeDocs, _completion?: number): boolean {
-  if (d.cnic === 'none') return false
   if (REJECTABLE.some((k) => d[k] === 'rejected')) return false
-  return d.cnic === 'waiting' || d.photo === 'waiting'
+  return d.cnic === 'waiting'
 }
 
 /**
@@ -473,7 +475,7 @@ export type PipeSortable = {
   lastActiveAt: string | null
   /** Re-uploaded a rejected document (owner, 15 Nov 2026): top of the stage. */
   reuploaded?: boolean
-  /** Approved, fee pending: when the CNIC and photo were approved — every
+  /** Approved, fee pending: when the CNIC was approved (PR-25) — every
    *  follow-up chip there is newest approval first (owner, 15 Nov 2026:
    *  interest is highest in the first days after approval). */
   approvedAt?: string | null
@@ -562,7 +564,7 @@ export function pipeMessage(
     body = `${hi} we checked your documents and could not approve ${a.rejected.length === 1 ? 'this one' : 'these'}:\n${lines.join('\n')}\n\nPlease upload ${a.rejected.length === 1 ? 'it' : 'them'} again from your profile. Open the link, tap Edit Profile and upload a clear new photo.`
     link = siteLink(DOCS_PATH)
   } else {
-    body = `${hi} good news: your CNIC and profile photo are approved. The last step is the one-time Verification Fee. After that you get the Verified badge and can apply to tuitions.`
+    body = `${hi} good news: your CNIC is approved. The last step is the one-time Verification Fee. After that you get the Verified badge and can apply to tuitions.`
     link = siteLink(PAY_PATH)
   }
   const help = a.supportWhatsapp ? `\n\nNeed help? WhatsApp ${a.supportWhatsapp}` : ''

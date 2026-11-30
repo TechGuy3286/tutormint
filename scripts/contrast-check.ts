@@ -228,6 +228,9 @@ const PAIRS: Pair[] = [
   { fg: 'navy', bg: 'gray100', where: 'Deleted user rows: amounts and labels (PR-11)' },
   { fg: 'slate700', bg: 'gray100', where: 'Deleted user rows: cells and Open record (PR-11)' },
   { fg: 'slate700', bg: 'gray100', where: 'tutor dashboard "Not verified yet" chip; parent My demos declined/cancelled rows (PR-17)' },
+  // PR-25: the green-grey "✓ Not needed" chip on a missing (optional) profile
+  // photo / selfie in admin (components/admin/TutorDocumentReview).
+  { fg: 'greenDeep', bg: 'gray100', where: 'admin "✓ Not needed" chip on an optional photo/selfie (PR-25)' },
   // PR-19: components/RatingStars — the number (slate-700) and "(N ratings)" /
   // "No reviews yet" (gray-500) on every surface it sits on. The gold stars are
   // aria-hidden fills beside the number; the label carries the rating.

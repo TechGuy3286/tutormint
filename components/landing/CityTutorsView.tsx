@@ -27,7 +27,7 @@ import {
 // crawlable list of the city's tutors, rendered on the server, with numbered
 // page links (?page=2, 3 …) under "Load more", breadcrumbs, and links to the
 // city's subject pages, its female variant, other cities and its tuition jobs.
-// Indexable from 3 indexable tutors (paid + CNIC and photo approved); below
+// Indexable from 3 indexable tutors (paid + CNIC approved); below
 // that the page still works and is noindex, follow. No price anywhere.
 
 const GUEST: CardViewer = { signedIn: false, role: null, verifiedParent: false, canInitiateMessage: false }

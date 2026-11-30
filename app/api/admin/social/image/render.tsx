@@ -422,7 +422,7 @@ function render(p: BannerParams) {
     ) : null
 
   const cta = <CtaPill label={L.cta.label} site={L.cta.site} size={L.ctaSize} theme={theme} />
-  const logo = <Logo size={z.logo} logoDataUri={p.logoDataUri} dark={theme.dark} />
+  const logo = <Logo size={z.logo} logoDataUri={p.logoDataUri} lockupDataUri={p.logoLockupDataUri} dark={theme.dark} />
   const photo = <FramedPhoto src={src} size={L.ring} theme={theme} verified={verified} plan={p.statusPlan ?? 'verified'} />
   const footer = <BrandFooter theme={theme} qrDataUri={p.qrDataUri} s={z.foot} />
 

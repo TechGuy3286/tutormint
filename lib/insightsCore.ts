@@ -295,9 +295,9 @@ export const SEARCHES_PER_DAY = 300
 export const TUTOR_FUNNEL = [
   { key: 'signed_up', label: 'Tutors signed up' },
   { key: 'mobile', label: 'Then: mobile verified' },
-  { key: 'documents', label: 'Then: CNIC and photo uploaded' },
+  { key: 'documents', label: 'Then: CNIC uploaded' },
   { key: 'profile', label: 'Then: onboarding finished' },
-  { key: 'approved', label: 'Then: documents approved' },
+  { key: 'approved', label: 'Then: CNIC approved' },
   { key: 'pay_page', label: 'Then: payment page opened' },
   { key: 'paid', label: 'Then: paid' },
 ] as const
@@ -309,12 +309,13 @@ export const PARENT_FUNNEL = [
 ] as const
 
 /** The stored day's shape version. PR-14 changed what a day counts, and PR-22
- *  again (subset funnels, page visits, Windows/Mac, failed searches), so an
- *  older row is treated as missing and rebuilt. */
-export const INSIGHTS_DAY_VERSION = 3
+ *  again (subset funnels, page visits, Windows/Mac, failed searches), and PR-25
+ *  (the tutor funnel's document steps read the CNIC only), so an older row is
+ *  treated as missing and rebuilt. */
+export const INSIGHTS_DAY_VERSION = 4
 
 export type InsightsDay = {
-  v: 3
+  v: typeof INSIGHTS_DAY_VERSION
   day: string
   builtAt: string
   /** Signed-out visitors (unique per day; a daily-changing hash). */
@@ -342,7 +343,7 @@ export type InsightsDay = {
 
 export function emptyDay(day: string, builtAt: string): InsightsDay {
   return {
-    v: 3,
+    v: INSIGHTS_DAY_VERSION,
     day,
     builtAt,
     visitors: 0,

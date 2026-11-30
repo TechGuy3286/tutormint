@@ -130,7 +130,7 @@ test('"Not interested" leaves the normal lists and the counts; its Undo returns 
 })
 
 test('a document decision moves the card to its new stage and the waiting badge', () => {
-  const waitingDocs = docs('approved', 'waiting')
+  const waitingDocs = docs('waiting', 'approved') // PR-25: the CNIC waiting (a photo waiting beside an approved CNIC is Approved, fee pending)
   const prev = card(waitingDocs)
   assert.equal(prev.stage, 'waiting')
   assert.equal(cardReadyForReview(prev), readyForReviewFrom(waitingDocs, 90))

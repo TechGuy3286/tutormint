@@ -74,7 +74,7 @@ export type PipeCard = {
   /** Uploaded a new document after a rejection, not yet decided (owner, 15 Nov
    *  2026): tagged "Re-uploaded", top of the stage; clears on the decision. */
   reuploaded?: boolean
-  /** Approved, fee pending: when the CNIC and photo were approved. */
+  /** Approved, fee pending: when the CNIC was approved (PR-25). */
   approvedAt?: string | null
   /** When the tutor entered the current stage (approved: the approval; rejected:
    *  the first rejection; null = not known). Follow-ups count only from here
@@ -92,7 +92,7 @@ export type PipeCard = {
   lastActiveAt: string | null
   oldestUploadAt: string | null
   /** Paid cards (owner, 9 Nov 2026): when the Verification Fee was paid, whether
-   *  the CNIC and profile photo are approved (the status image needs it — the
+   *  the badge is earned (fee + CNIC approved, PR-25; the status image also needs an approved photo — the
    *  selfie is optional since 12 Nov 2026), and the standing welcome. Older
    *  stored rows have none until the next run. */
   paidAt?: string | null
@@ -261,7 +261,7 @@ export function triedToPayDue(p: Pick<PipeCard, 'stage' | 'section' | 'triedToPa
 }
 
 /** The "Approved today" label on a card (PR-07): Approved, fee pending, with
- *  the CNIC and photo approved on today's Pakistan date. Shown all day in every
+ *  the CNIC approved on today's Pakistan date (PR-25). Shown all day in every
  *  view, contacted or not. */
 export function approvedTodayLabel(p: Pick<PipeCard, 'stage' | 'approvedAt'>, nowMs: number = Date.now()): boolean {
   return p.stage === 'approved' && approvedOnPkDay(p.approvedAt, nowMs)

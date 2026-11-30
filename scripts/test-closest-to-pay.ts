@@ -47,10 +47,9 @@ const STATES: DocState[] = ['approved', 'waiting', 'rejected', 'none']
 /** The expected stage, written out the long way from the owner's words. */
 function expected(f: ClosestFacts): string | null {
   if (f.feePaid) return null
-  const up = (s: DocState) => s === 'approved' || s === 'waiting'
-  // The selfie is optional (owner, 12 Nov 2026): CNIC + profile photo decide.
-  const ready = f.cnic === 'approved' && f.photo === 'approved'
-  const allUploaded = up(f.cnic) && up(f.photo) && [f.cnic, f.photo].includes('waiting')
+  // PR-25: the CNIC decides (photo and selfie optional; a rejected photo blocks).
+  const ready = f.photo !== 'rejected' && f.cnic === 'approved'
+  const allUploaded = f.photo !== 'rejected' && f.cnic === 'waiting'
   const matches = [ready && 'ready', allUploaded && 'all_uploaded'].filter(Boolean)
   return (matches[0] as string) ?? null
 }
@@ -156,3 +155,11 @@ test('suspended, banned and self-paused accounts stay listed and sort last', () 
 // The "Closest to paying" chips and the "Ready to pay" row were replaced by
 // People's tutor pipeline (owner, 8 Nov 2026) — scripts/test-tutor-pipeline.ts
 // covers the stages, the "Fee pending, not followed up" row and no money.
+
+test('PR-25: CNIC approved with the photo missing or waiting is Ready to pay', () => {
+  assert.equal(closestStage({ feePaid: false, cnic: 'approved', photo: 'none', selfie: 'none' }), 'ready')
+  assert.equal(closestStage({ feePaid: false, cnic: 'approved', photo: 'waiting', selfie: 'none' }), 'ready')
+  assert.equal(closestStage({ feePaid: false, cnic: 'approved', photo: 'rejected', selfie: 'none' }), null)
+  assert.equal(closestMissing({ feePaid: false, cnic: 'approved', photo: 'none', selfie: 'none' }), 'Pay fee', 'a missing optional photo is not named')
+  assert.match(closestMessage('ready', { feePaid: false, cnic: 'approved', photo: 'none', selfie: 'none' }, 'Sana', null), /your CNIC is approved/)
+})

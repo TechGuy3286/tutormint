@@ -77,7 +77,7 @@ export async function tuitionSitemap(): Promise<SitemapEntry[]> {
   )
 }
 
-/** Indexable tutor profiles only: fee paid + CNIC, photo and selfie approved. */
+/** Indexable tutor profiles only: fee paid + CNIC approved (PR-23/25). */
 export async function tutorSitemap(): Promise<SitemapEntry[]> {
   const db = createPublicClient()
   // listed_tutor_slugs() is the SQL mirror of tutorProfileIndexable, built on

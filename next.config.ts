@@ -150,8 +150,26 @@ const OCR_FILES = [
   ...packageTree('tesseract.js'),
 ]
 
+// Build time (PR-25). The PR-24 local build took 42 minutes on the 8 GB
+// machine; its trace (.next/trace-build) split it into: Turbopack compile
+// 1,419 s, the TypeScript check inside `next build` 986 s, and Turbopack
+// writing its build cache 750 s (920 MB, over a 21 GB cache folder) beside it —
+// static generation was only 33 s (every dynamic public page is already
+// generated on first request, generateStaticParams → []). So, on a LOCAL build
+// only (Vercel sets VERCEL=1 and keeps both):
+//   - no TypeScript check inside the build: `npx tsc --noEmit` is a required
+//     gate that runs separately (CLAUDE.md — Deploy, gates), so this was the
+//     same work twice;
+//   - no Turbopack build cache: it was written every build and never made the
+//     next one faster here. Vercel restores .next/cache between builds, so it
+//     keeps the cache.
+// Nothing here changes what is built or served.
+const ON_VERCEL = process.env.VERCEL === '1'
+
 const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_PAY_LOGOS: PAY_LOGO_FILES.join(',') },
+  typescript: { ignoreBuildErrors: !ON_VERCEL },
+  experimental: { turbopackFileSystemCacheForBuild: ON_VERCEL },
   // "Read from image" (PR-20 Part C): tesseract.js runs its OCR in a worker
   // thread loaded from its own files, so it stays outside the bundle, and the
   // English language data ships with the one route that reads images (nothing

@@ -8,7 +8,7 @@ import { tutorVerifiedBadgeOk } from '@/lib/badgeRule'
 // Who qualifies for the VERIFIED badge, in ONE batched query, through the single
 // shared rule (lib/badgeRule), so every surface agrees.
 //
-//   Tutor  → fee paid (verified_fee_paid_at) AND CNIC + photo + selfie all
+//   Tutor  → fee paid (verified_fee_paid_at) AND the CNIC approved (PR-23/25 — photo and selfie optional); was CNIC, photo, selfie all
 //            SUBMITTED (with a file) AND none currently rejected. Staff approval
 //            is NOT required (owner, PR106-H4) — a rejection pauses the badge.
 //   Parent → CNIC verified (profiles.cnic_verified_at).

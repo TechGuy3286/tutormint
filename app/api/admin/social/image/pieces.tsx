@@ -80,6 +80,10 @@ export type BannerParams = {
   successKind?: 'verified' | 'hired'
   /** The TM monogram as a data URI; null → typed wordmark only. */
   logoDataUri?: string | null
+  /** PR-25 Part D: the full lockup (monogram + wordmark, no tagline —
+   *  public/brand/tutormint-logo.png). When given, it replaces the monogram +
+   *  typed wordmark in the logo; null → the old drawing. */
+  logoLockupDataUri?: string | null
   /** Draw the green ✓ badge on the photo ring (default: the badges include Verified). */
   verified?: boolean
   /** PR C3 — the colour look (lib/social/templates.ts variants), default 0. */
@@ -498,7 +502,26 @@ export function CtaPill({ label, site, size, theme }: { label: string; site: str
 
 export const ctaHeight = (size: number) => Math.round(size * 1.1 + 2 * size * 0.5 + 2 * Math.max(2, Math.round(size * 0.11)))
 
-export function Logo({ size, logoDataUri, dark }: { size: number; logoDataUri?: string | null; dark: boolean }) {
+/** PR-25 Part D: the trimmed lockup's width / height (lib/covers/assets BRAND_LOCKUP_RATIO). */
+export const LOCKUP_RATIO = 2085 / 631
+
+export function Logo({ size, logoDataUri, lockupDataUri, dark }: { size: number; logoDataUri?: string | null; lockupDataUri?: string | null; dark: boolean }) {
+  if (lockupDataUri) {
+    // The committed TutorMint lockup (no tagline) in place of the typed
+    // wordmark. Its ground is white, so it sits on a white rounded tile on
+    // every theme — a deliberate badge, never a stray box.
+    // 1.4× the zone height: the lockup carries its own white margin, so this
+    // keeps the letters about the size the typed wordmark had; it overflows
+    // the zone evenly into the space around it.
+    const h = Math.round(size * 1.4)
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', height: size }}>
+        <div style={{ display: 'flex', background: BRAND.white, borderRadius: Math.round(h * 0.3), overflow: 'hidden' }}>
+          <img src={lockupDataUri} alt="" height={h} width={Math.round(h * LOCKUP_RATIO)} style={{ borderRadius: Math.round(h * 0.3) }} />
+        </div>
+      </div>
+    )
+  }
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: Math.round(size * 0.25), height: size }}>
       {logoDataUri ? (

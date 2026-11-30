@@ -19,6 +19,9 @@ import {
   docFilterCounts,
   docFilterLabel,
   docSummary,
+  NOT_NEEDED_LABEL,
+  optionalItemWord,
+  tutorDocKind,
   tutorDocFactsFromRow,
   withoutJoined,
   type DocSummaryKind,
@@ -33,21 +36,45 @@ const R: CardDocState = { status: 'rejected', reason: 'Blurry', hasUpload: true 
 const N: CardDocState = { status: 'none', reason: null, hasUpload: false }
 const S = (cnic: CardDocState, profilePic: CardDocState, selfie: CardDocState): CardStatuses => ({ cnic, profilePic, selfie })
 
-test('each combined status', () => {
+test('each combined status (PR-25: the CNIC decides)', () => {
   assert.equal(docSummary(S(A, A, A)).label, '✅ Approved')
   assert.equal(docSummary(S(W, W, N)).label, '🟡 Waiting for approval (2)')
   assert.equal(docSummary(S(R, A, A)).label, '🔴 Rejected — CNIC')
-  assert.equal(docSummary(S(A, A, N)).label, '🟠 2 of 3 approved')
-  assert.equal(docSummary(S(N, N, N)).label, '⚪ Not uploaded')
+  // CNIC approved, photo/selfie missing → Approved (was "2 of 3 approved").
+  assert.equal(docSummary(S(A, N, N)).label, '✅ Approved')
+  assert.equal(docSummary(S(A, A, N)).label, '✅ Approved')
+  assert.equal(docSummary(S(A, W, N)).label, '✅ Approved · 1 upload waiting')
+  assert.equal(docSummary(S(N, N, N)).label, '⚪ CNIC missing')
 })
 
-test('precedence: Rejected, Waiting, Partly approved, Not uploaded', () => {
-  assert.equal(docSummary(S(R, W, A)).kind, 'rejected')
-  assert.equal(docSummary(S(A, R, R)).label, '🔴 Rejected — Photo, Selfie')
-  assert.equal(docSummary(S(W, A, N)).kind, 'waiting')
-  assert.equal(docSummary(S(A, N, N)).kind, 'partial')
+test('PR-25 overall mapping: approved / waiting / rejected / missing — never partial', () => {
+  for (const p of [A, W, N]) for (const s of [A, W, R, N]) {
+    assert.equal(tutorDocKind(S(A, p, s)), 'approved', 'CNIC approved')
+    assert.equal(tutorDocKind(S(W, p, s)), 'waiting', 'CNIC waiting')
+    assert.equal(tutorDocKind(S(R, p, s)), 'rejected', 'CNIC rejected')
+    assert.equal(tutorDocKind(S(N, p, s)), 'none', 'CNIC missing')
+  }
+  // A rejected profile photo still reads Rejected (it blocks applying, PR-23).
+  assert.equal(tutorDocKind(S(A, R, N)), 'rejected')
+  // A rejected (optional) selfie never does.
+  assert.equal(tutorDocKind(S(A, N, R)), 'approved')
+  for (const c of [A, W, R, N]) for (const p of [A, W, R, N]) for (const s of [A, W, R, N]) assert.notEqual(docSummary(S(c, p, s)).kind, 'partial')
   // A Pending status with no file on file is not uploaded (the queue's rule).
   assert.equal(docSummary(S({ status: 'pending', reason: null, hasUpload: false }, N, N)).kind, 'none')
+  assert.equal(docSummary(S(A, R, R)).label, '🔴 Rejected — Photo')
+})
+
+test('a missing photo or selfie reads "Not needed" — never "Not uploaded", never "Approved"', () => {
+  assert.equal(NOT_NEEDED_LABEL, 'Not needed')
+  assert.equal(optionalItemWord(N), 'Not needed')
+  assert.equal(optionalItemWord({ status: 'pending', reason: null, hasUpload: false }), 'Not needed')
+  assert.equal(optionalItemWord(A), 'Approved')
+  assert.equal(optionalItemWord(W), 'Waiting for approval')
+  assert.equal(optionalItemWord(R), 'Rejected')
+  const card = read('components/admin/TutorDocumentReview.tsx')
+  assert.match(card, /NotNeededPicture/)
+  assert.match(card, /✓ \{NOT_NEEDED_LABEL\}/)
+  assert.doesNotMatch(card, /Not uploaded · default/)
 })
 
 test('an optional video never affects the combined status', () => {
@@ -55,7 +82,8 @@ test('an optional video never affects the combined status', () => {
     assert.equal(docSummary(S(A, A, A), v).kind, 'approved', `video ${v}`)
     assert.equal(docSummary(S(N, N, N), v).kind, 'none', `video ${v}`)
   }
-  assert.equal(docSummary(S(A, W, N), null).breakdown, 'CNIC ✅ · Photo 🟡 · Selfie ⚪ · Video —')
+  assert.equal(docSummary(S(A, W, N), null).breakdown, 'CNIC ✅ · Photo 🟡 · Selfie not needed · Video —')
+  assert.equal(docSummary(S(A, N, N), null).breakdown, 'CNIC ✅ · Photo not needed · Selfie not needed · Video —')
   assert.equal(docSummary(S(A, A, A), 'uploaded').breakdown, 'CNIC ✅ · Photo ✅ · Selfie ✅ · Video 🟡')
 })
 
@@ -74,7 +102,7 @@ test('the card reads the member page statuses for the same tutor', () => {
   }
   const docs = { hasSelfieFile: true, hasCnicReview: false, hasSelfieReview: true }
   const page = tutorCardStatuses(tutorDocFactsFromRow(row, docs))
-  assert.equal(docSummary(page).kind, 'waiting')
+  assert.equal(docSummary(page).kind, 'approved') // PR-25: the CNIC is approved; the changed photo + selfie wait in the queue
   assert.equal(docSummary(page).waitingCount, 2) // changed photo + selfie re-upload
   // Source: both loaders use the shared mapping.
   for (const f of ['lib/tutorDocuments.ts', 'lib/tutorDocSummaries.ts']) {
@@ -98,7 +126,7 @@ test('filter counts match the list, with search and oldest-first waiting', () =>
     mk('b', 'waiting', '2026-10-05'),
     mk('c', 'waiting', '2026-10-01'),
     mk('d', 'rejected'),
-    mk('e', 'partial'),
+    mk('e', 'approved'),
     mk('f', 'none'),
     mk('g', null),
     mk('h', 'waiting', null),

@@ -105,7 +105,7 @@ export function unpaidRowMatches(
 
 // Which tutors the Follow-ups → Tutors tab lists. Every tutor who has not
 // FINISHED is on it, whatever their age (owner, 21 Oct 2026; "finished" is
-// lib/tutorFollowUpCore tutorDone — fee paid, CNIC, photo and selfie approved,
+// lib/tutorFollowUpCore tutorDone — fee paid, the CNIC approved (PR-25),
 // onboarding done — applied by lib/tutorFollowUps after the documents load):
 //   recent           joined in the last 30 days (the default);
 //   older            joined MORE than 30 days ago;

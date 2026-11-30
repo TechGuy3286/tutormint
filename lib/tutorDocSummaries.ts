@@ -24,7 +24,7 @@ export type CardDocs = DocSummary & {
   /** The current or waiting selfie looks the same as the profile picture
    *  (owner, 21 Oct 2026; lib/selfieMatch) — a warning only. */
   selfieLooksLikePhoto: boolean
-  /** CNIC and profile photo both approved: when the later of the two was (owner, 15 Nov 2026). */
+  /** The CNIC approved (PR-25): when it was approved. */
   approvedAt: string | null
   /** The CNIC or profile photo is rejected: when the (first) rejection was made
    *  (PR-02 — the Rejected stage's follow-ups count from here). */
@@ -91,12 +91,13 @@ export async function loadTutorDocSummaries(tutorIds: string[]): Promise<Map<str
 
     const cnicAt = (p.cnic_verified_at as string | null) ?? null
     const picAt = (p.profile_pic_reviewed_at as string | null) ?? null
-    // PR-23: the photo is optional — "approved" = the CNIC approved (and the
-    // photo too when one was approved; a missing photo never holds it back).
+    // PR-25: "approved" = the CNIC approved — when the CNIC was approved. A
+    // missing or still-waiting photo never holds it back (a rejected one does:
+    // that tutor is Rejected).
     const photoState = itemState(statuses.profilePic)
     const approvedAt =
-      itemState(statuses.cnic) === 'approved' && photoState !== 'waiting' && photoState !== 'rejected'
-        ? ([cnicAt, photoState === 'approved' ? picAt : null].filter(Boolean).sort().pop() ?? null)
+      itemState(statuses.cnic) === 'approved' && photoState !== 'rejected'
+        ? (cnicAt ?? (photoState === 'approved' ? picAt : null))
         : null
     const rejectedAt =
       [
