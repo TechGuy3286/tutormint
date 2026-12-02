@@ -37,10 +37,10 @@ import {
   onboardingItemsDone,
   progressDashes,
   remainingChips,
-  stepsDoneLine,
+  requiredProgressLine,
+  stepProgress,
 } from '../lib/onboarding/progressCore'
 import { onboardingNoticeChange } from '../lib/onboardingNoticeCore'
-import { progressLine } from '../lib/onboarding/missingItems'
 import { tutorRequiredItems, type RequiredItem } from '../lib/profileRequired'
 import { NEW_FLOW_ORDER, firstMissingStep, type FlowFacts } from '../lib/tutorFlow'
 import { HOME_CARDS } from '../lib/siteIdentity'
@@ -173,7 +173,7 @@ async function main() {
   })
   await t('done dashes are tappable; the shell has Back + Next + hint + save later', () => {
     const shell = code('components/onboarding/StepShell.tsx')
-    assert.match(shell, /d\.done && progress\.onJump && !d\.current/)
+    assert.match(shell, /progress\.onJump && !d\.current/)
     assert.match(shell, />\s*Back\s*</)
     assert.match(shell, /data-next-hint/)
     assert.match(shell, /Save and finish later/)
@@ -182,10 +182,11 @@ async function main() {
     assert.match(flow, /nextHint=\{opts\.nextHint \?\? \(stepKey !== 'final' \? NEXT_HINTS\[stepKey\] : undefined\)\}/)
     assert.match(flow, /useStepDraft\('contact\.whatsapp'/, 'typed WhatsApp survives Back')
   })
-  await t('one progress line: "X of 16 steps done"', () => {
-    assert.equal(stepsDoneLine(9, 16), '9 of 16 steps done')
-    assert.equal(progressLine({ done: 9, total: 16 }), '9 of 16 steps done')
-    assert.equal(continueOnboardingLabel(9, 16), 'Continue onboarding (9 of 16)')
+  await t('one progress line (PR-26 wording): "Required: X of Y done"', () => {
+    const p = { requiredDone: 6, requiredTotal: 9, optionalLeft: 3, allRequiredDone: false }
+    assert.equal(requiredProgressLine(p), 'Required: 6 of 9 done')
+    assert.equal(continueOnboardingLabel(p), 'Continue onboarding · Required: 6 of 9 done')
+    assert.equal(stepProgress(tutorRequiredItems(baseFacts)).requiredTotal, 9)
   })
   await t('the bell keeps ONE current "Continue onboarding" line', () => {
     assert.deepEqual(onboardingNoticeChange({ finished: false, title: 'Continue onboarding (9 of 16)', body: null, open: [] }), { insert: { title: 'Continue onboarding (9 of 16)', body: null }, update: null, markRead: [] })
@@ -276,7 +277,7 @@ async function main() {
     const items = tutorRequiredItems(f)
     const n = nextItem(items)!
     assert.equal(n.item.key, 'jobtype')
-    assert.equal(continueStepLabel(n), 'Continue: Choose the work you want (step 5 of 16)')
+    assert.equal(continueStepLabel(n), 'Continue: Choose the work you want (required step 5 of 9)') // PR-26 wording
     const chips = remainingChips(items).map((c) => c.key)
     assert.ok(!chips.includes('tagline') && !chips.includes('verify') && !chips.includes('jobtype'))
     const allButFee = items.map((i): RequiredItem => ({ ...i, done: i.key !== 'verify' }))

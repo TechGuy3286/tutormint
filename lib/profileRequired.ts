@@ -41,6 +41,9 @@ export type RequiredItem = {
    *  for it (gender, the Verification Fee): the button then opens `href`. */
   card: TutorCardKey | null
   done: boolean
+  /** PR-26: a Required step (Verified/applying/listing/matching need it) or an
+   *  Optional one (never blocks reaching the fee step) — REQUIRED_ITEM_KEYS. */
+  required: boolean
 }
 
 const nonblank = (v: string | null | undefined) => !!(v && v.trim())
@@ -70,6 +73,29 @@ const TUTOR_DEFS: Def[] = [
   { key: 'verify', step: 'verify', label: 'Pay the Verification Fee', button: 'Verification Fee', card: null, done: (f) => stepDone(f, 'verify') },
 ]
 
+/**
+ * PR-26 (owner, 2 Dec 2026) — THE Required / Optional split of the onboarding
+ * steps: one list for the dashes, the "Required: X of Y done" line, the
+ * dashboard's "Your next step" card, the bell and the resume rule
+ * (lib/tutorFlow OPTIONAL_STEPS mirrors it — test:pr26 checks both).
+ * Required = what being found, matched to tuitions, applying and the Verified
+ * badge need: gender, city, areas, subjects, job type (tuitions match on it),
+ * a verified mobile, WhatsApp, the CNIC number and photos — then the
+ * Verification Fee, always the last step and never counted in "X of Y".
+ * Everything else is Optional. Profile completion % (profiles.profile_completion,
+ * ranking, People "Profile X%") is NOT changed by this split.
+ */
+export const REQUIRED_ITEM_KEYS: ReadonlySet<string> = new Set([
+  'gender', 'city', 'area', 'subjects', 'jobtype', 'mobile', 'whatsapp', 'cnic_number', 'cnic_photos', 'verify',
+])
+
+/** Every step's item, done or not, Required or Optional, in onboarding order —
+ *  the dashes and the Required/Optional counts read this (the optional selfie
+ *  is always here, as an optional dash). */
+export function tutorProgressItems(f: FlowFacts): RequiredItem[] {
+  return TUTOR_DEFS.map(({ done, ...d }) => ({ ...d, done: done(f), required: REQUIRED_ITEM_KEYS.has(d.key) }))
+}
+
 /** Keys that are never completion items, whatever else changes. */
 export const NEVER_COUNTED = ['email', 'video'] as const
 
@@ -77,7 +103,7 @@ export const NEVER_COUNTED = ['email', 'video'] as const
 export const OPTIONAL_ITEM_KEYS: ReadonlySet<string> = new Set(['selfie'])
 
 export function tutorRequiredItems(f: FlowFacts): RequiredItem[] {
-  return TUTOR_DEFS.map(({ done, ...d }) => ({ ...d, done: done(f) })).filter((i) => i.done || !OPTIONAL_ITEM_KEYS.has(i.key))
+  return tutorProgressItems(f).filter((i) => i.done || !OPTIONAL_ITEM_KEYS.has(i.key))
 }
 
 export type RequiredSummary<T extends { done: boolean } = RequiredItem> = {

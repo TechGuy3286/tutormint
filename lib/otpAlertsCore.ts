@@ -3,7 +3,7 @@
 //
 // When a member verifies their mobile, the chosen staff get an email within a
 // minute: "New verified tutor: <name>, <city>" (or parent). The body has the
-// name, role, city, sign-up time, steps done (X of 16 for tutors) and an
+// name, role, city, sign-up time, required steps done (X of Y for tutors) and an
 // "Open in admin" button — never a phone, email, CNIC or rupees.
 //
 // Recipients: the Owner-only setting 'alerts.otp_recipients' (a JSON array of
@@ -69,7 +69,7 @@ export type AlertMember = {
   role: 'tutor' | 'parent'
   city: string | null
   signedUpAt: string
-  /** Tutors: "X of 16". */
+  /** Tutors: the REQUIRED steps, "X of Y" (PR-26). */
   steps: { done: number; total: number } | null
 }
 
@@ -95,7 +95,7 @@ function lines(m: AlertMember): string[] {
     `Role: ${m.role === 'tutor' ? 'Tutor' : 'Parent'}`,
     `City: ${m.city || 'Not given yet'}`,
     `Signed up: ${pkTime(m.signedUpAt)} (Pakistan time)`,
-    ...(m.steps ? [`Steps done: ${m.steps.done} of ${m.steps.total}`] : []),
+    ...(m.steps ? [`Required steps: ${m.steps.done} of ${m.steps.total} done`] : []),
   ]
 }
 
@@ -118,10 +118,10 @@ export function digestEmail(ms: AlertMember[]): { subject: string; text: string;
   const text = [
     `Verified their mobile in the last ${DIGEST_MINUTES} minutes:`,
     '',
-    ...ms.map((m) => `- ${alertSubject(m).replace(/^New verified /, '')}${m.steps ? ` (${m.steps.done} of ${m.steps.total} steps)` : ''}: ${adminHref(m.id)}`),
+    ...ms.map((m) => `- ${alertSubject(m).replace(/^New verified /, '')}${m.steps ? ` (required: ${m.steps.done} of ${m.steps.total})` : ''}: ${adminHref(m.id)}`),
   ].join('\n')
   const html = `<p>Verified their mobile in the last ${DIGEST_MINUTES} minutes:</p><ul>${ms
-    .map((m) => `<li>${esc(alertSubject(m).replace(/^New verified /, ''))}${m.steps ? ` (${m.steps.done} of ${m.steps.total} steps)` : ''} — <a href="${esc(adminHref(m.id))}">Open in admin</a></li>`)
+    .map((m) => `<li>${esc(alertSubject(m).replace(/^New verified /, ''))}${m.steps ? ` (required: ${m.steps.done} of ${m.steps.total})` : ''} — <a href="${esc(adminHref(m.id))}">Open in admin</a></li>`)
     .join('')}</ul>`
   return { subject, text, html }
 }

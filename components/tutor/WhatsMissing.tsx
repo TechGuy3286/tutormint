@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { ArrowRight, Check, Circle } from 'lucide-react'
 
-import { fixHref, progressLine, type OnboardingItem } from '@/lib/onboarding/missingItems'
+import { fixHref, type OnboardingItem } from '@/lib/onboarding/missingItems'
 import type { IndexRequirement } from '@/lib/seo/indexable'
 
 // "What's missing" (owner, 13 Oct 2026) — one component for the tutor dashboard
@@ -14,8 +14,7 @@ import type { IndexRequirement } from '@/lib/seo/indexable'
 // `onFix` and it is a button that jumps to the step without a page load.
 
 export default function WhatsMissing({
-  done,
-  total,
+  line,
   percent,
   missing,
   google,
@@ -23,8 +22,9 @@ export default function WhatsMissing({
   compact = false,
   collapsed = false,
 }: {
-  done: number
-  total: number
+  /** PR-26: "Required: X of Y done" / "All required steps done ✓ · N optional left". */
+  line: string
+  /** The bar: the required steps done, as a share. */
   percent: number
   missing: OnboardingItem[]
   google?: { line: string; requirements: IndexRequirement[]; visible: boolean } | null
@@ -43,9 +43,12 @@ export default function WhatsMissing({
     <>
       {missing.length > 0 && (
         <ul className="space-y-1.5">
-          {missing.map((item) => (
+          {[...missing.filter((m) => m.required), ...missing.filter((m) => !m.required)].map((item) => (
             <li key={item.key} className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 bg-tm-bg px-3 py-1.5">
-              <span className="min-w-0 break-words text-xs font-semibold text-slate-700">{item.label}</span>
+              <span className="min-w-0 break-words text-xs font-semibold text-slate-700">
+                {item.label}
+                {!item.required && <span className="ml-1.5 rounded-full border border-dashed border-gray-400 px-1.5 text-[10px] font-bold text-slate-700">Optional</span>}
+              </span>
               {onFix ? (
                 <button type="button" onClick={() => onFix(item)} className={FIX}>
                   Fix now <ArrowRight aria-hidden size={12} />
@@ -89,7 +92,7 @@ export default function WhatsMissing({
         <summary className="flex min-h-[44px] cursor-pointer list-none flex-col justify-center gap-1.5">
           <span className="flex items-baseline justify-between gap-2 text-xs font-bold text-tm-navy">
             <span>What&rsquo;s missing</span>
-            <span className="text-slate-700">{progressLine({ done, total })}</span>
+            <span className="text-slate-700">{line}</span>
           </span>
           {bar}
         </summary>
@@ -103,7 +106,7 @@ export default function WhatsMissing({
       <details className="group rounded-2xl border border-gray-200 bg-white p-4 sm:p-5" data-google-card="">
         <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3">
           <span className="text-sm font-bold text-tm-navy">Your profile on Google</span>
-          <span className="text-xs font-black text-tm-navy">{progressLine({ done, total })}</span>
+          <span className="text-xs font-black text-tm-navy">{line}</span>
         </summary>
         <div className="mt-3 space-y-2">{list}</div>
       </details>
@@ -114,7 +117,7 @@ export default function WhatsMissing({
     <section className="space-y-3 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-sm font-bold text-tm-navy">{allDone ? 'Your profile on Google' : 'What’s missing'}</h2>
-        <span className="text-xs font-black text-tm-navy">{progressLine({ done, total })}</span>
+        <span className="text-xs font-black text-tm-navy">{line}</span>
       </div>
       {bar}
       {list}

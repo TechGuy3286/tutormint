@@ -1,18 +1,18 @@
 import 'server-only'
 
-// lib/onboardingNotice.ts — the "Continue onboarding (X of 16)" notification
-// (PR-17 C.6, owner 23 Nov 2026).
+// lib/onboardingNotice.ts — the "Continue onboarding · Required: X of Y done"
+// notification (PR-17 C.6, owner 23 Nov 2026; PR-26 wording).
 //
 // One notification per tutor, kept current: while onboarding is unfinished the
-// tutor's bell holds ONE unread "Continue onboarding (9 of 16)" that opens the
-// flow at the first unfinished step; its count is updated in place (never a
+// tutor's bell holds ONE unread "Continue onboarding · Required: 6 of 9 done"
+// that opens the flow at the first unfinished required step; its count is updated in place (never a
 // second row); once onboarding is finished it is marked read. Synced from the
 // tutor dashboard (a signed-in, per-request page) — never from a cached page.
 // Nothing is deleted.
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { RequiredItem } from '@/lib/profileRequired'
-import { continueOnboardingLabel, nextItem, onboardingItemsDone } from '@/lib/onboarding/progressCore'
+import { continueOnboardingLabel, nextItem, onboardingItemsDone, stepProgress } from '@/lib/onboarding/progressCore'
 import { onboardingNoticeChange } from '@/lib/onboardingNoticeCore'
 
 export const ONBOARDING_NOTICE_KIND = 'onboarding_continue'
@@ -29,11 +29,10 @@ export async function syncOnboardingNotice(userId: string, items: readonly Requi
       .is('read_at', null)
       .order('created_at', { ascending: false })
       .limit(5)
-    const done = items.filter((i) => i.done).length
     const next = nextItem(items)
     const change = onboardingNoticeChange({
       finished: onboardingItemsDone(items),
-      title: continueOnboardingLabel(done, items.length),
+      title: continueOnboardingLabel(stepProgress(items)),
       body: next && next.item.key !== 'verify' ? `Next: ${next.item.label}` : null,
       open: (rows ?? []).map((r) => ({ id: r.id as string, title: r.title as string })),
     })

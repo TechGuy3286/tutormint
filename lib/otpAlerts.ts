@@ -28,7 +28,8 @@ import { formatName } from '@/lib/formatName'
 import { pageAllIn } from '@/lib/pageAll'
 import type { AdminActor } from '@/lib/adminAuth'
 import { flowFactsByTutor } from '@/lib/onboardingStop'
-import { tutorRequiredItems } from '@/lib/profileRequired'
+import { tutorProgressItems } from '@/lib/profileRequired'
+import { stepProgress } from '@/lib/onboarding/progressCore'
 import {
   alertEmail,
   alertRoom,
@@ -101,14 +102,14 @@ async function membersFor(admin: Admin, ids: string[]): Promise<Map<string, Aler
   for (const r of rows) {
     const role = r.role === 'tutor' ? 'tutor' : 'parent'
     const f = facts.get(r.id as string)
-    const items = f ? tutorRequiredItems(f) : null
+    const prog = f ? stepProgress(tutorProgressItems(f)) : null
     out.set(r.id as string, {
       id: r.id as string,
       name: formatName(((r.display_name as string | null) || (r.full_name as string | null)) ?? '') || 'New member',
       role,
       city: (r.city as string | null) ?? null,
       signedUpAt: String(r.created_at),
-      steps: role === 'tutor' && items ? { done: items.filter((i) => i.done).length, total: items.length } : null,
+      steps: role === 'tutor' && prog ? { done: prog.requiredDone, total: prog.requiredTotal } : null,
     })
   }
   return out

@@ -300,7 +300,8 @@
     "test:all": "node scripts/run-tests.mjs",
     "test:quick": "node scripts/run-tests.mjs --quick",
     "test:pr24": "tsx --test scripts/test-pr24.ts",
-    "test:pr25": "tsx --test scripts/test-pr25.ts"
+    "test:pr25": "tsx --test scripts/test-pr25.ts",
+    "test:pr26": "tsx --test scripts/test-pr26.ts"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.0",

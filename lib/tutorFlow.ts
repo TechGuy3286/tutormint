@@ -92,13 +92,17 @@ export const NEW_FLOW_ORDER: FlowStepKey[] = [
 ]
 
 /**
- * OPTIONAL steps (owner, 12 Nov 2026): the selfie. It is still shown in its
- * place when the tutor walks through the flow (nextMissingAfter), with an
- * "Add later" button — the ONLY skippable step — but it is never where a
- * returning tutor is sent (firstMissingStep), never a "Stopped at", never a
- * missing step, and never needed for onboarding to be done.
+ * OPTIONAL steps (owner 12 Nov 2026: the selfie; PR-26, 2 Dec 2026: every step
+ * that is not Required — lib/profileRequired REQUIRED_ITEM_KEYS; test:pr26
+ * keeps the two in step). An optional step is still shown in its place when
+ * the tutor walks through the flow (nextMissingAfter), with an "Add later"
+ * button, but it is never where a returning tutor is sent (firstMissingStep),
+ * never a "Stopped at", never a missing step, and never needed for onboarding
+ * to be done or to reach the Verification Fee.
  */
-export const OPTIONAL_STEPS: ReadonlySet<FlowStepKey> = new Set<FlowStepKey>(['selfie'])
+export const OPTIONAL_STEPS: ReadonlySet<FlowStepKey> = new Set<FlowStepKey>([
+  'fee', 'experience', 'degree', 'availability', 'photo', 'selfie', 'tagline',
+])
 export const isOptionalStep = (k: FlowStepKey | 'final' | null | undefined): boolean => !!k && k !== 'final' && OPTIONAL_STEPS.has(k)
 
 /** The listing blockers a tutor fixes in the flow — not skippable. Level is the

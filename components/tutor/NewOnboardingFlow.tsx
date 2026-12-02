@@ -40,7 +40,7 @@ import { TUTOR_SUBJECT_CAP, TOO_MANY_SUBJECTS } from '@/lib/tutorSubjectCap'
 import { canAddSubject, subjectChangeAllowed, subjectKeysOfNames } from '@/lib/subjectLimitCore'
 import SubjectLimitNote from '@/components/tutor/SubjectLimitNote'
 import { availabilityToSlots, slotsToAvailabilityList, type DaySlot } from '@/lib/timeSlots'
-import { NEW_FLOW_ORDER, firstMissingStep, nextMissingAfter, stepDone, type FlowStepKey } from '@/lib/tutorFlow'
+import { NEW_FLOW_ORDER, firstMissingStep, isOptionalStep, nextMissingAfter, stepDone, type FlowStepKey } from '@/lib/tutorFlow'
 import LogoLoader from '@/components/LogoLoader'
 import WhatsMissing from '@/components/tutor/WhatsMissing'
 import { missingSummary } from '@/lib/onboarding/missingItems'
@@ -51,7 +51,7 @@ import type { FlowFacts } from '@/lib/tutorFlow'
 import { ChipSkeletons } from '@/components/Skeletons'
 import LiveSelfieCapture from '@/components/tutor/LiveSelfieCapture'
 import CityPicker from '@/components/forms/CityPicker'
-import { NEXT_HINTS, progressDashes, stepsDoneLine } from '@/lib/onboarding/progressCore'
+import { NEXT_HINTS, REQUIRED_COMPLETE_FEE_LINE, progressDashes } from '@/lib/onboarding/progressCore'
 
 // PR-17 C.5: what a tutor typed on a step survives Back (and coming forward
 // again) for the rest of this visit — a draft held outside the step, which
@@ -345,12 +345,12 @@ export default function NewOnboardingFlow({
   const google = { line: googleVisibilityLine(indexReqs), requirements: indexReqs, visible: tutorProfileIndexable(indexFacts) }
 
   const stepIndex = stepKey === 'final' ? ORDER.length : ORDER.indexOf(stepKey)
-  // PR-17 C.4: one dash per item of "X of 16 steps done" (lib/onboarding/
-  // progressCore) — the dashes and the card can no longer disagree. A done
-  // dash opens its step.
+  // PR-26: one dash per step, Required or Optional (lib/onboarding/
+  // progressCore), under "Required: X of Y done" — the dashes and the cards can
+  // never disagree. Every dash opens its step.
   const progress = {
-    dashes: progressDashes(checklist.items, stepKey),
-    line: stepsDoneLine(checklist.done, checklist.total),
+    dashes: progressDashes(checklist.steps, stepKey),
+    line: checklist.line,
     onJump: (step: FlowStepKey) => { setFlowError(null); setStepKey(step) },
   }
   // C.5: "Save and finish later" — every finished step is saved on Next. Shown
@@ -388,6 +388,9 @@ export default function NewOnboardingFlow({
       nextDisabled={opts.nextDisabled}
       nextHint={opts.nextHint ?? (stepKey !== 'final' ? NEXT_HINTS[stepKey] : undefined)}
       onSaveLater={saveLater}
+      // PR-26: an optional step never blocks the way to the fee — "Add later"
+      // moves on (the selfie step has its own button in the content).
+      onAddLater={stepKey !== 'final' && stepKey !== 'selfie' && isOptionalStep(stepKey) ? () => { setFlowError(null); if (autoTimer.current) clearTimeout(autoTimer.current); advanceFrom(facts, stepKey) } : undefined}
       busy={busy}
       hideButton={opts.hideButton}
       wide={opts.wide}
@@ -401,10 +404,9 @@ export default function NewOnboardingFlow({
           closed to one progress line until opened; "Fix now" jumps to the step. */}
       <WhatsMissing
         compact
-        done={checklist.done}
-        total={checklist.total}
-        percent={checklist.percent}
-        missing={checklist.missing}
+        line={checklist.line}
+        percent={checklist.requiredPercent}
+        missing={checklist.steps.filter((i) => !i.done && i.key !== 'verify')}
         google={google}
         onFix={(item) => { setFlowError(null); setStepKey(item.step) }}
       />
@@ -564,7 +566,7 @@ export default function NewOnboardingFlow({
       void leave(returnTo ?? '/tutor/dashboard')
       return <LogoLoader fullPage />
     }
-    return <GetVerifiedStep progress={progress} onBack={goBack} payFailed={payFailed} returnTo={returnTo} />
+    return <GetVerifiedStep progress={progress} onBack={goBack} payFailed={payFailed} returnTo={returnTo} requiredDone={checklist.progress.allRequiredDone} />
   }
 
   // ---------- FINAL ----------
@@ -1543,8 +1545,10 @@ function TaglineStep({ facts, shell, onSave, onError, onDraft }: { facts: Facts;
 // TutorVerifyGate, no Urdu and no amount on this screen.
 // "What do I get?" opens the shared VerifyBenefitsDialog.
 
-function GetVerifiedStep({ progress, onBack, payFailed = false, returnTo = null }: {
+function GetVerifiedStep({ progress, onBack, payFailed = false, returnTo = null, requiredDone = false }: {
   progress: ShellProgress; onBack: () => void; payFailed?: boolean
+  /** PR-26: every required step is done — say so above the button. */
+  requiredDone?: boolean
   /** The tuition the tutor came from, offered as a way back (owner, 15 Oct 2026). */
   returnTo?: string | null
 }) {
@@ -1565,6 +1569,11 @@ function GetVerifiedStep({ progress, onBack, payFailed = false, returnTo = null 
         <p className="rounded-xl bg-tm-tint-green/60 px-3 py-2 text-[12px] font-semibold leading-snug text-tm-green-deep">
           Verification Fee. We keep TutorMint clean of fake and spam accounts.
         </p>
+        {requiredDone && (
+          <p className="text-xs font-semibold leading-relaxed text-tm-navy" data-required-complete="">
+            {REQUIRED_COMPLETE_FEE_LINE}
+          </p>
+        )}
         <Link href={payChoiceHref('verified', returnTo)}
           className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl bg-tm-red px-6 text-sm font-bold text-white hover:bg-tm-red-hover">
           <CreditCard size={16} aria-hidden /> Get verified now

@@ -30,6 +30,7 @@ import EmailConfirmReminder from '@/components/account/EmailConfirmReminder'
 import SubjectCapBanner from '@/components/tutor/SubjectCapBanner'
 import { savedSubjectCount } from '@/lib/subjectLimit'
 import { loadWhatsMissing } from '@/lib/whatsMissing'
+import { headerSteps } from '@/lib/onboarding/missingItems'
 import { emailReminderNeeded } from '@/lib/emailConfirmCore'
 import { loadPaymentsHistory } from '@/lib/paymentsHistory'
 import PaymentsRefunds from '@/components/dashboard/PaymentsRefunds'
@@ -132,10 +133,11 @@ export default async function TutorDashboardPage() {
   const liveDemos = (demos ?? []).filter((d) => ['requested', 'accepted'].includes(d.status as string)).length
 
   const percent = whatsMissing?.summary.percent ?? completion?.percent ?? session?.profile?.profile_completion ?? 0
-  // PR-17 E.2: ONE progress number everywhere — "X of 16 steps done".
-  const stepItems = whatsMissing?.summary.items ?? []
-  const steps = { done: whatsMissing?.summary.done ?? 0, total: whatsMissing?.summary.total ?? 0 }
-  // C.6: the bell's one "Continue onboarding (X of 16)" line, kept current.
+  // PR-26: ONE progress reading everywhere — "Required: X of Y done" / "All
+  // required steps done ✓ · N optional left", from every step (Required or Optional).
+  const stepItems = whatsMissing?.summary.steps ?? []
+  const steps = headerSteps(whatsMissing?.summary)
+  // C.6: the bell's one "Continue onboarding · Required: X of Y done" line, kept current.
   if (stepItems.length > 0) await syncOnboardingNotice(userId, stepItems)
   const publicHref = directoryListed && tutorProfile?.slug ? `/tutor/${tutorProfile.slug}` : null
 
@@ -290,9 +292,8 @@ export default async function TutorDashboardPage() {
         {/* PR-17 E.4: "Your profile on Google" — at the bottom, closed until opened. */}
         {whatsMissing && (
           <WhatsMissing
-            done={whatsMissing.summary.done}
-            total={whatsMissing.summary.total}
-            percent={whatsMissing.summary.percent}
+            line={whatsMissing.summary.line}
+            percent={whatsMissing.summary.requiredPercent}
             missing={[]}
             google={whatsMissing.google}
             collapsed

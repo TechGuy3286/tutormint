@@ -11,8 +11,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-import { NEW_FLOW_ORDER, missingSteps, stepDone, type FlowFacts, type FlowStepKey } from '../lib/tutorFlow'
-import { fixHref, missingSentence, missingSummary, onboardingItems, progressLine, stepFromParam } from '../lib/onboarding/missingItems'
+import { NEW_FLOW_ORDER, OPTIONAL_STEPS, missingSteps, stepDone, type FlowFacts, type FlowStepKey } from '../lib/tutorFlow'
+import { fixHref, missingSentence, missingSummary, onboardingItems, stepFromParam } from '../lib/onboarding/missingItems'
 import { googleVisibilityLine, tutorIndexRequirements, tutorProfileIndexable } from '../lib/seo/indexable'
 import { followUpText } from '../lib/followUpCore'
 import { payproFileNote, waitingOrderLine, OVERVIEW_ITEMS, PAYPRO_FILE_STALE_DAYS } from '../lib/overviewItemsCore'
@@ -64,7 +64,7 @@ test('one item per thing the flow asks for, in flow order, in plain English', ()
   )
   // Every item points at a real step of the live flow.
   for (const i of items) assert.ok(NEW_FLOW_ORDER.includes(i.step), i.key)
-  assert.equal(progressLine(missingSummary(empty)), '0 of 16 steps done')
+  assert.equal(missingSummary(empty).line, 'Required: 0 of 9 done')
 })
 
 test('each item is done by exactly the fact its step needs', () => {
@@ -90,8 +90,11 @@ test('the list is empty exactly when the real steps have nothing left', () => {
     const s = missingSummary(f)
     assert.deepEqual(s.missing.map((m) => m.key), [key])
     assert.equal(stepDone(f, s.missing[0].step), false, `${key}: its step (${s.missing[0].step}) is not done either`)
-    assert.ok(missingSteps(f, NEW_FLOW_ORDER).includes(s.missing[0].step))
-    assert.equal(progressLine(s), '16 of 17 steps done')
+    // PR-26: an optional step is never a missing STEP (it never blocks the fee).
+    assert.equal(missingSteps(f, NEW_FLOW_ORDER).includes(s.missing[0].step), !OPTIONAL_STEPS.has(s.missing[0].step), key)
+    // PR-26: the line counts the required steps (the fee never counted).
+    const required = s.missing[0].required && key !== 'verify'
+    assert.equal(s.line, required ? 'Required: 8 of 9 done' : key === 'verify' ? 'All required steps done ✓' : 'All required steps done ✓ · 1 optional left', key)
   }
   // No rule of its own: a step the flow calls done never has a missing item.
   for (const step of NEW_FLOW_ORDER) {

@@ -5,7 +5,7 @@ import AccountLinks from '@/components/dashboard/AccountLinks'
 import BadgeRow from '@/components/badges/BadgeRow'
 import VerifyBadgeControl from '@/components/tutor/VerifyBadgeControl'
 import type { BadgeName } from '@/lib/planBadges'
-import { stepsDoneLine } from '@/lib/onboarding/progressCore'
+import type { HeaderSteps } from '@/lib/onboarding/missingItems'
 
 // The tutor dashboard's minimal profile card (PR20 §1).
 //
@@ -49,15 +49,16 @@ export default function TutorHeaderCard({
   verificationPending?: boolean
   /** Profile is 100% complete and approved — the pop-up's "findable" line. */
   findable?: boolean
-  /** PR-17 E.2: the ONE progress number — "X of 16 steps done" (the ring
-   *  around the photo is drawn from the same two numbers). */
-  steps: { done: number; total: number }
+  /** PR-26: the ONE progress reading — "Required: X of Y done" / "All required
+   *  steps done ✓ · N optional left" (the ring around the photo is drawn from
+   *  the required steps). `optionalHref` opens the first optional step left. */
+  steps: HeaderSteps
   /** The tutor's public page, when it is live; null otherwise. */
   publicHref: string | null
   /** A bank-transfer receipt for the fee is with staff — no pay button meanwhile. */
   paymentUnderReview?: boolean
 }) {
-  const incomplete = steps.done < steps.total
+  const incomplete = !steps.allRequiredDone
   const share = steps.total > 0 ? steps.done / steps.total : 1
   const ring = `conic-gradient(var(--color-tm-green-deep) ${share * 360}deg, var(--color-gray-200) 0deg)`
 
@@ -123,18 +124,23 @@ export default function TutorHeaderCard({
         {/* Settings + Help & Support, always visible (owner, 9 Oct 2026). */}
         <AccountLinks settingsHref="/tutor/dashboard/settings" />
 
-        {/* PR-17 E.2 — the one progress number, "X of 16 steps done" (no
-            separate %). Unfinished: a link opening the flow at the first
-            unfinished step. All done: a deep-green tick line. */}
+        {/* PR-26 — the one progress reading (no separate %). Unfinished: a
+            link opening the flow at the first unfinished REQUIRED step. All
+            required done: a deep-green tick line, a link to the first optional
+            step while one is left. */}
         {incomplete ? (
           <Link
             href="/tutor/complete-profile"
             className="block min-h-[32px] text-[11px] font-bold text-tm-navy underline-offset-2 hover:underline"
           >
-            {stepsDoneLine(steps.done, steps.total)}
+            {steps.line}
+          </Link>
+        ) : steps.optionalHref ? (
+          <Link href={steps.optionalHref} className="block min-h-[32px] text-[11px] font-bold text-tm-green-deep underline-offset-2 hover:underline">
+            {steps.line}
           </Link>
         ) : (
-          <p className="min-h-[32px] text-[11px] font-bold text-tm-green-deep">✓ {stepsDoneLine(steps.done, steps.total)}</p>
+          <p className="min-h-[32px] text-[11px] font-bold text-tm-green-deep">{steps.line}</p>
         )}
       </div>
     </section>

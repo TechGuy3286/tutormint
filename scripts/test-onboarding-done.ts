@@ -27,6 +27,7 @@ import {
   stepDone,
   stepDoneIn,
   firstMissingStep,
+  nextMissingAfter,
   type FlowFacts,
   type FlowStepKey,
 } from '../lib/tutorFlow'
@@ -81,10 +82,13 @@ test('every required step answered = onboarding done, paid or not', () => {
   assert.equal(onboardingStepsComplete({ ...complete, feePaid: true }), true)
   // The fee is its own funnel step, after "Onboarding done".
   assert.ok(!ONBOARDING_DONE_STEPS.includes('verify'))
-  // The selfie is optional (owner, 12 Nov 2026): not needed to be done.
+  // Optional steps (selfie 12 Nov 2026; PR-26: every non-required step) are not needed.
   assert.ok(!ONBOARDING_DONE_STEPS.includes('selfie'))
-  assert.deepEqual(ONBOARDING_DONE_STEPS, NEW_FLOW_ORDER.filter((k) => k !== 'verify' && k !== 'selfie'))
+  assert.deepEqual(ONBOARDING_DONE_STEPS, ['gender', 'city', 'area', 'level', 'subjects', 'jobtype', 'contact', 'cnic_number', 'cnic_photos'])
   assert.equal(onboardingStepsComplete({ ...complete, selfieDone: false }), true)
+  for (const k of ['fee', 'experience', 'degree', 'availability', 'photo', 'selfie', 'tagline'] as const) {
+    assert.equal(onboardingStepsComplete(without(k)), true, `PR-26: "${k}" is optional`)
+  }
 })
 
 test('no tutor is done with a required step missing (each step, one at a time)', () => {
@@ -93,7 +97,8 @@ test('no tutor is done with a required step missing (each step, one at a time)',
     assert.equal(onboardingStepsComplete({ ...without(step), feePaid: true }), false, `paying skipped "${step}"`)
   }
   assert.equal(onboardingStepsComplete({ ...complete, phoneVerified: false }), false)
-  assert.equal(onboardingStepsComplete({ ...complete, bio: '  ' }), false)
+  // PR-26: the tagline & about is optional — a blank bio no longer holds onboarding back.
+  assert.equal(onboardingStepsComplete({ ...complete, bio: '  ' }), true)
 })
 
 test('new flow: Contact is mobile + WhatsApp; tagline is its own later step (no loop back)', () => {
@@ -102,8 +107,9 @@ test('new flow: Contact is mobile + WhatsApp; tagline is its own later step (no 
   assert.equal(stepDone(atTagline, 'contact'), false)
   assert.equal(stepDoneIn(atTagline, 'contact', FLOW_ORDER), false)
   assert.equal(stepDoneIn(atTagline, 'contact', NEW_FLOW_ORDER), true)
-  assert.equal(firstMissingStep(atTagline, NEW_FLOW_ORDER), 'tagline')
-  assert.equal(stoppedAtLabel(atTagline), 'Tagline and bio')
+  // PR-26: the tagline is optional — a tutor without one resumes at the fee step.
+  assert.equal(firstMissingStep(atTagline, NEW_FLOW_ORDER), 'verify')
+  assert.equal(nextMissingAfter(atTagline, 'cnic_photos', NEW_FLOW_ORDER), 'tagline', 'still offered in its place')
   // WhatsApp missing still stops at Contact.
   assert.equal(firstMissingStep({ ...complete, whatsapp: '' }, NEW_FLOW_ORDER), 'contact')
   assert.equal(stoppedAtLabel({ ...complete, whatsapp: '' }), 'Contact')

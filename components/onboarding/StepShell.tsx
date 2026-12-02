@@ -2,7 +2,17 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft } from 'lucide-react'
-import type { ProgressDash } from '@/lib/onboarding/progressCore'
+import { ADD_LATER_LABEL } from '@/lib/selfieOptionalCore'
+import { dashLabel, dashState, type DashState, type ProgressDash } from '@/lib/onboarding/progressCore'
+
+// PR-26: how each dash is drawn. Done = solid navy; required, not done = solid
+// grey; optional, not done = light dotted outline; current = highlighted.
+const DASH_CLASS: Record<DashState, string> = {
+  done: 'bg-tm-navy',
+  current: 'bg-tm-navy/50 ring-2 ring-tm-navy/30',
+  required: 'bg-gray-300',
+  optional: 'border border-dashed border-gray-400 bg-transparent',
+}
 
 // The ONE shell for every step of the NEW onboarding (PR106-G3c §1). Full-screen
 // overlay on EVERY size (plain ground, no site navbar/footer/bell/avatar behind
@@ -42,9 +52,9 @@ function useKeyboardInset(): number {
 
 export type ShellProgress = {
   dashes: ProgressDash[]
-  /** "9 of 16 steps done" — the same number as every other card. */
+  /** "Required: X of Y done" — the same line as every other card (PR-26). */
   line: string
-  /** A done dash opens its step (PR-17 C.4). */
+  /** Every dash opens its step (PR-26; done dashes only before). */
   onJump?: (step: ProgressDash['step']) => void
 }
 
@@ -63,6 +73,7 @@ export function StepShell({
   hideButton = false,
   wide = false,
   onSaveLater,
+  onAddLater,
 }: {
   heading: string
   headingUr?: string
@@ -83,8 +94,11 @@ export function StepShell({
   /** "Save and finish later" — every finished step is already saved; this
    *  goes to the dashboard (C.5). Hidden when not given. */
   onSaveLater?: () => void
+  /** PR-26: an optional step's "Add later" — moves on without answering. */
+  onAddLater?: () => void
 }) {
   const kb = useKeyboardInset()
+  const here = progress.dashes.find((d) => d.current) ?? null
 
   return (
     <div className="fixed inset-0 z-[60] overflow-y-auto bg-tm-bg">
@@ -97,24 +111,27 @@ export function StepShell({
             </span>
             <span className="text-xs font-bold text-slate-700" data-progress-line="">{progress.line}</span>
           </div>
-          {/* One dash per item — the same items as "X of 16 steps done". A done
-              dash opens its step; the current one is outlined. */}
+          {/* One dash per step (PR-26): done solid navy, required grey,
+              optional dotted, current highlighted. Every dash opens its step. */}
           <ol className="flex gap-1" aria-label={progress.line}>
             {progress.dashes.map((d) => {
-              const cls = `block h-1.5 w-full rounded-full ${d.done ? 'bg-tm-navy' : d.current ? 'bg-tm-navy/50' : 'bg-gray-200'}`
+              const state = dashState(d)
+              const cls = `block h-1.5 w-full rounded-full ${DASH_CLASS[state]}`
+              const name = dashLabel(d)
               return (
-                <li key={d.key} className="flex-1" data-dash={d.key} data-done={d.done ? '' : undefined} data-current={d.current ? '' : undefined}>
-                  {d.done && progress.onJump && !d.current ? (
+                <li key={d.key} className="flex-1" data-dash={d.key} data-dash-state={state} data-done={d.done ? '' : undefined} data-current={d.current ? '' : undefined}>
+                  {progress.onJump && !d.current ? (
                     <button
                       type="button"
                       onClick={() => progress.onJump?.(d.step)}
-                      aria-label={`Edit: ${d.label}`}
+                      aria-label={`Open: ${name}`}
+                      title={name}
                       className="flex h-6 w-full items-center"
                     >
                       <span className={cls} />
                     </button>
                   ) : (
-                    <span className="flex h-6 w-full items-center" aria-current={d.current ? 'step' : undefined} aria-label={`${d.label}${d.done ? ' — done' : ''}`}>
+                    <span className="flex h-6 w-full items-center" aria-current={d.current ? 'step' : undefined} aria-label={name} title={name}>
                       <span className={cls} />
                     </span>
                   )}
@@ -122,6 +139,11 @@ export function StepShell({
               )
             })}
           </ol>
+          {here && (
+            <p className="mt-0.5 text-[11px] font-semibold text-slate-700" data-dash-here="">
+              {here.label} · {here.required ? 'Required' : 'Optional'}
+            </p>
+          )}
         </header>
 
         <main className={`flex-1 pt-4 ${wide ? 'lg:pt-2' : ''}`}>
@@ -175,6 +197,17 @@ export function StepShell({
             <p id="tm-next-hint" className="text-center text-[11px] font-semibold text-slate-700" data-next-hint="">
               {nextHint}
             </p>
+          )}
+          {onAddLater && (
+            <button
+              type="button"
+              onClick={onAddLater}
+              disabled={busy}
+              data-add-later=""
+              className="mx-auto block min-h-[44px] rounded-full border border-gray-300 bg-white px-5 text-sm font-bold text-tm-navy"
+            >
+              {ADD_LATER_LABEL}
+            </button>
           )}
           {onSaveLater && (
             <button

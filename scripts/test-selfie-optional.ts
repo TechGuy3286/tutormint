@@ -108,8 +108,12 @@ test('migration 230: no selfie in the sitemap rule, directory filter or Verified
 
 // ------------------------------------------------------- Add later ---
 
-test('"Add later" skips only the selfie step', () => {
-  assert.deepEqual([...OPTIONAL_STEPS], ['selfie'])
+// PR-26 (owner, 2 Dec 2026): every non-required step is optional now (the
+// split is in lib/profileRequired REQUIRED_ITEM_KEYS — scripts/test-pr26.ts);
+// the selfie keeps its own "Add later" inside its step, the others get it in
+// the shared bottom bar (components/onboarding/StepShell).
+test('"Add later": the selfie inside its step, the other optional steps in the bar', () => {
+  assert.deepEqual([...OPTIONAL_STEPS], ['fee', 'experience', 'degree', 'availability', 'photo', 'selfie', 'tagline'])
   // A tutor stuck at the selfie continues on their next visit.
   const stuck = { ...FULL, cnicNumber: null, cnicImagePath: null }
   assert.equal(firstMissingStep(stuck, NEW_FLOW_ORDER), 'cnic_number')
@@ -119,12 +123,12 @@ test('"Add later" skips only the selfie step', () => {
   assert.equal(nextMissingAfter(stuck, 'selfie', NEW_FLOW_ORDER), 'cnic_number')
   assert.ok(!missingSteps(stuck, NEW_FLOW_ORDER).includes('selfie'))
   assert.equal(onboardingStepsComplete(FULL), true, 'onboarding is done without a selfie')
-  // Every other step still holds a tutor back.
-  for (const k of NEW_FLOW_ORDER) {
-    if (k === 'selfie' || k === 'verify') continue
+  // The required steps still hold a tutor back.
+  for (const k of ['gender', 'city', 'area', 'level', 'subjects', 'jobtype', 'contact', 'cnic_number', 'cnic_photos'] as const) {
     assert.ok(!OPTIONAL_STEPS.has(k), `${k} is not skippable`)
   }
-  // Only the selfie steps carry the button, in both flows.
+  assert.match(readFileSync('components/onboarding/StepShell.tsx', 'utf8'), /\{ADD_LATER_LABEL\}/, 'the bar button for the other optional steps')
+  // Inside a step's content, only the selfie steps carry the button, in both flows.
   for (const file of ['components/tutor/NewOnboardingFlow.tsx', 'components/tutor/CompleteProfileFlow.tsx']) {
     const src = readFileSync(file, 'utf8')
     assert.equal((src.match(/\{ADD_LATER_LABEL\}/g) ?? []).length, 1, `${file}: one "Add later"`)
@@ -134,11 +138,14 @@ test('"Add later" skips only the selfie step', () => {
   assert.equal(ADD_LATER_LABEL, 'Add later')
 })
 
-test('the profile photo is still required', () => {
+// PR-26: the photo step is optional for onboarding (never blocks the fee), but
+// it still counts in the profile completion % and its screen still waits for
+// an upload before Next ("Add later" moves on).
+test('the profile photo: optional for onboarding, still a completion item', () => {
   const noPhoto = { ...FULL, avatarUrl: null }
   assert.equal(stepDone(noPhoto, 'photo'), false)
-  assert.equal(firstMissingStep(noPhoto, NEW_FLOW_ORDER), 'photo')
-  assert.equal(onboardingStepsComplete(noPhoto), false)
+  assert.equal(firstMissingStep(noPhoto, NEW_FLOW_ORDER), null)
+  assert.equal(onboardingStepsComplete(noPhoto), true)
   assert.ok(tutorRequired(noPhoto).missing.some((m) => m.key === 'photo'))
   const src = readFileSync('components/tutor/NewOnboardingFlow.tsx', 'utf8')
   const photo = src.slice(src.indexOf('function PhotoStep('), src.indexOf('function SelfieStep('))

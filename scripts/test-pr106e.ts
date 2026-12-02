@@ -157,10 +157,10 @@ test('an already-approved re-approval sends no new notification (idempotency gua
 test('the name card links to complete-profile with "X of 16 steps done" until done, a green tick line after', () => {
   const src = read('components/tutor/TutorHeaderCard.tsx')
   assert.ok(/\{incomplete \? \(/.test(src), 'the link only while steps are left')
-  assert.ok(/\{stepsDoneLine\(steps\.done, steps\.total\)\}/.test(src), 'the one progress line')
+  assert.ok(/\{steps\.line\}/.test(src), 'the one progress line (PR-26: "Required: X of Y done")')
   assert.ok(/href="\/tutor\/complete-profile"/.test(src), 'opens the flow')
   assert.ok(!/\{completion\}%/.test(src), 'no separate %')
-  assert.ok(/text-tm-green-deep">✓ \{stepsDoneLine/.test(src), 'green tick line when done')
+  assert.ok(/text-tm-green-deep">\{steps\.line\}/.test(src), 'green line when done (the ✓ is in the line)')
   assert.ok(!/پروفائل مکمل کریں/.test(src), 'no Urdu line under the completion label')
 })
 

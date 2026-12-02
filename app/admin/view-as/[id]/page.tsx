@@ -6,6 +6,8 @@ import { requireAdminRole } from '@/lib/adminAuth'
 import { logAdminAction } from '@/lib/auditLog'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { computeCompletion } from '@/lib/completion'
+import { loadWhatsMissing } from '@/lib/whatsMissing'
+import { headerSteps } from '@/lib/onboarding/missingItems'
 import { getEntitlements } from '@/lib/entitlements'
 import { loadDirectoryStatus } from '@/lib/directoryStatus'
 import { viewSummary } from '@/lib/profileViews'
@@ -50,11 +52,12 @@ export default async function ViewAsTutorPage({ params }: { params: Promise<{ id
     detail: { name },
   })
 
-  const [completion, ent, directory, views] = await Promise.all([
+  const [completion, ent, directory, views, whatsMissing] = await Promise.all([
     computeCompletion(id),
     getEntitlements(id),
     loadDirectoryStatus(id),
     viewSummary(id, true, 20),
+    loadWhatsMissing(id),
   ])
   const percent = completion?.percent ?? 0
   const publicHref = directory.listed && tp?.slug ? `/tutor/${tp.slug}` : null
@@ -93,7 +96,7 @@ export default async function ViewAsTutorPage({ params }: { params: Promise<{ id
           badges={ent.badges}
           verificationPending={!!ent.verificationPending}
           findable={findable}
-          steps={{ done: completion ? completion.items.length - completion.missing.length : 0, total: completion?.items.length ?? 0 }}
+          steps={headerSteps(whatsMissing?.summary)}
           publicHref={publicHref}
         />
 

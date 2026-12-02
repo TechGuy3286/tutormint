@@ -295,10 +295,10 @@ async function main() {
   console.log('PR-18 Part C — OTP alerts and "I\'m on it"')
 
   await test('alert email: subject, body, Open in admin — nothing personal beyond name and city', () => {
-    const m = { id: '11111111-2222-3333-4444-555555555555', name: 'Ayesha K', role: 'tutor' as const, city: 'Lahore', signedUpAt: '2026-11-23T05:00:00Z', steps: { done: 7, total: 16 } }
+    const m = { id: '11111111-2222-3333-4444-555555555555', name: 'Ayesha K', role: 'tutor' as const, city: 'Lahore', signedUpAt: '2026-11-23T05:00:00Z', steps: { done: 7, total: 9 } }
     const e = alertEmail(m)
     assert.equal(e.subject, 'New verified tutor: Ayesha K, Lahore')
-    assert.ok(e.text.includes('Steps done: 7 of 16') && e.text.includes('Role: Tutor') && e.text.includes('City: Lahore'))
+    assert.ok(e.text.includes('Required steps: 7 of 9 done') && e.text.includes('Role: Tutor') && e.text.includes('City: Lahore'))
     assert.ok(e.html.includes('Open in admin') && e.html.includes('/admin/users/11111111-2222-3333-4444-555555555555'))
     assert.ok(alertTextSafe(e.text) && alertTextSafe(e.html))
     const p = alertEmail({ ...m, role: 'parent', steps: null })
