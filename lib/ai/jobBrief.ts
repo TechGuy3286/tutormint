@@ -30,10 +30,11 @@
 
 import { jobType } from '@/lib/display'
 import { feeChipLabel } from '@/lib/feeBands'
-import { isOnlineTitle } from '@/lib/jobTitlesCore'
+import { isOnlineTitle, shortJobTitle } from '@/lib/jobTitlesCore'
 import { placeLabel } from '@/lib/place'
 import { buildTuitionTitle } from '@/lib/tuitionTitle'
 import { displayGroups, type GradeGroup } from '@/lib/gradeSubjects'
+import { institutionName, institutionVoiceRule, isInstitutionPost } from '@/lib/tuitionVoiceCore'
 
 export type JobSelection = {
   /** Taxonomy level name, e.g. "O Levels". Resolved server-side from ids. */
@@ -181,6 +182,27 @@ export function composeJobCopy(sel: JobSelection): JobCopy {
 
   const lines: string[] = []
   const perGrade = gradeSubjectsPhrase(sel)
+
+  // PR-27: a school or academy speaks as the institution — "We are hiring a STEM
+  // Teacher for Grade 3–5 at Step School…" — never about "our child".
+  const voice = { jobType: sel.mode, school: sel.school ?? null, city: sel.city }
+  if (isInstitutionPost(voice)) {
+    const role = shortJobTitle(jobType(sel.mode) ?? '') || 'teacher'
+    const at = institutionName(voice)
+    const levelText = sel.levels && sel.levels.length > 0 ? sel.levels.join(', ') : sel.level
+    lines.push(
+      `We are hiring ${/^[aeiou]/i.test(role) ? 'an' : 'a'} ${role}${levelText ? ` for ${levelText}` : ''}${at ? ` at ${at}` : ''}.`,
+    )
+    if (perGrade) lines.push(`The subjects are ${perGrade}.`)
+    else if (subject) lines.push(`The subjects are ${subject}.`)
+    if (place) lines.push(`We are based in ${place}.`)
+    if (mode) lines.push(`Classes are ${mode}.`)
+    if (sel.schedule) lines.push(`Classes are ${sel.schedule}.`)
+    if (budget) lines.push(`The monthly salary is ${budget}.`)
+    lines.push('Please apply if this suits you and tell us about your teaching experience.')
+    return { title, description: lines.join(' '), source: 'composed' }
+  }
+
   lines.push(
     perGrade
       ? `We are looking for a tutor for these subjects — ${perGrade}.`
@@ -273,4 +295,47 @@ export function unsupportedFacts(text: string, sel: JobSelection): string[] {
 
 function wordCount(s: string): number {
   return s.trim().split(/\s+/).filter(Boolean).length
+}
+
+// ------------------------------------------------------- the AI prompt ---
+
+const PARENT_VOICE =
+  'You are writing in the parent\'s own voice: first person plural ("we"), plain and warm, the way a parent in Lahore or Karachi would actually write a note.'
+const NO_CHILD = '- Do NOT describe the child. You have not met them and the parent has not told you anything about them.'
+
+const SYSTEM_LINES = [
+  'You write short tuition adverts for TutorMint, a Pakistani platform where parents find tutors.',
+  PARENT_VOICE,
+  'Rules you must not break:',
+  '- Use ONLY the facts given to you. Invent nothing.',
+  '- Do NOT mention a grade, mark, percentage, exam result, age, budget, fee, day or time unless it is in the facts.',
+  '- Write the monthly budget EXACTLY as it appears in the facts (for example "over Rs 20,000" or "between Rs 10,000 and Rs 20,000"). Do NOT put another word such as "between", "around", "about" or "up to" in front of it.',
+  NO_CHILD,
+  '- No corporate filler: no "passionate", no "dynamic", no "we are seeking a highly qualified individual".',
+  '- No greeting, no sign-off, no emoji, no hashtags, no markdown.',
+  `- The description must be between ${MIN_WORDS} and ${MAX_WORDS} words.`,
+  // The TITLE is built from the selections in code (owner, 6 Oct 2026, item 17:
+  // "Post type | Class | School name | City"), not by the model, so the model's
+  // title is replaced. A title is still asked for to keep the reply shape.
+  '- The title can be one short line; it is replaced by a standard title built from the facts.',
+  '- Write the location EXACTLY as the "Location" fact gives it. Never repeat the city: "Bahria Town, Lahore", never "Bahria Town Lahore, Lahore".',
+  'Reply as JSON only, exactly: {"title": "...", "description": "..."}',
+]
+
+/**
+ * The system prompt for this post (PR-27, owner 2 Dec 2026): a school or
+ * academy's post is written as the institution ("We are hiring a STEM Teacher
+ * for Grade 3–5 at Step School…"), never about "our child"; every other post
+ * keeps the parent's voice.
+ */
+export function jobCopySystem(sel: JobSelection): string {
+  const rule = institutionVoiceRule({ jobType: sel.mode, school: sel.school ?? null, city: sel.city })
+  if (!rule) return SYSTEM_LINES.join('\n')
+  return SYSTEM_LINES.map((l) =>
+    l === PARENT_VOICE
+      ? rule
+      : l === NO_CHILD
+        ? '- Do NOT describe pupils or a child, and do NOT say the classes are at anyone\'s home.'
+        : l.replace('where parents find tutors', 'where parents, schools and academies find tutors'),
+  ).join('\n')
 }

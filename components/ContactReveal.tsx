@@ -1,14 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Phone, Mail, MessageCircle, MapPin, Globe, Loader2, Eye } from 'lucide-react'
+import { Mail, MapPin, Globe, Loader2, Eye } from 'lucide-react'
 import { useUpgradeSheet } from '@/components/upgrade/UpgradeProvider'
-import { trackContactTap } from '@/lib/contactTap'
 import { submitSignal } from '@/lib/submit'
 import { goCompleteProfile } from '@/lib/gatedFetch'
-import { formatPkMobile } from '@/lib/phone'
+import RevealedNumber from '@/components/RevealedNumber'
+import { uniqueNumbers } from '@/lib/revealedNumberCore'
 import type { Gate } from '@/lib/gate'
-import { waChatHref } from '@/lib/waLinkCore'
 
 // The tutor-only "Show phone & email" control (PR56 parent card / thread /
 // real-parent tuition; PR57 staff-posted tuition).
@@ -115,42 +114,21 @@ export default function ContactReveal({
   const social = contact?.social
   const socialHref = social && /^https?:\/\//i.test(social) ? social : null
   // A separate WhatsApp link only when the WhatsApp number differs from phone.
-  const waNumber = contact?.whatsapp && contact.whatsapp !== contact.phone ? contact.whatsapp : null
+  const waNumber =
+    contact?.whatsapp && !(contact.phone && uniqueNumbers([contact.phone, contact.whatsapp]).length === 1) ? contact.whatsapp : null
+  // PR-27: a number written in the listing that is the contact number itself is
+  // not shown a second time.
+  const textPhones = contact
+    ? uniqueNumbers([contact.phone, waNumber, ...(contact.textPhones ?? [])]).slice((contact.phone ? 1 : 0) + (waNumber ? 1 : 0))
+    : []
 
   if (contact) {
     return (
-      <div className={`space-y-1.5 ${className ?? ''}`} onClickCapture={trackContactTap}>
+      <div className={`flex flex-col items-start gap-1.5 ${className ?? ''}`}>
         {contact.name && <p className="text-sm font-black text-tm-navy">{contact.name}</p>}
-        {contact.phone && (
-          <div className="flex flex-wrap items-center gap-3 text-xs font-bold text-tm-navy">
-            <a data-tap="call" href={`tel:+${contact.phone}`} className="inline-flex items-center gap-1.5 hover:underline">
-              <Phone size={14} aria-hidden />
-              {formatPkMobile(contact.phone)}
-            </a>
-            <a
-              data-tap="whatsapp"
-              href={waChatHref(contact.phone) ?? undefined}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-tm-green-deep hover:underline"
-            >
-              <MessageCircle size={14} aria-hidden />
-              WhatsApp
-            </a>
-          </div>
-        )}
-        {waNumber && (
-          <a
-            data-tap="whatsapp"
-            href={waChatHref(waNumber) ?? undefined}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-tm-green-deep hover:underline"
-          >
-            <MessageCircle size={14} aria-hidden />
-            WhatsApp {formatPkMobile(waNumber)}
-          </a>
-        )}
+        {/* PR-27: the full number once, with Call and WhatsApp (40 px targets). */}
+        {contact.phone && <RevealedNumber phone={contact.phone} whatsappButton={!waNumber} />}
+        {waNumber && <RevealedNumber phone={waNumber} call={false} />}
         {contact.email && (
           <a
             href={`mailto:${contact.email}`}
@@ -179,17 +157,8 @@ export default function ContactReveal({
           </p>
         )}
         {/* PR91 Part B.2 — numbers/emails found in the listing text. */}
-        {(contact.textPhones ?? []).map((p) => (
-          <div key={`tp-${p}`} className="flex flex-wrap items-center gap-3 text-xs font-bold text-tm-navy">
-            <a data-tap="call" href={`tel:+${p}`} className="inline-flex items-center gap-1.5 hover:underline">
-              <Phone size={14} aria-hidden />
-              {formatPkMobile(p)}
-            </a>
-            <a data-tap="whatsapp" href={waChatHref(p) ?? undefined} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-tm-green-deep hover:underline">
-              <MessageCircle size={14} aria-hidden />
-              WhatsApp
-            </a>
-          </div>
+        {textPhones.map((p) => (
+          <RevealedNumber key={`tp-${p}`} phone={p} />
         ))}
         {(contact.textEmails ?? []).map((em) => (
           <a key={`te-${em}`} href={`mailto:${em}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-tm-navy hover:underline">

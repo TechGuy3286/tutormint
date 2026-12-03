@@ -7,7 +7,8 @@ import { Loader2 } from 'lucide-react'
 import { useUpgradeSheet } from '@/components/upgrade/UpgradeProvider'
 import { submitSignal } from '@/lib/submit'
 import { goCompleteProfile } from '@/lib/gatedFetch'
-import { formatPkMobile } from '@/lib/phone'
+import RevealedNumber from '@/components/RevealedNumber'
+import { uniqueNumbers } from '@/lib/revealedNumberCore'
 import { authHref } from '@/lib/returnTo'
 
 // The inline "View number" affordance (PR91 Part A/B) that sits after a masked
@@ -20,6 +21,10 @@ import { authHref } from '@/lib/returnTo'
 //     the upgrade sheet; on an unfinished profile it routes to onboarding.
 //
 // It never holds a number until the reveal succeeds server-side.
+//
+// PR-27 (owner, 2 Dec 2026): it draws the masked teaser itself, so once the
+// number is revealed the teaser is REPLACED by the full number (seen live:
+// "0339 ••••••• 0339 4027837" — both at once), with Call and WhatsApp beside it.
 
 type RevealedContact = {
   phone: string | null
@@ -31,11 +36,14 @@ type RevealedContact = {
 
 export default function ViewNumberLink({
   jobId,
+  teaser = null,
   signedIn,
   canReveal,
   initialContact = null,
 }: {
   jobId: string
+  /** The masked number ("0339 •••••••"), shown until the reveal — never with it. */
+  teaser?: string | null
   /** Whether a session exists at all. */
   signedIn: boolean
   /** Whether this viewer is a tutor (only a tutor can reveal). */
@@ -50,7 +58,7 @@ export default function ViewNumberLink({
   const flatten = (c: RevealedContact | null) =>
     c
       ? {
-          phones: Array.from(new Set([c.phone, c.whatsapp, ...(c.textPhones ?? [])].filter((x): x is string => !!x))),
+          phones: uniqueNumbers([c.phone, c.whatsapp, ...(c.textPhones ?? [])]),
           emails: Array.from(new Set([c.email, ...(c.textEmails ?? [])].filter((x): x is string => !!x))),
         }
       : null
@@ -84,7 +92,7 @@ export default function ViewNumberLink({
       const c = (json.contact ?? {}) as RevealedContact
       const p = [c.phone, c.whatsapp, ...(c.textPhones ?? [])].filter((x): x is string => !!x)
       const e = [c.email, ...(c.textEmails ?? [])].filter((x): x is string => !!x)
-      setPhones(Array.from(new Set(p)))
+      setPhones(uniqueNumbers(p))
       setEmails(Array.from(new Set(e)))
       setState('idle')
     } catch {
@@ -94,15 +102,29 @@ export default function ViewNumberLink({
   }, [signedIn, canReveal, jobId, upgradeSheet])
 
   if (phones) {
-    const parts = [...phones.map(formatPkMobile), ...emails]
-    return <span className="font-bold text-tm-navy">{parts.join(' · ') || 'No number on file'}</span>
+    if (phones.length === 0 && emails.length === 0) return <span className="font-bold text-tm-navy">No number on file</span>
+    return (
+      <span className="inline-flex flex-col gap-1.5">
+        {phones.map((p) => (
+          <RevealedNumber key={p} phone={p} />
+        ))}
+        {emails.map((e) => (
+          <a key={e} href={`mailto:${e}`} className="inline-flex min-h-[40px] items-center font-bold text-tm-navy hover:underline">
+            {e}
+          </a>
+        ))}
+      </span>
+    )
   }
+
+  const masked = teaser ? <span className="tabular-nums">{teaser}</span> : null
 
   if (state === 'guest') {
     // "Sign up" goes to sign-up (it went to /login), keeping the way back here;
     // the sign-up page links to sign-in with the same return-to (owner, 15 Oct 2026).
     return (
-      <span className="text-tm-navy">
+      <span className="inline-flex flex-wrap items-center gap-1.5 text-tm-navy">
+        {masked}
         <Link href={authHref('/register', pathname || '/', 'tutor')} className="font-bold text-tm-red hover:underline">
           Sign up first to view numbers
         </Link>
@@ -112,6 +134,7 @@ export default function ViewNumberLink({
 
   return (
     <>
+      {masked}
       <button
         type="button"
         onClick={reveal}

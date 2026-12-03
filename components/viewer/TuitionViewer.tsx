@@ -77,15 +77,16 @@ export function PosterOpenTools({ jobId, isOpen }: { jobId: string; isOpen: bool
   )
 }
 
-/** The masked contact line: teaser + "View number", or the number for a tutor
- *  who already has access. */
+/** The contact line: the masked teaser + "View number", or — once revealed, or
+ *  for a tutor who already has access — the full number with Call and WhatsApp
+ *  in its place (PR-27: never both). */
 export function ContactLine({ jobId, teaser }: { jobId: string; teaser: string }) {
   const v = useViewer()
   const revealed = v?.revealedContact ?? null
   return (
     <p className="flex flex-wrap items-center gap-1.5 rounded-xl bg-tm-tint-navy px-3 py-2 text-sm font-semibold text-tm-navy">
-      Contact: {revealed ? null : <span className="tabular-nums">{teaser}</span>}
-      <ViewNumberLink key={v ? 'viewer' : 'guest'} jobId={jobId} signedIn={!!v} canReveal={!!v?.isTutor} initialContact={revealed} />
+      Contact:{' '}
+      <ViewNumberLink key={v ? 'viewer' : 'guest'} jobId={jobId} teaser={teaser} signedIn={!!v} canReveal={!!v?.isTutor} initialContact={revealed} />
     </p>
   )
 }

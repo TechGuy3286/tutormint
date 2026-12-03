@@ -5,7 +5,8 @@ import { tutorCityBySlug, tutorLinksForTuition } from '@/lib/tutorCrawl'
 import { cityTutorPageIndexable, cityTutorPath } from '@/lib/tutorCrawlCore'
 import Link from 'next/link'
 import { notFound, permanentRedirect } from 'next/navigation'
-import { Briefcase, CalendarDays, Clock, GraduationCap, MapPin, ShieldCheck, Wallet, UserRound } from 'lucide-react'
+import { Briefcase, CalendarDays, Clock, GraduationCap, MapPin, School, ShieldCheck, Wallet, UserRound } from 'lucide-react'
+import { tuitionMode } from '@/lib/tuitionModeCore'
 import { genderPrefSentence } from '@/lib/genderPref'
 
 import Avatar from '@/components/Avatar'
@@ -382,7 +383,10 @@ export default async function TuitionPage({ params }: { params: Params }) {
   // paused/closed/hired one hides it (and the server refuses regardless, §4).
   const url = absoluteUrl(`/tuitions/${canonicalCity}/${job.public_slug}`)
   const budget = budgetLabel(job.budget_min_pkr, job.budget_max_pkr, job.budget_pkr)
-  const mode = jobType(job.teaching_mode)
+  // PR-27: "Job type" is the stored title (STEM Teacher, Home Tutor); "Mode" is
+  // how it happens (Home / Online / At school / At academy) — never the title.
+  const jobTypeLabel = jobType(job.teaching_mode)
+  const mode = tuitionMode({ jobType: job.teaching_mode, title: job.headline ?? job.title, city: job.city })
 
   // A fixture tuition emits NO JobPosting structured data (owner, 10 Sep 2026):
   // JobPosting markup on an indexed fixture can surface in Google's jobs listings
@@ -609,8 +613,13 @@ export default async function TuitionPage({ params }: { params: Params }) {
               (mode ?? 'Flexible')
             )}
           </Fact>
+          {jobTypeLabel && (
+            <Fact icon={<Briefcase size={14} aria-hidden />} label="Job type">
+              {jobTypeLabel}
+            </Fact>
+          )}
           {mode && (
-            <Fact icon={<Briefcase size={14} aria-hidden />} label="Mode">
+            <Fact icon={<School size={14} aria-hidden />} label="Mode">
               {mode}
             </Fact>
           )}

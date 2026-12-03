@@ -96,6 +96,7 @@ export function adminActionLabel(action: string | null | undefined): string {
     'parent.verify.reject': 'Rejected parent verification',
     'job.post': 'Posted a tuition',
     'job.edit': 'Edited a tuition',
+    'job.description_revoiced': 'Rewrote a school tuition description in the school voice',
     'job.close': 'Closed a tuition',
     'payments.gateway': 'Changed payment gateway settings',
     'taxonomy.core': 'Changed a level’s main subjects',

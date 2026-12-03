@@ -16,6 +16,7 @@
 import type { DaySlot, DayKey, SlotKey } from '@/lib/timeSlots'
 import { collapseLevels } from '@/lib/levelDisplay'
 import { hasNumberLeft, redactForAi } from '@/lib/postRedactCore'
+import { hasParentVoice, institutionDescription, isInstitutionPost } from '@/lib/tuitionVoiceCore'
 
 export type TaxonomyTree = Record<string, Record<string, string[]>>
 
@@ -270,7 +271,13 @@ export function mapAiAnswer(ai: AiAnswer, lists: AiLists): AiFill {
   const school = String(ai.school ?? '').replace(/\s+/g, ' ').trim().slice(0, 120)
   const title = formatTitle({ jobType: teachingMode, levels, school, area, city })
   if (uncertain.has('teachingMode') || uncertain.has('levels') || uncertain.has('city')) uncertain.add('title')
-  const description = String(ai.description ?? '').trim().slice(0, 2000)
+  let description = String(ai.description ?? '').trim().slice(0, 2000)
+  // PR-27: a school/academy post speaks as the institution. A fill that still
+  // came back as a parent ("our child") gets the plain institution sentence.
+  const voice = { jobType: teachingMode, school, title, city }
+  if (isInstitutionPost(voice) && hasParentVoice(description)) {
+    description = institutionDescription({ ...voice, levels, subjects, area })
+  }
 
   return {
     teachingMode,
@@ -314,7 +321,9 @@ export const EXTRACT_SYSTEM = [
   'category (one of the CATEGORY names), levels (grade names under that category), subjectsByLevel (object: grade name → subject names),',
   'gender (preferred TUTOR gender: "male"|"female"|null), days (e.g. ["mon","tue"] or ["weekdays"]), times (["morning"|"afternoon"|"evening"]),',
   'feeMin, feeMax (monthly fee in rupees as numbers, or null), school (school or academy name, or null),',
-  'description (2–4 plain English sentences for tutors: who needs what, where, when; no phone numbers, no names of the parent),',
+  'description (2–4 plain English sentences for tutors: who needs what, where, when; no phone numbers, no names of the parent;',
+  'when the advert is from a school or academy — a teacher job at a school/academy, or a school/academy is named — write it as the institution:',
+  '"We are hiring a <job type> for <class> at <school>…", never "our child", "my child", "my son" or "my daughter", and never say the classes are at a home),',
   'unsure (array of the keys above you are not sure about).',
 ].join(' ')
 

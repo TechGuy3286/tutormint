@@ -18,6 +18,7 @@ import OnlineSuitableChip from '@/components/OnlineSuitableChip'
 import { showsOnlineChipCities } from '@/lib/matchChip'
 import { jobType } from '@/lib/display'
 import JobTypeChip from '@/components/JobTypeChip'
+import { tuitionMode } from '@/lib/tuitionModeCore'
 import FeaturedTag from '@/components/badges/FeaturedTag'
 import Avatar from '@/components/Avatar'
 import AuthGateModal from '@/components/AuthGateModal'
@@ -261,6 +262,7 @@ function JobCardInner({
   // "View details" on the platform went to the unfiltered browse list --
   // which is to say, back to the page the reader was already on.
   const detailHref = href ?? tuitionPath(job)
+  const mode = tuitionMode({ jobType: job.teaching_mode, title: job.headline ?? job.title, city: job.city })
   const underReview = !!job.under_review
   // The reason the button is inactive, first-reason-wins (lib/applyBlock.ts).
   const block: ApplyBlock | null =
@@ -463,12 +465,23 @@ function JobCardInner({
                 <span className="ml-1 rounded-full bg-tm-tint-navy px-2 py-0.5 text-[11px] font-bold text-tm-navy">{job.distance_note}</span>
               )}
             </p>
+            {/* PR-27: the Job type (the title) and the Mode (how it happens)
+                are two rows — "Mode: STEM Teacher" was the title under the wrong label. */}
             {jobType(job.teaching_mode) && (
               <p className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+                <span className="font-semibold">Job type:</span>
                 <JobTypeChip mode={job.teaching_mode} />
                 {showsOnlineChipCities(job.teaching_mode, job.city, viewerJobTypes, viewerCities ?? (viewerCity ? [viewerCity] : [])) && (
                   <OnlineSuitableChip />
                 )}
+              </p>
+            )}
+            {mode && (
+              <p className="flex items-center gap-2 text-xs text-slate-700">
+                <Icon name="building-2" size={14} className="text-gray-500" />
+                <span>
+                  <span className="font-semibold">Mode:</span> {mode}
+                </span>
               </p>
             )}
             {/* The BAND the parent chose, when there is one. Rendering only

@@ -10,11 +10,13 @@
 
 import { jobType } from '@/lib/display'
 import { complete, isConfigured } from './anthropic'
+import { hasParentVoice, institutionName, isInstitutionPost } from '@/lib/tuitionVoiceCore'
 import {
   gradeSubjectsPhrase,
   buildJobTitle,
   budgetSentence,
   composeJobCopy,
+  jobCopySystem,
   modePhrase,
   placePhrase,
   unsupportedFacts,
@@ -24,32 +26,13 @@ import {
   type JobSelection,
 } from './jobBrief'
 
-export { composeJobCopy, unsupportedFacts } from './jobBrief'
+export { composeJobCopy, jobCopySystem, unsupportedFacts } from './jobBrief'
 export type { JobCopy, JobSelection } from './jobBrief'
 
 function wordCount(s: string): number {
   return s.trim().split(/\s+/).filter(Boolean).length
 }
 
-
-const SYSTEM = [
-  'You write short tuition adverts for TutorMint, a Pakistani platform where parents find tutors.',
-  'You are writing in the parent\'s own voice: first person plural ("we"), plain and warm, the way a parent in Lahore or Karachi would actually write a note.',
-  'Rules you must not break:',
-  '- Use ONLY the facts given to you. Invent nothing.',
-  '- Do NOT mention a grade, mark, percentage, exam result, age, budget, fee, day or time unless it is in the facts.',
-  '- Write the monthly budget EXACTLY as it appears in the facts (for example "over Rs 20,000" or "between Rs 10,000 and Rs 20,000"). Do NOT put another word such as "between", "around", "about" or "up to" in front of it.',
-  '- Do NOT describe the child. You have not met them and the parent has not told you anything about them.',
-  '- No corporate filler: no "passionate", no "dynamic", no "we are seeking a highly qualified individual".',
-  '- No greeting, no sign-off, no emoji, no hashtags, no markdown.',
-  `- The description must be between ${MIN_WORDS} and ${MAX_WORDS} words.`,
-  // The TITLE is built from the selections in code (owner, 6 Oct 2026, item 17:
-  // "Post type | Class | School name | City"), not by the model, so the model's
-  // title is replaced. A title is still asked for to keep the reply shape.
-  '- The title can be one short line; it is replaced by a standard title built from the facts.',
-  '- Write the location EXACTLY as the "Location" fact gives it. Never repeat the city: "Bahria Town, Lahore", never "Bahria Town Lahore, Lahore".',
-  'Reply as JSON only, exactly: {"title": "...", "description": "..."}',
-].join('\n')
 
 function factsBlock(sel: JobSelection): string {
   const facts: string[] = []
@@ -58,6 +41,8 @@ function factsBlock(sel: JobSelection): string {
   // never told what it was, so it dropped it or invented "Home Tutor".
   const type = jobType(sel.mode)
   if (type) facts.push(`Job type: ${type}`)
+  const voice = { jobType: sel.mode, school: sel.school ?? null, city: sel.city }
+  if (isInstitutionPost(voice)) facts.push(`Posted by: ${institutionName(voice) ?? 'a school or academy'}`)
   if (sel.level) facts.push(`Level: ${sel.level}`)
   // Per grade when known (owner, 7 Oct 2026): each grade's own subjects.
   const perGrade = gradeSubjectsPhrase(sel)
@@ -94,7 +79,7 @@ export async function generateJobCopy(sel: JobSelection): Promise<JobCopy> {
   if (!facts.trim()) return { ...fallback, note: 'nothing selected' }
 
   const result = await complete({
-    system: SYSTEM,
+    system: jobCopySystem(sel),
     prompt: `Facts:\n${facts}\n\nWrite the advert.`,
   })
 
@@ -132,6 +117,12 @@ export async function generateJobCopy(sel: JobSelection): Promise<JobCopy> {
   // what was asked for.
   if (words < MIN_WORDS - 10 || words > MAX_WORDS + 20) {
     console.error(`[jobCopy] rejected: ${words} words, wanted ${MIN_WORDS}-${MAX_WORDS}`)
+    return { ...fallback, note: 'failed' }
+  }
+
+  // PR-27: a school/academy post that came back speaking as a parent is not used.
+  if (isInstitutionPost({ jobType: sel.mode, school: sel.school ?? null, city: sel.city }) && hasParentVoice(description)) {
+    console.error('[jobCopy] rejected: parent voice in a school/academy post')
     return { ...fallback, note: 'failed' }
   }
 

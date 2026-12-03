@@ -161,6 +161,7 @@ test('every parent situation has its template, a TutorMint link and the staff re
 const WA_REGISTRY: Record<string, 'parent-situation' | 'parent-specific' | 'not-parent' | 'builder'> = {
   'lib/waLinkCore.ts': 'builder',
   'lib/supportContacts.ts': 'builder',
+  'lib/revealedNumberCore.ts': 'builder', // PR-27: the Call/WhatsApp pair beside a revealed number (a chat, no text unless the caller gives it)
   'lib/parentWhatsApp.ts': 'parent-situation', // THE parent builder: pf_* by situation, link + ref
   'components/admin/AdminWhatsAppLink.tsx': 'parent-situation', // → /api/admin/whatsapp → sendParentMessage
   'components/admin/WhatsappChatButton.tsx': 'parent-situation', // same route

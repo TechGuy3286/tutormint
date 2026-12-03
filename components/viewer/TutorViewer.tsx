@@ -1,15 +1,15 @@
 'use client'
 
 import { showUpgradePrompts } from '@/lib/upgradesPausedCore'
-import { trackContactTap } from '@/lib/contactTap'
+import RevealedNumber from '@/components/RevealedNumber'
+import { uniqueNumbers } from '@/lib/revealedNumberCore'
 import { createContext, Suspense, useContext, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Lock, MessageCircle, Phone } from 'lucide-react'
+import { Lock } from 'lucide-react'
 import { useHeaderSession } from '@/components/session/HeaderSessionProvider'
 import ProfileActions from '@/app/(site)/tutor/[slug]/ProfileActions'
 import ReportButton from '@/components/ReportButton'
 import UpgradeTrigger from '@/components/upgrade/UpgradeTrigger'
-import { waSendHref } from '@/lib/waLinkCore'
 import Link from 'next/link'
 import { authHref } from '@/lib/returnTo'
 import { ownPreviewPath, showProfileActions, type TutorViewer } from '@/lib/tutorViewerCore'
@@ -83,28 +83,18 @@ export function TutorContactBox({ tutorName, slug }: { tutorName: string; slug?:
             : 'This tutor has not added a phone number yet. Request a demo and they will reply here.'}
         </p>
       ) : contact && has ? (
-        <div className="space-y-2 pt-3" onClickCapture={trackContactTap}>
-          {contact.phone && (
-            <a data-tap="call" href={`tel:${contact.phone}`} className="flex min-h-[44px] items-center gap-2 text-sm font-bold text-tm-navy">
-              <Phone size={16} className="text-gray-500" />
-              {contact.phone}
-            </a>
-          )}
-          {contact.whatsapp && (
-            <a
-              data-tap="whatsapp"
-              href={waSendHref(
-                contact.whatsapp.replace(/[^0-9]/g, ''),
-                `Assalam-o-Alaikum ${tutorName}, I found your profile on TutorMint and would like to discuss tuition.`,
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex min-h-[44px] items-center gap-2 text-sm font-bold text-tm-green-deep"
-            >
-              <MessageCircle size={16} />
-              WhatsApp {contact.whatsapp}
-            </a>
-          )}
+        <div className="flex flex-col items-start gap-2 pt-3">
+          {/* PR-27: the number once, with Call and WhatsApp (40 px targets). */}
+          {(() => {
+            const waText = `Assalam-o-Alaikum ${tutorName}, I found your profile on TutorMint and would like to discuss tuition.`
+            const same = !!contact.phone && !!contact.whatsapp && uniqueNumbers([contact.phone, contact.whatsapp]).length === 1
+            return (
+              <>
+                {contact.phone && <RevealedNumber phone={contact.phone} waText={waText} whatsappButton={!contact.whatsapp || same} size="md" />}
+                {contact.whatsapp && !same && <RevealedNumber phone={contact.whatsapp} waText={waText} call={false} size="md" />}
+              </>
+            )
+          })()}
           {v?.isSelf && <p className="text-[11px] text-gray-500">This is your own profile. Featured parents see these details.</p>}
         </div>
       ) : (

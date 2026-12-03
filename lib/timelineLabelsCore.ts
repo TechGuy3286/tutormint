@@ -216,6 +216,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   // Tuitions
   'job.post': 'Posted a tuition',
   'job.edit': 'Edited a tuition',
+  'job.description_revoiced': 'Rewrote a school tuition description in the school voice',
   'job.close': 'Closed a tuition',
   'job.remove': 'Removed a tuition',
   'job.unfeature': 'Took the Featured tag off a tuition',
