@@ -25,14 +25,18 @@ import {
   type CountKey,
   type CountRow,
   type Span,
+  creditedByStaff,
+  memberCounts,
+  uncreditedPaid,
 } from '@/lib/countsCore'
+import { contactFromCallLog, contactFromFollowUp, contactFromNote, isRealFollowUp, type CreditContact, type TrackerFollowUp } from '@/lib/conversionCreditCore'
 
 type R = Record<string, unknown>
 
 /** The earliest instant any loaded fact needs (members and fees: all time). */
 async function loadFacts(sinceMs: number): Promise<CountFacts> {
   const admin = createAdminClient()
-  const empty: CountFacts = { members: [], feePaid: [], plans: [], jobs: [], applications: [], forwards: [], uploads: [], reveals: [] }
+  const empty: CountFacts = { members: [], feePaid: [], plans: [], jobs: [], applications: [], forwards: [], uploads: [], reveals: [], credits: [] }
   if (!admin) return empty
   const since = new Date(sinceMs).toISOString()
   const inWindow = (table: string, cols: string, extra?: (q: never) => never) =>
@@ -42,7 +46,7 @@ async function loadFacts(sinceMs: number): Promise<CountFacts> {
       if (extra) q = extra(q as never)
       return q.order('created_at').order('id').range(f, t)
     })
-  const [dir, fees, plans, jobs, apps, forwards, uploads, reveals] = await Promise.all([
+  const [dir, fees, plans, jobs, apps, forwards, uploads, reveals, credits] = await Promise.all([
     loadDirectory(),
     pageAll<R>((f, t) =>
       admin
@@ -70,12 +74,15 @@ async function loadFacts(sinceMs: number): Promise<CountFacts> {
     inWindow('application_stage_events', 'id, tutor_id, created_at', (q) => (q as unknown as { eq: (c: string, v: string) => never }).eq('to_stage', 'forwarded')),
     inWindow('user_activity_log', 'id, user_id, created_at', (q) => (q as unknown as { eq: (c: string, v: string) => never }).eq('event', 'document_uploaded')),
     pageAll<R>((f, t) => admin.from('contact_reveals').select('tutor_id, created_at').gte('created_at', since).order('created_at').order('tutor_id').range(f, t)),
+    // PR-28: the conversion credit on each fee payment (service role only).
+    pageAll<R>((f, t) => admin.from('payment_credits').select('payment_id, staff_id, rule').order('payment_id').range(f, t)).catch(() => [] as R[]),
   ])
   const refunded = (p: R) => (Number(p.refunded_amount_pkr) || 0) > 0 || !!p.refunded_at
   const approvedAt = (p: R) => ((p.reviewed_at as string | null) ?? (p.updated_at as string | null)) || null
   return {
     members: dir.people.map((p) => ({ id: p.id, role: p.role, createdAt: p.createdAt, phoneVerifiedAt: p.phoneVerifiedAt, onboardedAt: p.onboardedAt, excluded: p.excluded })),
-    feePaid: firstFeePayments(fees.map((p) => ({ userId: p.user_id as string, approvedAt: approvedAt(p), refunded: refunded(p) }))),
+    feePaid: firstFeePayments(fees.map((p) => ({ id: p.id as string, userId: p.user_id as string, approvedAt: approvedAt(p), refunded: refunded(p) }))),
+    credits: credits.map((c) => ({ paymentId: c.payment_id as string, staffId: (c.staff_id as string | null) ?? null, rule: c.rule as string })),
     plans: plans
       .filter((p) => !refunded(p) && approvedAt(p))
       .map((p) => ({ id: p.id as string, memberId: p.user_id as string, at: approvedAt(p) as string })),
@@ -124,4 +131,47 @@ const applicationDateCountsMemo = memoize(
 
 export function applicationDateCounts(nowMs = Date.now()): Promise<Record<CountPeriod, number>> {
   return applicationDateCountsMemo(new Date(nowMs + 5 * 3600_000).toISOString().slice(0, 10))
+}
+
+// ------------------------------------------------ PR-28 Part C: the tracker ---
+
+/** Paid tutors credited to each staff member in a span — the shared "Paid"
+ *  rows split by their payment's conversion credit (lib/countsCore). */
+export async function creditedPaidByStaff(span: Span): Promise<Map<string, CountRow[]>> {
+  return creditedByStaff(await loadCountFacts(span.start), span)
+}
+
+/** Paid tutors in a span whose fee payment has no credit yet (check:counts). */
+export async function uncreditedPaidRows(span: Span): Promise<CountRow[]> {
+  return uncreditedPaid(await loadCountFacts(span.start), span)
+}
+
+/** Every REAL follow-up of a tutor by a staff member in a span (lib/
+ *  conversionCreditCore isRealFollowUp) — WhatsApp messages and voice notes,
+ *  calls that reached them, staff notes of a call / WhatsApp. Counted tutors
+ *  only (the People rule). Ids and times only. */
+export async function staffFollowUpRows(span: Span): Promise<TrackerFollowUp[]> {
+  const admin = createAdminClient()
+  if (!admin) return []
+  const from = new Date(span.start).toISOString()
+  const to = new Date(span.end).toISOString()
+  const [facts, fus, calls, notes] = await Promise.all([
+    loadCountFacts(span.start),
+    pageAll<R>((f, t) =>
+      admin.from('member_follow_ups').select('id, member_id, staff_id, created_at, channel, template_key, source, undone_at').gte('created_at', from).lt('created_at', to).order('created_at').order('id').range(f, t),
+    ),
+    pageAll<R>((f, t) => admin.from('tutor_contact_logs').select('id, tutor_id, staff_id, created_at, outcome').gte('created_at', from).lt('created_at', to).order('created_at').order('id').range(f, t)),
+    pageAll<R>((f, t) =>
+      admin.from('member_notes').select('id, member_id, staff_id, created_at, kind, withdrawn_at').in('kind', ['call', 'whatsapp']).gte('created_at', from).lt('created_at', to).order('created_at').order('id').range(f, t),
+    ),
+  ])
+  const tutors = new Set(facts.members.filter((m) => m.role === 'tutor' && memberCounts(m.excluded)).map((m) => m.id))
+  const out: TrackerFollowUp[] = []
+  const keep = (tutorId: string, c: CreditContact | null) => {
+    if (c && tutors.has(tutorId) && isRealFollowUp(c)) out.push({ staffId: c.staffId as string, tutorId, at: c.at })
+  }
+  for (const r of fus) keep(r.member_id as string, contactFromFollowUp(r as Parameters<typeof contactFromFollowUp>[0]))
+  for (const r of calls) keep(r.tutor_id as string, contactFromCallLog(r as Parameters<typeof contactFromCallLog>[0]))
+  for (const r of notes) keep(r.member_id as string, contactFromNote(r as Parameters<typeof contactFromNote>[0]))
+  return out
 }

@@ -6,8 +6,14 @@ import { loadSearchDict } from '@/lib/smartSearch'
 // Urdu), keyed by the subject NAME the pickers show (owner, 8 Oct 2026). Public:
 // it is the same list the server search already applies, and holds nothing
 // private. Cached ten minutes, like the dictionary itself.
+//
+// PR-28 Part G: never pre-rendered at build. `revalidate` made Next build this
+// response during `next build`, which needs the database (a first build failed
+// on it). It runs per request; the CDN caches it (CACHE_PUBLIC_LIST s-maxage)
+// and loadSearchDict() is memoised in memory. scripts/test-pr28.ts refuses any
+// app/api route that opts into build-time rendering.
 
-export const revalidate = 3600
+export const dynamic = 'force-dynamic'
 
 export async function GET() {
   const dict = await loadSearchDict()

@@ -273,7 +273,7 @@ test('the loader and the Owner\'s save use the counting start', () => {
   const lib = read('lib/staffTargets.ts')
   assert.ok(lib.includes("from('staff_target_months')"))
   // The card pace moved into cardFigures (owner, 17 Oct 2026); counting start still reaches it.
-  assert.ok(lib.includes("cardFigures(mineOf(id), month, targets.get(id) ?? null, nowMs, countingStarts, tense === 'current')"))
+  assert.ok(lib.includes("cardFigures(mineOf(id), month, targets.get(id) ?? null, nowMs, countingStarts, tense === 'current', paidOf(id))"))
   assert.ok(read('lib/staffTargetsCore.ts').includes('pace: paceFor(target, paid.length, m, nowMs, countingStart)'))
   assert.ok(lib.includes('targetLine(teamTarget, month, countingStarts)'))
   assert.ok(lib.includes('countingStarts: startChange'))
@@ -331,7 +331,8 @@ test('no-target staff are left out of the team totals', () => {
   assert.ok(lib.includes('const teamPaid = allCards.reduce('))
   assert.ok(lib.includes('const teamTarget = listIds.reduce('))
   // …and the chart's team line from target-list staff's accounts only.
-  assert.ok(lib.includes('accounts.filter((a) => list.has(a.staffId))'))
+  // PR-28: the paid accounts are the credited paid tutors (lib/counts creditedPaidByStaff).
+  assert.ok(lib.includes('[...paidBy.values()].flat().filter((a) => list.has(a.staffId))'))
   // No target = everyone NOT on the list.
   assert.ok(lib.includes('.filter((id) => !list.has(id))'))
 })

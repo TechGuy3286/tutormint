@@ -49,6 +49,7 @@ import {
   type TargetScope,
 } from '@/lib/staffTargetsCore'
 import type { Change } from '@/lib/tuitionPostingCore'
+import { creditedPaidByStaff } from '@/lib/counts'
 
 type Viewer = { id: string; adminRole: string | null }
 
@@ -196,7 +197,13 @@ function anyInProgress(r: InProgressCounts): boolean {
  * caller has already checked mayViewStaff.
  */
 export async function loadTargetBoard(viewer: Viewer, month: MonthKey, nowMs = Date.now(), onlyStaff?: string | null): Promise<TargetBoard> {
-  const [staff, accounts, stored, targets, lastTargets, links, countingStarts] = await Promise.all([
+  // PR-28 Part C (owner): only PAID TUTORS count toward a target, credited by
+  // the conversion rule (referral link → last real follow-up within 14 days →
+  // organic; lib/conversionCreditCore), read from the shared counts. The
+  // referral-link accounts still feed Pending / In progress (information only).
+  const DAY = 86_400_000
+  const paidSpan = { start: Math.min(monthRange(month).start, nowMs - 2 * DAY), end: Math.max(monthRange(month).end, nowMs + 1) }
+  const [staff, accounts, stored, targets, lastTargets, links, countingStarts, credited] = await Promise.all([
     loadStaff(),
     loadCreditedAccounts(),
     loadStoredList(),
@@ -204,7 +211,12 @@ export async function loadTargetBoard(viewer: Viewer, month: MonthKey, nowMs = D
     loadTargets(shiftMonth(month, -1)),
     ensureJoinLinks(),
     loadCountingStart(month),
+    creditedPaidByStaff(paidSpan),
   ])
+  const paidBy = new Map<string, CreditedAccount[]>()
+  for (const [staffId, rows] of credited)
+    paidBy.set(staffId, rows.map((r) => ({ memberId: r.memberId as string, staffId, role: 'tutor' as const, name: '', mobile: null, at: { paid: r.at } })))
+  const paidOf = (id: string) => paidBy.get(id) ?? []
   const tense = monthTense(month, nowMs)
   const list = targetListFor(month, nowMs, stored, targets)
   const scope = targetScope(viewer.adminRole, list.has(viewer.id))
@@ -217,7 +229,7 @@ export async function loadTargetBoard(viewer: Viewer, month: MonthKey, nowMs = D
   const nameOf = new Map(staff.map((s) => [s.id, s.name]))
   // A former staff member's past credits still show, under their name
   // labelled "former staff" (owner, 24 Oct 2026).
-  const missing = [...byStaff.keys()].filter((id) => !nameOf.has(id))
+  const missing = [...new Set([...byStaff.keys(), ...paidBy.keys()])].filter((id) => !nameOf.has(id))
   if (missing.length) {
     const admin = createAdminClient()
     const { data: gone } = admin ? await admin.from('profiles').select('id, full_name').in('id', missing) : { data: [] }
@@ -230,19 +242,19 @@ export async function loadTargetBoard(viewer: Viewer, month: MonthKey, nowMs = D
   const cardFor = (id: string): TargetCard => ({
     staffId: id,
     name: nameOf.get(id) ?? '—',
-    ...cardFigures(mineOf(id), month, targets.get(id) ?? null, nowMs, countingStarts, tense === 'current'),
+    ...cardFigures(mineOf(id), month, targets.get(id) ?? null, nowMs, countingStarts, tense === 'current', paidOf(id)),
   })
   const allCards = sortCards(listIds.map(cardFor))
   const teamTarget = listIds.reduce((s, id) => s + (targets.get(id) ?? 0), 0)
   const teamPaid = allCards.reduce((s, c) => s + c.pace.paid, 0)
   const teamPace = paceFor(teamTarget > 0 ? teamTarget : null, teamPaid, month, nowMs, countingStarts)
-  const teamAccounts = accounts.filter((a) => list.has(a.staffId))
+  const teamAccounts = [...paidBy.values()].flat().filter((a) => list.has(a.staffId))
 
   // No target: anyone else with paid sign-ups this month.
-  const noTarget = [...byStaff.keys()]
+  const noTarget = [...paidBy.keys()]
     .filter((id) => !list.has(id))
     .map((id) => {
-      const paid = paidInMonth(mineOf(id), month)
+      const paid = paidInMonth(paidOf(id), month)
       return { staffId: id, name: nameOf.get(id) ?? '—', paid: paid.length, ...split(paid) }
     })
     .filter((r) => r.paid > 0)
@@ -262,7 +274,7 @@ export async function loadTargetBoard(viewer: Viewer, month: MonthKey, nowMs = D
   const n = daysInMonth(month)
   const lineFor = (id: string): ChartLine => {
     const t = targets.get(id)
-    return { staffId: id, name: nameOf.get(id) ?? '—', values: cumulativeByDay(mineOf(id), month, nowMs), target: t ? targetLine(t, month, countingStarts) : null }
+    return { staffId: id, name: nameOf.get(id) ?? '—', values: cumulativeByDay(paidOf(id), month, nowMs), target: t ? targetLine(t, month, countingStarts) : null }
   }
 
   const board: TargetBoard = {
@@ -307,7 +319,7 @@ export async function loadTargetBoard(viewer: Viewer, month: MonthKey, nowMs = D
   } else {
     board.teamStatus = null
     board.teamReached = false
-    const paid = paidInMonth(mineOf(viewer.id), month)
+    const paid = paidInMonth(paidOf(viewer.id), month)
     board.ownPaid = { paid: paid.length, ...split(paid) }
     board.inProgress = allInProgress.filter((r) => r.staffId === viewer.id)
     board.statusCounts = allStatus.filter((r) => r.staffId === viewer.id)

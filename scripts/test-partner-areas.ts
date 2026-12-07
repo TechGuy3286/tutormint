@@ -314,6 +314,9 @@ const ROUTES: Record<string, 'edit' | 'view' | 'owner' | 'self' | 'mixed' | 'ret
   // Monthly targets (owner, 16 Oct 2026): Owner only by its own check
   // (refuseUnlessOwnerTargets → 403 + the Owner is alerted).
   'team-activity/targets': 'owner',
+  // PR-28: reassign a paid tutor's credit / private realistic target — Owner
+  // only by its own check (refuseUnlessOwnerTargets → 403 + the Owner is alerted).
+  'team-activity/credits': 'owner',
   'staff-signups/claims/decide': 'retired',
   'taxonomy/core': 'view',
   'team': 'view',

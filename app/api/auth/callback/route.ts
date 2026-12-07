@@ -9,6 +9,8 @@ import { homeForRole, type Role } from '@/lib/authRoutes'
 import { needsOnboarding } from '@/lib/onboardingGate'
 import { recentOpenTuitionsForWelcome } from '@/lib/welcomeTuitions'
 import { isSyntheticEmail } from '@/lib/phone'
+import { linkStartsReset } from '@/lib/passwordResetCore'
+import { setResetTicket } from '@/lib/passwordReset'
 
 // Supabase email-confirmation callback.
 //
@@ -116,12 +118,16 @@ export async function GET(request: NextRequest) {
   if (verifiedParam) url.searchParams.set('verified', 'email')
   // A link sign-in (magic link, password-recovery email) brings a self-paused
   // member back too (owner, 8 Oct 2026) — never a staff-suspended one.
-  {
-    const { data: { user } } = await supabase.auth.getUser()
-    if (user && (await restoreSelfPauseOnSignIn(user.id))) url.searchParams.set('welcome', 'back')
-  }
+  const { data: { user: linkUser } } = await supabase.auth.getUser()
+  if (linkUser && (await restoreSelfPauseOnSignIn(linkUser.id))) url.searchParams.set('welcome', 'back')
 
-  return NextResponse.redirect(url.toString())
+  const res = NextResponse.redirect(url.toString())
+  // PR-28 Part A: a password-reset or staff-invite link always lets this browser
+  // choose a password next (/account/password), whatever must_change_password
+  // says and whether or not an authenticator is on file — the two-factor gate
+  // comes AFTER, on /admin.
+  if (linkUser && linkStartsReset(otpType ?? rawType, safeExplicit)) setResetTicket(res, linkUser.id)
+  return res
 }
 
 /** Sync profiles.email to the confirmed auth email when they differ and the auth

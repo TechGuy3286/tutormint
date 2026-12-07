@@ -302,7 +302,8 @@
     "test:pr24": "tsx --test scripts/test-pr24.ts",
     "test:pr25": "tsx --test scripts/test-pr25.ts",
     "test:pr26": "tsx --test scripts/test-pr26.ts",
-    "test:pr27": "tsx --test scripts/test-pr27.ts"
+    "test:pr27": "tsx --test scripts/test-pr27.ts",
+    "test:pr28": "tsx --test scripts/test-pr28.ts"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.0",

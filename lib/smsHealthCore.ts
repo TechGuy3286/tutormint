@@ -10,7 +10,7 @@
 
 import { normalisePkMobile } from '@/lib/phone'
 
-export type SmsPurpose = 'signup' | 'verify' | 'reset' | 'test' | 'alert'
+export type SmsPurpose = 'signup' | 'verify' | 'reset' | 'test' | 'alert' | 'number_removal'
 /** sent / failed = a real send attempt; reused = a live code already existed,
  *  nothing sent; not_sent = handled without a provider (bridge code). */
 export type SmsOutcome = 'sent' | 'failed' | 'reused' | 'not_sent'

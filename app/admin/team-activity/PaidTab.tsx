@@ -4,6 +4,8 @@ import JoinLinkCard from '@/components/admin/JoinLinkCard'
 import { formatDateTime } from '@/lib/datetime'
 import { loadClaims, pendingClaimCount } from '@/lib/staffSignups'
 import { loadTargetBoard, type StatusCounts, type TargetCard } from '@/lib/staffTargets'
+import { loadCreditTracker, type TrackerCard } from '@/lib/conversionCredit'
+import TrackerBlock, { trackerHref } from './TrackerBlock'
 import { maskMobile } from '@/lib/smsHealthCore'
 import { changeLabel, type Change } from '@/lib/tuitionPostingCore'
 import { allUnpaidHref } from '@/lib/teamActivityCore'
@@ -25,8 +27,11 @@ import SourceTable from './SourceTable'
 //   d) "No target" (collapsed): others who still brought paid sign-ups;
 //   e) "Pending and signed up" (collapsed): per staff member, Pending (not
 //      paid, whatever the step) and Signed up (paid) — owner, 16 Oct 2026.
-// A paid sign-up is the first approved, not refunded Verification Fee (tutor)
-// or plan purchase (parent) — lib/staffTargetsCore. Counts only, never an
+// PR-28 (owner, 7 Dec 2026): a target counts PAID TUTORS only — the first
+// approved, not refunded Verification Fee — each credited to one staff member
+// by lib/conversionCreditCore (referral link → last real follow-up within 14
+// days → organic). Each card carries the tracker (TrackerBlock). Unpaid
+// sign-ups via a link are shown for information only. Counts only, never an
 // amount. What each viewer sees is cut on the SERVER (lib/staffTargets): staff
 // on the target list see their own card, own line, own lists and the team's
 // status only; other staff see their own paid count and lists only.
@@ -55,7 +60,8 @@ const STATUS_BAR: Record<PaceStatus, string> = {
 }
 
 export default async function PaidTab({ actor, month }: { actor: AdminActor; month: MonthKey }) {
-  const board = await loadTargetBoard(actor, month)
+  const [board, tracker] = await Promise.all([loadTargetBoard(actor, month), loadCreditTracker(actor, month)])
+  const trackerOf = new Map(tracker.cards.map((c) => [c.staffId, c]))
   const everyone = board.scope === 'everyone'
   const label = monthLabel(month)
   const current = board.tense === 'current'
@@ -87,7 +93,7 @@ export default async function PaidTab({ actor, month }: { actor: AdminActor; mon
       {board.cards.length > 0 && (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {board.cards.map((c) => (
-            <Card key={c.staffId} card={c} current={current} month={month} viewerId={actor.id} />
+            <Card key={c.staffId} card={c} current={current} month={month} viewerId={actor.id} tracker={trackerOf.get(c.staffId) ?? null} />
           ))}
         </ul>
       )}
@@ -98,11 +104,15 @@ export default async function PaidTab({ actor, month }: { actor: AdminActor; mon
       {/* the "self" view: their own paid count */}
       {board.ownPaid && (
         <section className="rounded-2xl border border-gray-200 bg-white p-4">
-          <h2 className="text-xs font-bold text-gray-600">Your paid sign-ups, {label}</h2>
+          <h2 className="text-xs font-bold text-gray-600">Your paid tutors, {label}</h2>
           <p className="text-3xl font-black tabular-nums text-tm-navy">
             {board.ownPaid.paid}
           </p>
-          <SplitLine staffId={actor.id} tutors={board.ownPaid.tutors} parents={board.ownPaid.parents} month={month} />
+          {trackerOf.get(actor.id) ? (
+            <TrackerBlock card={trackerOf.get(actor.id) as TrackerCard} month={month} current={current} unpaidHref={allUnpaidHref(actor.id, actor.id)} />
+          ) : (
+            <SplitLine staffId={actor.id} tutors={board.ownPaid.tutors} month={month} />
+          )}
         </section>
       )}
 
@@ -123,7 +133,7 @@ export default async function PaidTab({ actor, month }: { actor: AdminActor; mon
           <summary className="min-h-[44px] cursor-pointer text-sm font-black text-tm-navy">
             No target ({board.noTarget.reduce((s, r) => s + r.paid, 0)} paid)
           </summary>
-          <p className="mt-1 text-[11px] text-gray-600">Paid sign-ups from staff who are not on the target list. Not added to the team target.</p>
+          <p className="mt-1 text-[11px] text-gray-600">Paid tutors credited to staff who are not on the target list. Not added to the team target.</p>
           <ul className="mt-2 divide-y divide-gray-100 text-xs">
             {board.noTarget.map((r) => (
               <li key={r.staffId} className="flex items-baseline justify-between gap-2 py-2">
@@ -221,7 +231,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   )
 }
 
-function Card({ card, current, month, viewerId }: { card: TargetCard; current: boolean; month: MonthKey; viewerId: string }) {
+function Card({ card, current, month, viewerId, tracker }: { card: TargetCard; current: boolean; month: MonthKey; viewerId: string; tracker: TrackerCard | null }) {
   const p = card.pace
   const width = p.pct == null ? 0 : Math.min(100, p.pct)
   return (
@@ -237,10 +247,10 @@ function Card({ card, current, month, viewerId }: { card: TargetCard; current: b
         </span>
         {p.pct != null && <span className="text-sm font-bold text-slate-700">{p.pct}%</span>}
       </p>
-      <SplitLine staffId={card.staffId} tutors={card.tutors} parents={card.parents} month={month} />
       <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100" role="presentation">
         <div className={`h-full rounded-full ${p.status ? STATUS_BAR[p.status] : 'bg-gray-300'}`} style={{ width: `${width}%` }} />
       </div>
+      {tracker && <TrackerBlock card={tracker} month={month} current={current} unpaidHref={allUnpaidHref(card.staffId, viewerId)} />}
       {current && (
         <p className="text-[11px] text-gray-600">
           Today <strong className="tabular-nums text-slate-800">{card.today}</strong> · Yesterday{' '}
@@ -285,18 +295,19 @@ function PendingLine({ card, month, viewerId }: { card: TargetCard; month: Month
 }
 
 /** "Tutors x · Parents y" — each number opens the list behind it. */
-function SplitLine({ staffId, tutors, parents, month }: { staffId: string; tutors: number; parents: number; month: MonthKey }) {
-  const n = (v: number, role: MemberRole) =>
-    v > 0 ? (
-      <Link href={listHref(staffId, role, 'paid', month)} className="font-bold text-tm-navy hover:text-tm-red hover:underline">
-        {v}
-      </Link>
-    ) : (
-      <span className="font-bold text-gray-500">0</span>
-    )
+/** PR-28: a target counts paid TUTORS only, credited by the conversion rule;
+ *  the number opens the credited list (parents never count). */
+function SplitLine({ staffId, tutors, month }: { staffId: string; tutors: number; parents?: number; month: MonthKey }) {
   return (
     <p className="text-[11px] text-gray-600">
-      Tutors {n(tutors, 'tutor')} · Parents {n(parents, 'parent')}
+      Paid tutors credited{' '}
+      {tutors > 0 ? (
+        <Link href={trackerHref(staffId, 'month', month)} className="font-bold text-tm-navy hover:text-tm-red hover:underline">
+          {tutors}
+        </Link>
+      ) : (
+        <span className="font-bold text-gray-500">0</span>
+      )}
     </p>
   )
 }

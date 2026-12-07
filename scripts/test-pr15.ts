@@ -210,7 +210,6 @@ test('A1: safety-net time limits are hours, not minutes', () => {
     ['app/(site)/browse/tutors/page.tsx', PUBLIC_REVALIDATE.browse],
     ['app/(site)/browse/tuitions/page.tsx', PUBLIC_REVALIDATE.browse],
     ['app/(site)/faq/page.tsx', PUBLIC_REVALIDATE.static],
-    ['app/api/search/words/route.ts', PUBLIC_REVALIDATE.api],
   ]
   for (const [f, n] of want) {
     const m = /export const revalidate = (\d+)/.exec(read(f))

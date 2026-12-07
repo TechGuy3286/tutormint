@@ -140,6 +140,12 @@ export type ActionKey =
   | 'tuition_posted' | 'tuition_viewed' | 'applied' | 'shortlisted' | 'forwarded'
   | 'whatsapp_click' | 'call_click' | 'contact_viewed' | 'message_sent' | 'demo_requested'
   | 'pay_page' | 'pay_tried' | 'paid' | 'plan_bought'
+  | 'cv_downloaded'
+
+/** PR-28 Part D. The event is user_activity_log 'cv_downloaded' (written by
+ *  /api/tutor/cv/pdf; meta holds only the CV's style choices). */
+export const CV_DOWNLOADED_LABEL = "CV downloaded (tutor's own CV)"
+export const CV_PARENT_NOTE = 'Parents cannot download a tutor’s CV, so every download is a tutor’s own.'
 
 export const ACTION_GROUPS: { key: string; label: string; items: { key: ActionKey; label: string }[] }[] = [
   {
@@ -150,6 +156,9 @@ export const ACTION_GROUPS: { key: string; label: string; items: { key: ActionKe
       { key: 'otp_verified', label: COUNT_DEFS.mobile_verified.label },
       { key: 'document_uploaded', label: COUNT_DEFS.documents_uploaded.label },
       { key: 'profile_completed', label: COUNT_DEFS.tutor_onboarded.label },
+      // PR-28 Part D: a tutor downloading their OWN CV (Dashboard → CV). Parents
+      // cannot download a tutor's CV, so there is no parent split to show.
+      { key: 'cv_downloaded', label: CV_DOWNLOADED_LABEL },
     ],
   },
   {
@@ -214,6 +223,7 @@ export const LOG_EVENT_ACTION: Record<string, ActionKey> = {
   message_sent: 'message_sent',
   demo_requested: 'demo_requested',
   payment_submitted: 'pay_tried',
+  cv_downloaded: 'cv_downloaded',
 }
 
 /** activity_events (the signed-in tracker) → an action, or null. */
@@ -312,7 +322,7 @@ export const PARENT_FUNNEL = [
  *  again (subset funnels, page visits, Windows/Mac, failed searches), and PR-25
  *  (the tutor funnel's document steps read the CNIC only), so an older row is
  *  treated as missing and rebuilt. */
-export const INSIGHTS_DAY_VERSION = 4
+export const INSIGHTS_DAY_VERSION = 5
 
 export type InsightsDay = {
   v: typeof INSIGHTS_DAY_VERSION

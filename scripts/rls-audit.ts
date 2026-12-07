@@ -110,6 +110,8 @@ const VIEW_DEFINER_OK: Record<string, string> = {
  * access, and only the service role reads them.
  */
 const NO_POLICY_OK: Record<string, string> = {
+  payment_credits: 'staff conversion credit per paid Verification Fee (migration 250, PR-28) — payment, tutor and staff ids, rule, times, the Owner\'s reassign reason; service role only, read on the server behind SCREEN_ACCESS.tuitionPosting (Team activity)',
+  staff_realistic_targets: 'the Owner\'s private realistic target per staff member and month (migration 250, PR-28) — service role only, shown to the Owner alone',
   application_parent_views: 'first time a parent opened their tuition page showing an application (migration 235, PR-06) — no parent id; service role only',
   whatsapp_update_sends: 'staff WhatsApp update sends with Undo stamps (migration 235, PR-06) — service role only; read on the server behind SCREEN_ACCESS.waUpdates',
   search_terms: 'Search words (migration 247, PR-22) — the words typed into Browse with counts per day, no identifier; service role only, written through bump_search_term(), read on the server behind SCREEN_ACCESS.searchWords',

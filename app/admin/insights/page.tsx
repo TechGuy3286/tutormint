@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { requireInsights } from '@/lib/staffAllRows'
 import { loadInsightsPeriod } from '@/lib/insights'
 import { labelsForMasterIdsServer } from '@/lib/taxonomyServer'
-import { ACTION_GROUPS, WEEKDAYS, pkDayOf, requestNowMs, resolvePeriod, type InsightsPeriod, type SearchRow } from '@/lib/insightsCore'
+import { ACTION_GROUPS, CV_PARENT_NOTE, WEEKDAYS, pkDayOf, requestNowMs, resolvePeriod, type InsightsPeriod, type SearchRow } from '@/lib/insightsCore'
 import { stepChange, type FunnelStep } from '@/lib/signupFunnelCore'
 import PeriodPicker from './PeriodPicker'
 import ActiveChart from './ActiveChart'
@@ -102,7 +102,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
         <p className="text-[11px] text-slate-700">
           Tap a number to see the members behind it. New sign-ups, Mobile verified, Tutors finished onboarding, Tuitions posted, Applications,
           Applications forwarded, Verification Fee paid and Plans bought are the shared counts — each account or item once, the same on every screen.
-          WhatsApp and Call taps are counted from 20 Nov 2026.
+          WhatsApp and Call taps are counted from 20 Nov 2026. {CV_PARENT_NOTE}
         </p>
       </section>
 

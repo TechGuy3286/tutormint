@@ -124,7 +124,41 @@ export const REVOICE_SYSTEM = [
 ].join('\n')
 
 export function revoicePrompt(p: { jobType: string; school: string; description: string }): string {
-  return [`Job type: ${p.jobType}`, `Posted by: ${p.school}`, '', 'Advert:', p.description].join('\n')
+  const by = p.school.trim()
+    ? p.school
+    : 'a school or academy whose name is not given. Do not invent a name: write "We are hiring a <job type> for <class>…" with no school name.'
+  return [`Job type: ${p.jobType}`, `Posted by: ${by}`, '', 'Advert:', p.description].join('\n')
+}
+
+// ---------------------------------- PR-28 Part F: posts with no school name ---
+//
+// PR-27 left 29 open teacher-type posts that name no school and still say "our
+// child". Only those whose Mode (lib/tuitionModeCore) is At school / At academy
+// / At school or academy are rewritten — a Home or Online one (old both/either
+// values read "Home or Online") is left. Same limits: description only,
+// AI-written only, a description with anything number-shaped is skipped, and a
+// rewrite that adds a number — or names a school the post never named — is
+// refused.
+
+export const SCHOOL_MODES = ['At school', 'At academy', 'At school or academy'] as const
+
+/** Is this an open post the PR-28 pass may rewrite (before the AI-written and
+ *  number checks)? A teacher-type post with NO school name, in a school Mode,
+ *  speaking as a parent. */
+export function unnamedSchoolCandidate(p: VoiceInput & { description: string | null | undefined; mode: string | null }): boolean {
+  if (!isInstitutionPost(p) || institutionName(p)) return false
+  if (!p.mode || !(SCHOOL_MODES as readonly string[]).includes(p.mode)) return false
+  return hasParentVoice(p.description)
+}
+
+const INVENTED_NAME_RE = /\b(?:at|from)\s+(?:[A-Z][\w'&.-]*\s+){1,5}(?:School|Academy|College|Institute|System|Campus)s?\b/
+
+/** revoiceProblem, plus: a post that named no school must not gain one. */
+export function revoiceProblemUnnamed(before: string, after: string): string | null {
+  const p = revoiceProblem(before, after)
+  if (p) return p
+  if (INVENTED_NAME_RE.test(after) && !INVENTED_NAME_RE.test(before)) return 'invented name'
+  return null
 }
 
 const numbersIn = (s: string): string[] => (s.match(/\d[\d,]*/g) ?? []).map((n) => n.replace(/,/g, ''))

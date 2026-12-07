@@ -99,6 +99,8 @@ export type CountKey =
   | 'applications'
   | 'forwarded'
   | 'contact_viewed'
+  | 'paid_credited'
+  | 'paid_organic'
 
 export type CountDef = { key: CountKey; label: string; what: string; who: 'members' | 'actors' }
 
@@ -117,6 +119,10 @@ export const COUNT_DEFS: Record<CountKey, CountDef> = {
   applications: { key: 'applications', label: 'Applications', what: 'Applications made in the window by counted tutors.', who: 'members' },
   forwarded: { key: 'forwarded', label: 'Applications forwarded', what: 'Applications moved to Forwarded in the window (staff action), counted tutors.', who: 'actors' },
   contact_viewed: { key: 'contact_viewed', label: 'Contact number viewed', what: 'Tutor contact numbers revealed in the window, counted tutors.', who: 'members' },
+  // PR-28 Part C: the "Paid" tutors split by conversion credit (lib/conversionCreditCore).
+  // Credited + Organic = Paid (check:counts fails when a paid tutor has no credit).
+  paid_credited: { key: 'paid_credited', label: 'Paid, credited to staff', what: 'Paid tutors (the Paid rule) credited to a staff member — referral link, last follow-up within 14 days, or the Owner.', who: 'members' },
+  paid_organic: { key: 'paid_organic', label: 'Paid, organic', what: 'Paid tutors (the Paid rule) credited to nobody.', who: 'members' },
 }
 export const COUNT_KEYS = Object.keys(COUNT_DEFS) as CountKey[]
 
@@ -125,7 +131,9 @@ export type CountFacts = {
   /** Every member with its People exclusion reason (counted or not). */
   members: { id: string; role: 'tutor' | 'parent'; createdAt: string; phoneVerifiedAt: string | null; onboardedAt: string | null; excluded: ExcludeReason | null }[]
   /** One per tutor: their first approved, not refunded Verification Fee. */
-  feePaid: { memberId: string; at: string }[]
+  feePaid: { memberId: string; at: string; paymentId?: string }[]
+  /** PR-28: the conversion credit on each fee payment (payment_credits). */
+  credits?: { paymentId: string; staffId: string | null; rule: string }[]
   plans: { id: string; memberId: string; at: string }[]
   jobs: { id: string; posterId: string | null; createdAt: string }[]
   applications: { id: string; tutorId: string; createdAt: string }[]
@@ -170,7 +178,43 @@ export function countRows(key: CountKey, f: CountFacts, span: Span): CountRow[] 
       return f.forwards.filter((a) => isMember(a.tutorId) && inSpan(a.createdAt, span)).map((a) => ({ id: a.id, memberId: a.tutorId, at: a.createdAt }))
     case 'contact_viewed':
       return f.reveals.filter((r) => isMember(r.tutorId) && inSpan(r.createdAt, span)).map((r, i) => ({ id: `${r.tutorId}:${r.createdAt}:${i}`, memberId: r.tutorId, at: r.createdAt }))
+    case 'paid_credited':
+    case 'paid_organic': {
+      const credit = new Map((f.credits ?? []).map((c) => [c.paymentId, c]))
+      return f.feePaid
+        .filter((p) => isMember(p.memberId) && inSpan(p.at, span))
+        .filter((p) => {
+          const c = p.paymentId ? credit.get(p.paymentId) : undefined
+          if (!c) return false
+          return key === 'paid_credited' ? !!c.staffId : !c.staffId
+        })
+        .map((p) => ({ id: p.memberId, memberId: p.memberId, at: p.at }))
+    }
   }
+}
+
+/** PR-28: the paid tutors credited to each staff member in a span (the
+ *  paid_credited rows, keyed by staff id) — the target tracker's numbers. */
+export function creditedByStaff(f: CountFacts, span: Span): Map<string, CountRow[]> {
+  const ex = new Map(f.members.map((m) => [m.id, m.excluded]))
+  const credit = new Map((f.credits ?? []).map((c) => [c.paymentId, c]))
+  const out = new Map<string, CountRow[]>()
+  for (const p of f.feePaid) {
+    if (!ex.has(p.memberId) || !memberCounts(ex.get(p.memberId)) || !inSpan(p.at, span)) continue
+    const c = p.paymentId ? credit.get(p.paymentId) : undefined
+    if (!c?.staffId) continue
+    out.set(c.staffId, [...(out.get(c.staffId) ?? []), { id: p.memberId, memberId: p.memberId, at: p.at }])
+  }
+  return out
+}
+
+/** PR-28: paid tutors in a span whose fee payment has no credit yet (should be 0). */
+export function uncreditedPaid(f: CountFacts, span: Span): CountRow[] {
+  const ids = new Set((f.credits ?? []).map((c) => c.paymentId))
+  return countRows('paid_fee', f, span).filter((r) => {
+    const p = f.feePaid.find((x) => x.memberId === r.memberId)
+    return !p?.paymentId || !ids.has(p.paymentId)
+  })
 }
 
 export function countOne(key: CountKey, f: CountFacts, span: Span): number {
@@ -183,14 +227,16 @@ export function countAll(f: CountFacts, span: Span): Record<CountKey, number> {
 
 /** The first approved, not refunded Verification Fee per tutor — the one
  *  "Paid" rule (each tutor once, on that payment's approval time). */
-export function firstFeePayments(rows: { userId: string | null; approvedAt: string | null; refunded: boolean }[]): { memberId: string; at: string }[] {
-  const first = new Map<string, string>()
+export function firstFeePayments(rows: { userId: string | null; approvedAt: string | null; refunded: boolean; id?: string }[]): { memberId: string; at: string; paymentId?: string }[] {
+  const first = new Map<string, { at: string; id?: string }>()
   for (const r of rows) {
     if (!r.userId || !r.approvedAt || r.refunded) continue
     const cur = first.get(r.userId)
-    if (!cur || r.approvedAt < cur) first.set(r.userId, r.approvedAt)
+    if (!cur || r.approvedAt < cur.at) first.set(r.userId, { at: r.approvedAt, id: r.id })
   }
-  return [...first].map(([memberId, at]) => ({ memberId, at })).sort((a, b) => a.at.localeCompare(b.at))
+  return [...first]
+    .map(([memberId, v]) => (v.id ? { memberId, at: v.at, paymentId: v.id } : { memberId, at: v.at }))
+    .sort((a, b) => a.at.localeCompare(b.at))
 }
 
 // ------------------------------------------------------- check:counts ------

@@ -26,15 +26,26 @@ import {
   isInstitutionPost,
   revoicePrompt,
   revoiceProblem,
+  revoiceProblemUnnamed,
+  unnamedSchoolCandidate,
 } from '@/lib/tuitionVoiceCore'
+import { tuitionMode } from '@/lib/tuitionModeCore'
 
 type JobRow = { id: string; ref_id: string | null; title: string | null; description: string | null; teaching_mode: string | null; city: string | null; public_slug: string | null }
 
+/** 'named' = PR-27 (posts naming the school); 'unnamed' = PR-28 Part F (teacher
+ *  posts with no school name, in a school Mode only). */
+export type RevoiceScope = 'named' | 'unnamed'
+
 export type RevoiceReport = {
+  scope: RevoiceScope
   open: number
   schoolPosts: number
   withSchoolName: number
   parentVoice: number
+  /** PR-28: teacher posts with no school name in parent voice whose Mode is
+   *  Home / Online / Home or Online — left unchanged. */
+  homeOrOnlineLeft: number
   aiWritten: number
   staffWrittenLeft: string[]
   numberSkipped: string[]
@@ -43,7 +54,7 @@ export type RevoiceReport = {
   applied: boolean
 }
 
-async function revoiceOne(job: JobRow, school: string): Promise<{ text: string } | { reason: string }> {
+async function revoiceOne(job: JobRow, school: string, scope: RevoiceScope = 'named'): Promise<{ text: string } | { reason: string }> {
   const before = job.description ?? ''
   for (let attempt = 0; attempt < 2; attempt++) {
     const r = await complete({
@@ -61,7 +72,7 @@ async function revoiceOne(job: JobRow, school: string): Promise<{ text: string }
     } catch {
       text = ''
     }
-    const problem = revoiceProblem(before, text)
+    const problem = scope === 'unnamed' ? revoiceProblemUnnamed(before, text) : revoiceProblem(before, text)
     if (!problem) return { text }
     if (attempt === 1) return { reason: problem }
   }
@@ -69,7 +80,8 @@ async function revoiceOne(job: JobRow, school: string): Promise<{ text: string }
 }
 
 /** Dry run (apply = false) returns the proposed text; apply writes it. */
-export async function revoiceSchoolTuitions(opts: { apply: boolean; limit?: number }): Promise<RevoiceReport> {
+export async function revoiceSchoolTuitions(opts: { apply: boolean; limit?: number; scope?: RevoiceScope }): Promise<RevoiceReport> {
+  const scope: RevoiceScope = opts.scope ?? 'named'
   const admin = createAdminClient()
   if (!admin) throw new Error('no service-role client')
   if (!isConfigured()) throw new Error('AI is not configured')
@@ -84,7 +96,12 @@ export async function revoiceSchoolTuitions(opts: { apply: boolean; limit?: numb
   )
   const school = jobs.filter((j) => isInstitutionPost({ jobType: j.teaching_mode, title: j.title, city: j.city }))
   const named = school.filter((j) => institutionName({ jobType: j.teaching_mode, title: j.title, city: j.city }))
-  const bad = named.filter((j) => hasParentVoice(j.description))
+  const v = (j: JobRow) => ({ jobType: j.teaching_mode, title: j.title, city: j.city })
+  const unnamedVoice = school.filter((j) => !institutionName(v(j)) && hasParentVoice(j.description))
+  const bad =
+    scope === 'named'
+      ? named.filter((j) => hasParentVoice(j.description))
+      : school.filter((j) => unnamedSchoolCandidate({ ...v(j), description: j.description, mode: tuitionMode(v(j)) }))
 
   const sources = new Map<string, 'ai' | 'manual'>()
   if (bad.length) {
@@ -93,10 +110,12 @@ export async function revoiceSchoolTuitions(opts: { apply: boolean; limit?: numb
   }
 
   const report: RevoiceReport = {
+    scope,
     open: jobs.length,
     schoolPosts: school.length,
     withSchoolName: named.length,
-    parentVoice: bad.length,
+    parentVoice: scope === 'named' ? bad.length : unnamedVoice.length,
+    homeOrOnlineLeft: scope === 'named' ? 0 : unnamedVoice.length - bad.length,
     aiWritten: 0,
     staffWrittenLeft: [],
     numberSkipped: [],
@@ -123,8 +142,8 @@ export async function revoiceSchoolTuitions(opts: { apply: boolean; limit?: numb
       report.numberSkipped.push(job.ref_id ?? job.id)
       continue
     }
-    const name = institutionName({ jobType: job.teaching_mode, title: job.title, city: job.city }) as string
-    const out = await revoiceOne(job, name)
+    const name = scope === 'named' ? (institutionName({ jobType: job.teaching_mode, title: job.title, city: job.city }) as string) : ''
+    const out = await revoiceOne(job, name, scope)
     if ('reason' in out) {
       report.failed.push({ ref: job.ref_id, reason: out.reason })
       continue
@@ -151,7 +170,7 @@ export async function revoiceSchoolTuitions(opts: { apply: boolean; limit?: numb
       action: 'job.description_revoiced',
       targetType: 'job',
       targetId: job.id,
-      detail: { source: 'pr27_school_voice', ref: job.ref_id },
+      detail: { source: scope === 'named' ? 'pr27_school_voice' : 'pr28_school_voice_unnamed', ref: job.ref_id },
     })
     // Rebuilds the tuition's cached page and queues URL_UPDATED (an edit).
     queueIndexingUpdate({ public_slug: job.public_slug, city: job.city })

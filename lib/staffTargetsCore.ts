@@ -286,6 +286,10 @@ export function cardFigures(
   nowMs: number,
   countingStart: string | null | undefined,
   current: boolean,
+  /** PR-28: the paid tutors credited to this staff member (lib/conversionCredit
+   *  rule) — the pace, today/yesterday and the split come from these. Without
+   *  it, `mine` (the referral-link accounts) as before. */
+  paidMine?: CreditedAccount[],
 ): {
   pace: Pace
   tutors: number
@@ -296,8 +300,9 @@ export function cardFigures(
   pending: { tutors: number; parents: number }
   allUnpaid: number
 } {
-  const paid = paidInMonth(mine, m)
-  const ty = current ? todayYesterday(mine, nowMs) : { today: 0, yesterday: 0, change: null }
+  const paidFrom = paidMine ?? mine
+  const paid = paidInMonth(paidFrom, m)
+  const ty = current ? todayYesterday(paidFrom, nowMs) : { today: 0, yesterday: 0, change: null }
   return {
     pace: paceFor(target, paid.length, m, nowMs, countingStart),
     tutors: paid.filter((a) => a.role === 'tutor').length,

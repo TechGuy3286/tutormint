@@ -47,6 +47,8 @@ export type BucketName =
   | 'paypro_callback'
   | 'tuition_ai_fill'
   | 'contact_form'
+  | 'number_removal'
+  | 'number_removal_verify'
 
 /**
  * The budgets.
@@ -70,6 +72,11 @@ const BUDGETS: Record<BucketName, { windowSeconds: number; max: number }> = {
   // The public /contact form (PR-20): 5 messages an hour per address — a person
   // with a question never meets it; a script does.
   contact_form: { windowSeconds: 3600, max: 5 },
+  // "This is my number — please remove it" (PR-28 Part E): at most 3 code
+  // requests a day per internet address and per device (each SMS costs money;
+  // lib/otp also caps 3 codes a number a day), and 10 code checks an hour.
+  number_removal: { windowSeconds: 86_400, max: 3 },
+  number_removal_verify: { windowSeconds: 3600, max: 10 },
   login: { windowSeconds: 900, max: 10 }, // 10 per 15 min per IP
   // Loosened (PR76 §A.1): 5/hour turned honest households and shared-IP retries
   // away. 10 per 10 minutes is roomy for a person mistyping and re-trying, still

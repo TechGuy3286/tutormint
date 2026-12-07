@@ -10,6 +10,7 @@ import { tuitionMode } from '@/lib/tuitionModeCore'
 import { genderPrefSentence } from '@/lib/genderPref'
 
 import Avatar from '@/components/Avatar'
+import RemoveMyNumber from '@/components/RemoveMyNumber'
 import TuitionViewerProvider, { ApplyIsland, ContactLine, PosterBannerActions, PosterOpenTools, SignedInReport, TeamTuitionBox, TutorContactReveal } from '@/components/viewer/TuitionViewer'
 import ViewerJobsProvider from '@/components/viewer/ViewerJobsProvider'
 import BadgeRow from '@/components/badges/BadgeRow'
@@ -731,6 +732,14 @@ export default async function TuitionPage({ params }: { params: Params }) {
 
       {/* Team tuition (PR72 §D): keep the contact reveal + Report, no identity. */}
       {job.parent_id && job.posted_by_team && <TeamTuitionBox jobId={job.id} showContact={state.showContact && !job.contactHidden} />}
+
+      {/* PR-28 Part E: "This is my number — please remove it", under the report
+          link on EVERY tuition (parent or staff post), for every visitor —
+          signed in or not. Nothing personal in it, so it is safe in the cached
+          page. */}
+      <div className="px-1">
+        <RemoveMyNumber jobId={job.id} />
+      </div>
 
       {/* Item 12 — "Similar tuitions" on every tuition page: up to 6 open
           tuitions, city first, then level, then subject. On a paused/closed/hired

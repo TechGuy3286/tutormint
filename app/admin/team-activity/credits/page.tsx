@@ -1,0 +1,94 @@
+import Link from 'next/link'
+
+import { requireAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { formatName } from '@/lib/formatName'
+import { formatDateTime } from '@/lib/datetime'
+import { loadTrackerList, mayViewTracker } from '@/lib/conversionCredit'
+import { RULE_LABEL, TRACKER_LIST_LABEL, parseTrackerList } from '@/lib/conversionCreditCore'
+import { isMonthKey, monthKeyOf, monthLabel } from '@/lib/staffTargetsCore'
+import { teamActivityHref } from '@/lib/teamActivityCore'
+import ReassignCredit from '../ReassignCredit'
+
+// The list behind one number on the PR-28 target tracker (Team activity →
+// Paid sign-ups): the paid tutors credited to a staff member Today / This week
+// / This month, their follow-ups done, the tutors they followed up. A staff
+// member may open only their own lists; Owner, Project Managers, Admin and
+// Managers anyone's. The Owner can reassign a credit here (with a reason).
+// Names and dates only — no phone, email or rupees.
+
+export const dynamic = 'force-dynamic'
+
+export default async function CreditListPage({ searchParams }: { searchParams: Promise<{ staff?: string; list?: string; month?: string }> }) {
+  const actor = await requireAdminRole(...SCREEN_ACCESS.tuitionPosting)
+  const sp = await searchParams
+  const now = Date.now()
+  const month = isMonthKey(sp.month) ? sp.month : monthKeyOf(now)
+  const list = parseTrackerList(sp.list)
+  const staffId = sp.staff ?? actor.id
+  const back = teamActivityHref('paid', { month })
+
+  if (!/^[0-9a-f-]{36}$/i.test(staffId) || !mayViewTracker(actor, staffId)) {
+    return (
+      <div className="space-y-3">
+        <p className="rounded-2xl border border-gray-200 bg-white p-4 text-sm font-bold text-tm-red">You can only see your own lists.</p>
+        <Link href={back} className="text-xs font-bold text-tm-navy hover:underline">
+          Back to Team activity
+        </Link>
+      </div>
+    )
+  }
+
+  const admin = createAdminClient()
+  const [rows, who, staff] = await Promise.all([
+    loadTrackerList(staffId, list, month, now),
+    admin?.from('profiles').select('full_name').eq('id', staffId).maybeSingle(),
+    actor.adminRole === 'owner' && admin ? admin.from('profiles').select('id, full_name').eq('role', 'admin').not('admin_role', 'is', null) : Promise.resolve({ data: [] }),
+  ])
+  const name = formatName((who?.data?.full_name as string | null) ?? '') || 'Staff'
+  const staffOptions = ((staff?.data ?? []) as { id: string; full_name: string | null }[])
+    .map((s) => ({ id: s.id, name: formatName(s.full_name ?? '') || 'Staff' }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  const paidList = list === 'today' || list === 'week' || list === 'month'
+
+  return (
+    <div className="space-y-4">
+      <Link href={back} className="text-xs font-bold text-tm-navy hover:underline">
+        Back to Team activity
+      </Link>
+      <h2 className="text-base font-black text-tm-navy">
+        {TRACKER_LIST_LABEL[list]} — {name} · {monthLabel(month)}
+      </h2>
+      <p className="text-[11px] text-slate-700">
+        {paidList
+          ? 'Paid tutors only (the first approved, not refunded Verification Fee), each credited to one staff member: the referral link first, else the staff member whose last real follow-up was within 14 days before the payment, else nobody (organic).'
+          : 'Real follow-ups only: WhatsApp messages and voice notes, calls that reached the tutor, staff notes of a call or WhatsApp. "No answer", opening a profile and "I\'m on it" alone do not count. One per tutor per day.'}
+      </p>
+      {rows.length === 0 ? (
+        <p className="rounded-2xl border border-gray-200 bg-white p-4 text-xs text-gray-600">Nothing here yet. Follow up the tutors in People → Start follow-ups.</p>
+      ) : (
+        <ul className="divide-y divide-gray-100 rounded-2xl border border-gray-200 bg-white">
+          {rows.map((r, i) => (
+            <li key={`${r.tutorId}-${i}`} className="space-y-1 p-3 text-xs">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <Link href={`/admin/users/${r.tutorId}?from=team-activity`} className="font-bold text-tm-navy hover:underline">
+                  {r.name}
+                </Link>
+                <span className="text-gray-600">{formatDateTime(r.at)}</span>
+              </div>
+              {paidList && r.rule && (
+                <p className="text-[11px] text-gray-600">
+                  {RULE_LABEL[r.rule]}
+                  {r.rule === 'last_follow_up' && r.detail ? ` · follow-up ${formatDateTime(r.detail)}` : ''}
+                </p>
+              )}
+              {paidList && actor.adminRole === 'owner' && r.paymentId && (
+                <ReassignCredit paymentId={r.paymentId} currentStaffId={staffId} staff={staffOptions} />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}

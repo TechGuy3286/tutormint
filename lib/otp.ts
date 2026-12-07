@@ -32,13 +32,14 @@ import { getSmsProvider, devOtpCode, bridgeOtpCode } from '@/lib/sms'
 import { recordSms, sendSms } from '@/lib/smsLog'
 import type { SmsPurpose } from '@/lib/smsHealthCore'
 
-export type OtpPurpose = 'verify' | 'reset' | 'erase'
+export type OtpPurpose = 'verify' | 'reset' | 'erase' | 'number_removal'
 
 /** Codes with the RESET rules: 10-minute expiry, 3 per mobile per day, a new
  *  code replaces the old one. 'erase' = confirming Delete my account (owner,
- *  27 Oct 2026). */
-export function isTimedPurpose(p: OtpPurpose): p is 'reset' | 'erase' {
-  return p === 'reset' || p === 'erase'
+ *  27 Oct 2026). 'number_removal' = "This is my number — please remove it" on a
+ *  tuition (PR-28 Part E): the same 10-minute, 3-a-day rules. */
+export function isTimedPurpose(p: OtpPurpose): p is 'reset' | 'erase' | 'number_removal' {
+  return p === 'reset' || p === 'erase' || p === 'number_removal'
 }
 
 /**

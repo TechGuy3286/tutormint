@@ -5,6 +5,9 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { logActivity } from '@/lib/activityLog'
 import { parseBody, z } from '@/lib/validate'
 import { rateLimit, callerIp, tooManyRequests } from '@/lib/rateLimit'
+import { clearResetTicket, hasResetTicket } from '@/lib/passwordReset'
+import { ENTER_CODE_FIRST, passwordChangeMode } from '@/lib/passwordResetCore'
+import { hasVerifiedFactor, mfaState } from '@/lib/adminMfa'
 
 // Replace a temporary password.
 //
@@ -51,21 +54,45 @@ export async function POST(request: Request) {
     )
   }
 
-  const { error } = await supabase.auth.updateUser({ password })
-  if (error) {
-    // "New password should be different from the old password" is the common
-    // one and is worth passing through: it is actionable and reveals nothing.
-    return serverError(error, 'account/password')
-  }
-
   const admin = createAdminClient()
-  if (admin) {
-    await admin.from('profiles').update({ must_change_password: false }).eq('id', user.id)
-  } else {
+  if (!admin) {
     return NextResponse.json({ error: 'This is not working right now. Please try again in a few minutes, or message us on WhatsApp 0321 5872222.' }, { status: 503 })
   }
 
-  await logActivity({ userId: user.id, event: 'password_changed' })
+  // PR-28 Part A: how this session may change the password. A reset/invite
+  // link opened in this browser (the reset ticket) or a temporary password is
+  // saved with the service role — Supabase refuses an AAL1 session once an
+  // authenticator is on file, which is what stopped a staff reset. A staff
+  // account with an authenticator, signed in without its code and with no reset
+  // link, is refused.
+  const { data: prof } = await admin.from('profiles').select('role, admin_role, must_change_password').eq('id', user.id).maybeSingle()
+  const isStaff = prof?.role === 'admin' && !!prof?.admin_role
+  const ticket = await hasResetTicket(user.id)
+  const mode = passwordChangeMode({
+    ticket,
+    mustChange: !!prof?.must_change_password,
+    hasFactor: isStaff ? await hasVerifiedFactor(user.id) : false,
+    aal2: isStaff ? (await mfaState(supabase)) === 'verified' : false,
+  })
+  if (mode === 'refuse') return NextResponse.json({ error: ENTER_CODE_FIRST }, { status: 403 })
 
-  return NextResponse.json({ success: true })
+  if (mode === 'service') {
+    const { error } = await admin.auth.admin.updateUserById(user.id, { password })
+    if (error) return serverError(error, 'account/password')
+  } else {
+    const { error } = await supabase.auth.updateUser({ password })
+    if (error) {
+      // "New password should be different from the old password" is the common
+      // one and is worth passing through: it is actionable and reveals nothing.
+      return serverError(error, 'account/password')
+    }
+  }
+
+  await admin.from('profiles').update({ must_change_password: false }).eq('id', user.id)
+
+  await logActivity({ userId: user.id, event: 'password_changed', meta: ticket ? { via: 'reset_link' } : undefined })
+
+  const res = NextResponse.json({ success: true })
+  if (ticket) clearResetTicket(res)
+  return res
 }

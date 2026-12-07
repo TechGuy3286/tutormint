@@ -3,6 +3,10 @@ import { redirect } from 'next/navigation'
 import { getSessionUser, homeForRole } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import PasswordForm from './PasswordForm'
+import { hasResetTicket } from '@/lib/passwordReset'
+import { afterPasswordNext, showPasswordForm, staffPasswordCopy } from '@/lib/passwordResetCore'
+import { hasVerifiedFactor } from '@/lib/adminMfa'
+import { ROLE_LABEL, type AdminRole } from '@/lib/adminAccessCore'
 
 // Replace a temporary password. The first screen an imported tutor or a newly
 // invited staff member sees.
@@ -32,21 +36,31 @@ export default async function PasswordPage({
         .maybeSingle()
     : { data: null }
 
-  if (profile && !profile.must_change_password) {
+  // PR-28 Part A: a reset or invite link opened in this browser always shows the
+  // form — before, a cleared must_change_password sent a staff member straight
+  // on to /admin, where the two-factor gate asked for a code instead.
+  const mustChange = !!profile?.must_change_password
+  const ticket = await hasResetTicket(session.user.id)
+  if (profile && !showPasswordForm({ mustChange, ticket })) {
     redirect(next ?? homeForRole(session.profile?.role))
   }
 
-  // An invited staff member arriving from their link is choosing a FIRST
-  // password, not replacing a temporary one somebody read to them — so the copy
-  // says what is actually happening rather than mentioning a password they never
-  // saw.
-  const isStaffInvite = profile?.role === 'admin'
-  const heading = isStaffInvite
-    ? 'Welcome to the TutorMint team'
-    : 'Choose your own password'
-  const subtext = isStaffInvite
-    ? `Set a password to finish setting up your ${['owner', 'partner'].includes((profile?.admin_role as string) ?? '') ? 'Project Manager' : ((profile?.admin_role as string) ?? 'staff').replace('_', ' ')} account. Once you do, you go straight to the admin panel.`
-    : 'You signed in with a temporary password that somebody else generated. Replace it now — it stops working once you do.'
+  // A staff member chooses a password, then goes to /admin, where the
+  // two-factor gate asks them to set it up or to enter their code.
+  const isStaff = profile?.role === 'admin' && !!profile?.admin_role
+  const staffCopy = isStaff
+    ? staffPasswordCopy({
+        firstPassword: mustChange,
+        hasFactor: await hasVerifiedFactor(session.user.id),
+        roleLabel: ROLE_LABEL[profile?.admin_role as AdminRole] ?? 'staff',
+      })
+    : null
+  const heading = staffCopy?.heading ?? (ticket && !mustChange ? 'Choose a new password' : 'Choose your own password')
+  const subtext =
+    staffCopy?.subtext ??
+    (ticket && !mustChange
+      ? 'Set a new password for your account. You will use it the next time you sign in.'
+      : 'You signed in with a temporary password that somebody else generated. Replace it now — it stops working once you do.')
 
   // An imported tutor goes on to claim their profile; anyone else (staff) goes
   // to their dashboard.
@@ -75,7 +89,7 @@ export default async function PasswordPage({
           <p className="text-xs leading-relaxed text-gray-500">{subtext}</p>
         </div>
 
-        <PasswordForm next={isImportedTutor ? '/tutor/claim' : (next ?? null)} />
+        <PasswordForm next={isImportedTutor ? '/tutor/claim' : isStaff ? afterPasswordNext({ isStaff, next: next ?? null, home: '/admin' }) : (next ?? null)} />
       </div>
       </div>
     </main>

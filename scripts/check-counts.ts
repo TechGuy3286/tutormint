@@ -19,13 +19,16 @@
  * day built fresh) against the Overview "Daily sign-up funnel" "Public page
  * visits" for Today, Yesterday and the Last 7 days: one counter, one number.
  * (Insights' "Unique visitors" is a different measure — reported only.)
+ * PR-28: "Paid" split by conversion credit — Paid, credited to staff + Paid,
+ * organic must equal Paid with no paid tutor left uncredited, and the target
+ * tracker's per-staff numbers must add up to the credited count.
  * Prints counts only — never a name, phone, email or id.
  *
  *   npm run check:counts
  */
 import { createAdminClient } from '@/lib/supabase/admin'
 import { withRunMemo } from '@/lib/runMemo'
-import { applicationDateCountsFresh, countsFor } from '@/lib/counts'
+import { applicationDateCountsFresh, countsFor, creditedPaidByStaff, uncreditedPaidRows } from '@/lib/counts'
 import { loadApplicationBoard, newApplicationsItems, overdueApplicationsItems } from '@/lib/applicationTracking'
 import { withDue } from '@/lib/applicationsPagingCore'
 import { isNewUnseenApplication } from '@/lib/applicationFollowUpCore'
@@ -129,6 +132,19 @@ async function main() {
       // The stored Insights days (cache) — reported, never a failure.
       const storedDiff = compareSources([{ screen: 'fresh', values: insightValues(fresh) }, { screen: 'stored', values: insightValues(stored) }])
       console.log(`  stored Insights days: ${stored.builtDays}/${stored.totalDays} at the current version · ${storedDiff.length === 0 ? 'same as fresh' : `${storedDiff.length} count(s) still being rebuilt: ${storedDiff.map((d) => `${COUNT_DEFS[d.key].label} stored ${d.values[1]?.value} vs ${d.values[0]?.value}`).join('; ')}`}`)
+      // PR-28: the conversion credit — every paid tutor is credited once
+      // (to a staff member or Organic), and the tracker's per-staff numbers
+      // add up to "Paid, credited to staff".
+      {
+        const [byStaff, uncredited] = await Promise.all([creditedPaidByStaff(span), uncreditedPaidRows(span)])
+        const trackerSum = [...byStaff.values()].reduce((n, rows) => n + rows.length, 0)
+        const splitOk = ref.paid_credited + ref.paid_organic + uncredited.length === ref.paid_fee
+        const ok = splitOk && uncredited.length === 0 && trackerSum === ref.paid_credited
+        if (!ok) failed++
+        console.log(
+          `  Paid split (PR-28)           credited ${ref.paid_credited} + organic ${ref.paid_organic} + no credit yet ${uncredited.length} = Paid ${ref.paid_fee} · tracker staff total ${trackerSum} ${ok ? 'MATCH' : '✗ MISMATCH'}`,
+        )
+      }
       // PR-22: page visits — the same counter on both pages.
       if (fw) {
         const overviewVisits = fw.steps.find((s) => s.key === 'visits')?.count ?? 0
