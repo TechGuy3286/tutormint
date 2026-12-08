@@ -304,7 +304,8 @@
     "test:pr26": "tsx --test scripts/test-pr26.ts",
     "test:pr27": "tsx --test scripts/test-pr27.ts",
     "test:pr28": "tsx --test scripts/test-pr28.ts",
-    "test:pr29": "tsx --conditions=react-server --test scripts/test-pr29.ts"
+    "test:pr29": "tsx --conditions=react-server --test scripts/test-pr29.ts",
+    "test:pr30": "tsx --conditions=react-server --test scripts/test-pr30.ts"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.0",

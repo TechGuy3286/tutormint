@@ -33,6 +33,7 @@ import { markNotInterested, liveMark } from '@/lib/followUpDismissals'
 import { DOCS_PATH, STAGE_LABEL, type FollowStage } from '@/lib/tutorPipelineCore'
 import type { PipeCard } from '@/lib/tutorPipelineCardCore'
 import { claimNextSession, holdsMember, heldByOther, liveOnIt, releaseSession } from '@/lib/memberClaims'
+import { inJoined, joinedSpan, matchesListSearch, NO_FOLLOW_FILTER, sortByJoined, type FollowFilter } from '@/lib/joinedFilterCore'
 import {
   daysSince,
   firstInQueue,
@@ -128,24 +129,28 @@ function numberFor(f: Facts): string | null {
   return f.phoneVerifiedAt || isStuck(f) ? f.phone : null
 }
 
-/** The stage's queue, in order (ids only). */
-export async function modeQueue(actor: AdminActor, stage: FollowStage, nowMs = Date.now()): Promise<{ ids: string[]; stuck: Set<string> }> {
+/** The stage's queue, in order (ids only). PR-30: `filter` narrows it to the
+ *  People list on screen — Joined (sign-up window), the search — and Newest /
+ *  Oldest first replaces the usual order (lib/joinedFilterCore). */
+export async function modeQueue(actor: AdminActor, stage: FollowStage, nowMs = Date.now(), filter: FollowFilter = NO_FOLLOW_FILTER): Promise<{ ids: string[]; stuck: Set<string>; joinedAt: Map<string, string> }> {
   const admin = createAdminClient()
-  if (!admin) return { ids: [], stuck: new Set() }
+  if (!admin) return { ids: [], stuck: new Set(), joinedAt: new Map() }
   const rows = await pageAll((from, to) =>
     admin
       .from('admin_list_rows')
-      .select('member_id, tags, row')
+      .select('member_id, tags, row, search, digits')
       .eq('list', LIST)
       .eq('tags->>stage', stage)
       .eq('tags->>excluded', 'false')
       .order('member_id')
       .range(from, to),
   )
+  const span = filter.joined ? joinedSpan(filter.joined, nowMs) : null
   const cards = new Map<string, PipeCard>()
   for (const r of rows) {
     const tags = (r.tags ?? {}) as Record<string, unknown>
     if (tags.erase_req === true || tags.deleted === true) continue
+    if (!matchesListSearch(filter.q, { search: r.search as string | null, digits: r.digits as string | null })) continue
     const pipe = ((r.row ?? {}) as { pipe?: PipeCard }).pipe
     if (pipe) cards.set(r.member_id as string, pipe)
   }
@@ -157,6 +162,7 @@ export async function modeQueue(actor: AdminActor, stage: FollowStage, nowMs = D
     const f = facts.get(id)
     if (!f) continue
     if (cities && !cities.has(String(f.city ?? '').trim().toLowerCase())) continue
+    if (!inJoined(f.createdAt, span)) continue
     const ok = modeEligible(
       { stage: c.stage, section: c.section, notInterested: c.notInterested, paused: c.paused, noMobile: c.noMobile, retryAt: c.follow?.retryAt ?? null },
       { stage, hasNumber: !!numberFor(f), nowMs },
@@ -167,7 +173,8 @@ export async function modeQueue(actor: AdminActor, stage: FollowStage, nowMs = D
     cands.push({ id, createdAt: f.createdAt, city: f.city, stuck: s })
   }
   const open = new Map(await openByCity())
-  return { ids: modeOrder(cands, open, stage, nowMs).map((c) => c.id), stuck }
+  const ordered = sortByJoined(modeOrder(cands, open, stage, nowMs), filter.sort, (c) => c.createdAt)
+  return { ids: ordered.map((c) => c.id), stuck, joinedAt: new Map(ordered.map((c) => [c.id, c.createdAt])) }
 }
 
 async function cardFor(actor: AdminActor, memberId: string, stage: FollowStage, left: number, stuckIds: Set<string>): Promise<ModeCard | null> {
@@ -197,8 +204,8 @@ async function cardFor(actor: AdminActor, memberId: string, stage: FollowStage, 
 
 /** The next tutor for this staff member (held for 10 minutes), or null when
  *  the stage has nobody left. `skip` = tutors already passed this session. */
-export async function nextCard(actor: AdminActor, stage: FollowStage, skip: string[], first: string | null = null): Promise<ModeCard | null> {
-  const { ids, stuck } = await modeQueue(actor, stage)
+export async function nextCard(actor: AdminActor, stage: FollowStage, skip: string[], first: string | null = null, filter: FollowFilter = NO_FOLLOW_FILTER): Promise<ModeCard | null> {
+  const { ids, stuck } = await modeQueue(actor, stage, Date.now(), filter)
   const skipped = new Set(skip)
   // PR-29: My day's "Start follow-up" asks for one tutor first — only when
   // they are in this queue (due now, eligible); otherwise the usual order.

@@ -20,12 +20,14 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { pageAllIn, READ_CONCURRENCY } from '@/lib/pageAll'
 import { formatName } from '@/lib/formatName'
+import { loadActiveStaff } from '@/lib/activeStaff'
 import { rowsFor } from '@/lib/counts'
 import { todaySpan } from '@/lib/conversionCreditCore'
 import { loadStaffPerformance, type TrackerCard } from '@/lib/conversionCredit'
 import { liveOnIt } from '@/lib/memberClaims'
 import { modeQueue } from '@/lib/followUpMode'
 import { MODE_STAGES } from '@/lib/followUpModeCore'
+import { inJoined, joinedChipSpans, joinedSpan, NO_FOLLOW_FILTER, sortByJoined, type FollowFilter } from '@/lib/joinedFilterCore'
 import { followUpDue, type PipeCard } from '@/lib/tutorPipeline'
 import { STAGE_LABEL, isFollowStage, type FollowStage } from '@/lib/tutorPipelineCore'
 import { STATUS_FOLLOW_UP_SOURCE } from '@/lib/social/statusImageCore'
@@ -50,18 +52,15 @@ export type MyDay = {
   signups: SignupToday[]
   paid: PaidToday[]
   due: DueStage[]
+  /** PR-30: the Joined chips' numbers over the due tutors. */
+  joinedCounts: Record<string, number>
   performance: TrackerCard | null
 }
 
-/** Working staff (not former), for the picker and the id check. */
+/** Working staff for the picker and the id check — PR-30: the one shared list
+ *  (lib/activeStaff: not former, suspended or paused; the Team page's names). */
 async function loadStaffOptions(): Promise<(StaffOption & { adminRole: AdminRole })[]> {
-  const admin = createAdminClient()
-  if (!admin) return []
-  const { data } = await admin.from('profiles').select('id, full_name, admin_role, former_staff_at').eq('role', 'admin').not('admin_role', 'is', null)
-  return (data ?? [])
-    .filter((p) => !p.former_staff_at)
-    .map((p) => ({ id: p.id as string, name: formatName((p.full_name as string | null) ?? '') || 'Staff', adminRole: p.admin_role as AdminRole }))
-    .sort((a, b) => a.name.localeCompare(b.name))
+  return (await loadActiveStaff()).map((s) => ({ id: s.id, name: s.name, adminRole: s.adminRole as AdminRole }))
 }
 
 /** The stored People cards of these tutors (admin_list_rows people:tutor). */
@@ -155,21 +154,43 @@ export async function loadPaidToday(nowMs = Date.now()): Promise<PaidToday[]> {
   )
 }
 
-/** Follow-ups due now for this staff member — follow-up mode's own queues. */
-export async function loadDueNow(staff: AdminActor): Promise<DueStage[]> {
-  const queues = await Promise.all(MODE_STAGES.map(async (stage) => ({ stage, q: await modeQueue(staff, stage).catch(() => ({ ids: [] as string[], stuck: new Set<string>() })) })))
-  const firstIds = queues.flatMap((x) => x.q.ids.slice(0, DUE_SHOWN))
+/** Follow-ups due now for this staff member — follow-up mode's own queues.
+ *  PR-30: narrowed by the Joined filter (and Newest / Oldest first); the
+ *  Joined chips' numbers count the due tutors of every stage in each window. */
+export async function loadDueNow(staff: AdminActor, filter: FollowFilter = NO_FOLLOW_FILTER, nowMs = Date.now()): Promise<{ due: DueStage[]; joinedCounts: Record<string, number> }> {
+  const queues = await Promise.all(
+    MODE_STAGES.map(async (stage) => ({
+      stage,
+      q: await modeQueue(staff, stage, nowMs).catch(() => ({ ids: [] as string[], stuck: new Set<string>(), joinedAt: new Map<string, string>() })),
+    })),
+  )
+  const joinedCounts: Record<string, number> = {}
+  for (const w of joinedChipSpans(filter.joined, nowMs)) {
+    const span = { start: Date.parse(w.since), end: Date.parse(w.until) }
+    joinedCounts[w.key] = queues.reduce((n, { q }) => n + q.ids.filter((id) => inJoined(q.joinedAt.get(id), span)).length, 0)
+  }
+  const span = filter.joined ? joinedSpan(filter.joined, nowMs) : null
+  const lists = queues.map(({ stage, q }) => ({
+    stage,
+    ids: sortByJoined(
+      q.ids.filter((id) => inJoined(q.joinedAt.get(id), span)),
+      filter.sort,
+      (id) => q.joinedAt.get(id),
+    ),
+  }))
+  const firstIds = lists.flatMap((x) => x.ids.slice(0, DUE_SHOWN))
   const people = await namesAndCities(firstIds)
-  return queues.map(({ stage, q }) => ({
+  const due = lists.map(({ stage, ids }) => ({
     stage,
     label: STAGE_LABEL[stage],
-    count: q.ids.length,
-    first: q.ids.slice(0, DUE_SHOWN).map((id) => ({ id, name: people.get(id)?.name ?? 'Tutor' })),
+    count: ids.length,
+    first: ids.slice(0, DUE_SHOWN).map((id) => ({ id, name: people.get(id)?.name ?? 'Tutor' })),
   }))
+  return { due, joinedCounts }
 }
 
 /** The whole page for `viewer`, showing `requested`'s day when allowed. */
-export async function loadMyDay(viewer: AdminActor, requested: string | null, nowMs = Date.now()): Promise<MyDay> {
+export async function loadMyDay(viewer: AdminActor, requested: string | null, nowMs = Date.now(), filter: FollowFilter = NO_FOLLOW_FILTER): Promise<MyDay> {
   const [options, grant] = await Promise.all([loadStaffOptions(), loadAllRowsStaff()])
   const mayPick = mayPickStaff(viewer, grant)
   const staffId = myDayStaffId(viewer, requested, mayPick, new Set(options.map((o) => o.id)))
@@ -178,7 +199,7 @@ export async function loadMyDay(viewer: AdminActor, requested: string | null, no
   const [signups, paid, due, performance] = await Promise.all([
     loadSignupsToday(viewer.id, nowMs),
     loadPaidToday(nowMs),
-    loadDueNow(staffActor),
+    loadDueNow(staffActor, filter, nowMs),
     loadStaffPerformance(viewer.adminRole, staffId, nowMs),
   ])
   return {
@@ -187,7 +208,8 @@ export async function loadMyDay(viewer: AdminActor, requested: string | null, no
     staffOptions: mayPick ? options.map(({ id, name }) => ({ id, name })) : [],
     signups,
     paid,
-    due,
+    due: due.due,
+    joinedCounts: due.joinedCounts,
     performance,
   }
 }

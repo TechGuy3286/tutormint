@@ -50,7 +50,7 @@ const NOT_WORKING = 'This is not working right now. Please try again in a few mi
 
 // ------------------------------------------------------------------- reads --
 
-type FuRow = {
+export type FuRow = {
   id: string
   application_id: string
   stage: string
@@ -72,6 +72,12 @@ export async function loadFollowUps(admin: Admin, applicationIds: string[]): Pro
       .order('id')
       .range(from, to),
   )
+  return followUpsFromRows(rows)
+}
+
+/** PR-30: the same map from rows already read (not undone, ordered by id) —
+ *  the Applications board reads them in its one database call. */
+export function followUpsFromRows(rows: readonly FuRow[]): Map<string, FollowUpRecord[]> {
   const out = new Map<string, FollowUpRecord[]>()
   for (const r of rows) {
     if (!isStage(r.stage)) continue
@@ -91,6 +97,8 @@ export async function loadFollowUps(admin: Admin, applicationIds: string[]): Pro
 }
 
 type ParentContact = { name: string | null; raw: string | null }
+export type ContactRow = { job_id: string; contact_name: string | null; contact_phone: string | null; contact_whatsapp: string | null }
+export type ParentRow = { id: string; full_name: string | null; phone_number: string | null; whatsapp: string | null; is_team_account: boolean | null }
 
 /** Each tuition's parent contact, as staff see it: the real parent recorded
  *  with a team-posted tuition, else the account that posted it. */
@@ -100,14 +108,22 @@ export async function parentContacts(admin: Admin, jobIds: string[]): Promise<Ma
   )
   const parentIds = [...new Set(jobs.map((j) => j.parent_id).filter((v): v is string => !!v))]
   const [contacts, parents] = await Promise.all([
-    pageAllIn<{ job_id: string; contact_name: string | null; contact_phone: string | null; contact_whatsapp: string | null }, string>(jobIds, (ids, from, to) =>
+    pageAllIn<ContactRow, string>(jobIds, (ids, from, to) =>
       admin.from('job_contacts').select('job_id, contact_name, contact_phone, contact_whatsapp').in('job_id', ids).order('job_id').range(from, to),
     ),
-    pageAllIn<{ id: string; full_name: string | null; phone_number: string | null; whatsapp: string | null; is_team_account: boolean | null }, string>(
-      parentIds,
-      (ids, from, to) => admin.from('profiles').select('id, full_name, phone_number, whatsapp, is_team_account').in('id', ids).order('id').range(from, to),
+    pageAllIn<ParentRow, string>(parentIds, (ids, from, to) =>
+      admin.from('profiles').select('id, full_name, phone_number, whatsapp, is_team_account').in('id', ids).order('id').range(from, to),
     ),
   ])
+  return parentContactsFromRows(jobs, contacts, parents)
+}
+
+/** PR-30: the same map from rows already read. */
+export function parentContactsFromRows(
+  jobs: readonly { id: string; parent_id: string | null }[],
+  contacts: readonly ContactRow[],
+  parents: readonly ParentRow[],
+): Map<string, ParentContact> {
   const contactBy = new Map(contacts.map((c) => [c.job_id, c]))
   const parentBy = new Map(parents.map((p) => [p.id, p]))
   const out = new Map<string, ParentContact>()

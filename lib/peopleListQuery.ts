@@ -32,6 +32,7 @@ import {
 import { REUPLOADED_LABEL } from '@/lib/tutorPipelineCardCore'
 import { isSignupWindow, type SignupWindow } from '@/lib/staffOutreachCore'
 import { pickChips } from '@/lib/cardGridPagingCore'
+import { joinedSpan, listOrderFor, parseJoined, parseSort, type JoinedSel, type JoinSort } from '@/lib/joinedFilterCore'
 
 type Sp = Record<string, string | string[] | undefined>
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
@@ -50,9 +51,12 @@ export type PeopleListQuery = {
   since: string | null
   until: string | null
   q: string
-  order: 'pos' | 'sort_asc'
+  order: 'pos' | 'sort_asc' | 'joined_desc' | 'joined_asc'
   /** The chip rows as admin_list_page takes them. */
   rowQuery: { param: string; value: string }[]
+  /** PR-30: the Joined filter (null = any time; never with ?signed) and the sort. */
+  joined: JoinedSel | null
+  sort: JoinSort | null
 }
 
 /** The list a Tutors or Parents tab shows for this address. */
@@ -136,6 +140,11 @@ export function peopleListQuery(
   const signedRaw = one(sp.signed)
   const signed: SignupWindow | null = isTutors && isSignupWindow(signedRaw) ? signedRaw : null
   const range = signed ? windowRange(signed, opts.nowMs ?? Date.now()) : null
+  // PR-30 Part C: Joined (Pakistan days, the lib/counts windows) narrows the
+  // list like the sign-up day does; the Overview's ?signed day wins when both.
+  const joined = signed ? null : parseJoined(sp)
+  const joinedRange = joined ? joinedSpan(joined, opts.nowMs ?? Date.now()) : null
+  const sort = parseSort(sp)
   const view = showErase ? 'erase' : opts.showDeleted ? 'deleted' : showAll ? 'all' : 'real'
   const fixed: Record<string, unknown> = {
     ...peopleFixed(view),
@@ -148,8 +157,10 @@ export function peopleListQuery(
   // A numbered follow-up chip lists soonest due first; Waiting oldest upload first.
   // Approved, fee pending keeps the stored order in every chip: newest approval
   // first, contacted in the last 3 days at the bottom (owner, 15 Nov 2026).
-  const order: 'pos' | 'sort_asc' =
+  const stageOrder: 'pos' | 'sort_asc' =
     isTutors && ((followRow && sel.fu !== 'not' && sel.stage !== 'approved') || sel.stage === 'waiting') ? 'sort_asc' : 'pos'
+  // PR-30: Newest / Oldest first (sign-up time) replaces the stage's order.
+  const order = listOrderFor(sort) ?? stageOrder
   return {
     list: peopleList(isTutors ? 'tutor' : 'parent'),
     isTutors,
@@ -161,16 +172,18 @@ export function peopleListQuery(
     signed,
     view,
     fixed,
-    since: range?.since ?? null,
-    until: range?.until ?? null,
+    since: range?.since ?? (joinedRange ? new Date(joinedRange.start).toISOString() : null),
+    until: range?.until ?? (joinedRange ? new Date(joinedRange.end).toISOString() : null),
     q,
     order,
     rowQuery: rows.map((r) => ({ param: r.sqlParam ?? r.param, value: sel[r.param] ?? r.options[0].key })),
+    joined,
+    sort,
   }
 }
 
 /** The address keys a People list depends on — carried onto Export CSV. */
-export const PEOPLE_LIST_KEYS = ['tab', 'all', 'deleted', 'erase', 'ni', 'signed', 'stage', 'plan', 'fu', 'posted', 'pv', 'q'] as const
+export const PEOPLE_LIST_KEYS = ['tab', 'all', 'deleted', 'erase', 'ni', 'signed', 'stage', 'plan', 'fu', 'posted', 'pv', 'q', 'joined', 'jfrom', 'jto', 'sort'] as const
 
 /** The Export CSV link for the list on screen: the same address keys, nothing else. */
 export function peopleExportHref(tab: 'tutors' | 'parents' | 'staff', sp: Sp): string {

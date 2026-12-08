@@ -1,18 +1,14 @@
 import { permanentRedirect } from 'next/navigation'
-import { loadAvatarFacts } from '@/lib/memberAvatars'
 
 import { requireAdminRole, roleSatisfies, SCREEN_ACCESS } from '@/lib/adminAuth'
-import { loadApplicationBoard } from '@/lib/applicationTracking'
-import { loadForwardBoard } from '@/lib/applicantForwards'
+import { loadApplicationsPage } from '@/lib/applicationsPage'
 import { legacyApplicationsHref, parseStaffFilter, parseStageFilter } from '@/lib/applicationStageCore'
 import { seesAllRows } from '@/lib/staffAllRows'
 import { shownCount } from '@/lib/adminPagingCore'
 import { applicationsView, parseAppsDate, parseAppsTab } from '@/lib/applicationsPagingCore'
-import { applicationDateCounts } from '@/lib/counts'
 import HowThisWorks from '@/components/admin/HowThisWorks'
 
 import ApplicationsClient from './ApplicationsClient'
-import { loadAppTemplates, loadSupportWhatsApp } from '@/lib/applicationTemplates'
 
 // Tuitions → Applications (owner, 22 Oct 2026; Applications v3).
 //   - two tabs: "To do" (the next follow-up is due) and "Sent" (followed up,
@@ -47,17 +43,15 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
   if (sp.view === 'forward' || sp.fwd) permanentRedirect(legacyApplicationsHref(sp))
   const actor = await requireAdminRole(...SCREEN_ACCESS.applicantForwards)
   const now = Date.now()
-  const [board, forward, templates, supportDisplay, dateCounts] = await Promise.all([
-    loadApplicationBoard(),
-    loadForwardBoard(),
-    loadAppTemplates(),
-    loadSupportWhatsApp(),
-    applicationDateCounts(now).catch(() => null),
+  // PR-30 Part D: one parallel step (lib/applicationsPage). PR-12: an account
+  // with the "every row" grant opens on All, like the Owner. PR-04: tutor
+  // pictures (the default + No photo tag when none) come with the board.
+  const [{ board, forward, templates, supportDisplay, dateCounts }, allRows] = await Promise.all([
+    loadApplicationsPage(now),
+    seesAllRows(actor, SCREEN_ACCESS.applicationsAll),
   ])
-  // PR-12: an account with the "every row" grant opens on All, like the Owner.
-  const staffFilter = parseStaffFilter(sp.staff, actor, await seesAllRows(actor, SCREEN_ACCESS.applicationsAll))
-  // PR-04: tutor pictures (the default + No photo tag when none).
-  const avatars = await loadAvatarFacts(board.rows.map((r) => r.tutorId))
+  const staffFilter = parseStaffFilter(sp.staff, actor, allRows)
+  const avatars = board.avatars
   const stageFilter = parseStageFilter(sp.show)
   const tab = parseAppsTab(sp.tab)
   const date = parseAppsDate(sp.date)

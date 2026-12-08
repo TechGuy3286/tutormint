@@ -20,7 +20,7 @@ import 'server-only'
 import { cache } from 'react'
 
 import { createAdminClient } from '@/lib/supabase/admin'
-import { pageAll, pageAllIn } from '@/lib/pageAll'
+import { pageAll, pageAllIn, READ_CONCURRENCY } from '@/lib/pageAll'
 import { logAdminAction } from '@/lib/auditLog'
 import { advanceForwarded } from '@/lib/applicationTracking'
 import { recordForwardFollowUps } from '@/lib/applicationFollowUps'
@@ -98,29 +98,37 @@ const EMPTY: ForwardBoard = {
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
 
+type ForwardBase = {
+  apps: { job_id: string; tutor_id: string; created_at: string; withdrawn_at: string | null }[]
+  access: { job_id: string; tutor_id: string; created_at: string }[]
+  reveals: { job_contact_id: string | null; tutor_id: string; created_at: string }[]
+  hidden: string[]
+}
+type ForwardFeeRow = { id: string; verified_fee_paid_at: string | null }
+type ForwardFlags = { id: string; is_suspended: boolean | null; is_banned: boolean | null; hidden_from_public: boolean | null; is_test_name: boolean | null; is_seed: boolean | null }
+type ForwardRaw = { job_id: string; tutor_ids: string[] | null; created_at: string; staff_name: string | null; channel: string }
+type OutcomeRaw = { job_id: string; outcome: OutcomeKind; tutor_id: string | null; note: string | null; created_at: string; staff_name: string | null }
+type ForwardBundle = ForwardBase & { tutors: ForwardFeeRow[]; profiles: ForwardFlags[]; forwards: ForwardRaw[]; outcomes: OutcomeRaw[] }
+
+/** PR-30 Part D: every input in ONE database call (admin_forward_inputs,
+ *  migration 252), in the orders the step-by-step reads used. Null when the
+ *  call is not available — then the old reads run. */
+async function readForwardBundle(admin: Admin): Promise<ForwardBundle | null> {
+  try {
+    const { data, error } = await admin.rpc('admin_forward_inputs')
+    if (error || !data || !Array.isArray((data as ForwardBundle).apps)) return null
+    return data as ForwardBundle
+  } catch {
+    return null
+  }
+}
+
 /** Interest events + the paid set + forwards + outcomes: the inputs to the rules. */
-async function loadInputs(admin: Admin) {
-  const [apps, access, reveals, hiddenRows] = await Promise.all([
-    pageAll<{ job_id: string; tutor_id: string; created_at: string; withdrawn_at: string | null }>((from, to) =>
-      admin.from('applications').select('job_id, tutor_id, created_at, withdrawn_at').order('id').range(from, to),
-    ),
-    pageAll<{ job_id: string; tutor_id: string; created_at: string }>((from, to) =>
-      admin.from('tuition_access').select('job_id, tutor_id, created_at').order('created_at').order('tutor_id').order('job_id').range(from, to),
-    ),
-    pageAll<{ job_contact_id: string | null; tutor_id: string; created_at: string }>((from, to) =>
-      admin
-        .from('contact_reveals')
-        .select('job_contact_id, tutor_id, created_at')
-        .not('job_contact_id', 'is', null)
-        .order('created_at')
-        .order('tutor_id')
-        .range(from, to),
-    ),
-    // Tuitions hidden with their parent's account (owner, 24 Oct 2026) are
-    // never forwarded: they leave the board and its badge.
-    pageAll<{ id: string }>((from, to) => admin.from('jobs').select('id').eq('status', 'hidden').order('id').range(from, to)),
-  ])
-  const hiddenJobs = new Set(hiddenRows.map((h) => h.id))
+async function loadInputs(admin: Admin, stepwise = false) {
+  const bundle = stepwise ? null : await readForwardBundle(admin)
+  const base: ForwardBase = bundle ?? (await readForwardBase(admin))
+  const hiddenJobs = new Set(base.hidden)
+  const { apps, access, reveals } = base
 
   const applied = new Set<string>()
   const events: InterestEvent[] = []
@@ -140,28 +148,25 @@ async function loadInputs(admin: Admin) {
   }
 
   const tutorIds = [...new Set(events.map((e) => e.tutorId))]
-  const [tutorRows, profileRows] = await Promise.all([
-    pageAllIn<{ id: string; verified_fee_paid_at: string | null }, string>(tutorIds, (ids, from, to) =>
-      admin.from('tutor_profiles').select('id, verified_fee_paid_at').in('id', ids).order('id').range(from, to),
-    ),
-    pageAllIn<{ id: string; is_suspended: boolean | null; is_banned: boolean | null; hidden_from_public: boolean | null; is_test_name: boolean | null; is_seed: boolean | null }, string>(
-      tutorIds,
-      (ids, from, to) => admin.from('profiles').select('id, is_suspended, is_banned, hidden_from_public, is_test_name, is_seed').in('id', ids).order('id').range(from, to),
-    ),
-  ])
+  const want = new Set(tutorIds)
+  const [tutorRows, profileRows, fwd, out] = bundle
+    ? [bundle.tutors.filter((t) => want.has(t.id)), bundle.profiles.filter((p) => want.has(p.id)), bundle.forwards, bundle.outcomes]
+    : await Promise.all([
+        pageAllIn<ForwardFeeRow, string>(tutorIds, (ids, from, to) => admin.from('tutor_profiles').select('id, verified_fee_paid_at').in('id', ids).order('id').range(from, to)),
+        pageAllIn<ForwardFlags, string>(tutorIds, (ids, from, to) =>
+          admin.from('profiles').select('id, is_suspended, is_banned, hidden_from_public, is_test_name, is_seed').in('id', ids).order('id').range(from, to),
+        ),
+        pageAll<ForwardRaw>((from, to) =>
+          admin.from('applicant_forwards').select('job_id, tutor_ids, created_at, staff_name, channel').is('undone_at', null).order('created_at').order('id').range(from, to),
+        ),
+        pageAll<OutcomeRaw>((from, to) =>
+          admin.from('applicant_forward_outcomes').select('job_id, outcome, tutor_id, note, created_at, staff_name').order('created_at').order('id').range(from, to),
+        ),
+      ])
   const blocked = new Set(
     profileRows.filter((p) => p.is_suspended || p.is_banned || p.hidden_from_public || p.is_test_name || p.is_seed).map((p) => p.id),
   )
   const paid = new Set(tutorRows.filter((t) => !!t.verified_fee_paid_at && !blocked.has(t.id)).map((t) => t.id))
-
-  const [fwd, out] = await Promise.all([
-    pageAll<{ job_id: string; tutor_ids: string[] | null; created_at: string; staff_name: string | null; channel: string }>((from, to) =>
-      admin.from('applicant_forwards').select('job_id, tutor_ids, created_at, staff_name, channel').is('undone_at', null).order('created_at').order('id').range(from, to),
-    ),
-    pageAll<{ job_id: string; outcome: OutcomeKind; tutor_id: string | null; note: string | null; created_at: string; staff_name: string | null }>((from, to) =>
-      admin.from('applicant_forward_outcomes').select('job_id, outcome, tutor_id, note, created_at, staff_name').order('created_at').order('id').range(from, to),
-    ),
-  ])
   const forwards: ForwardRow[] = fwd.map((f) => ({
     jobId: f.job_id,
     tutorIds: f.tutor_ids ?? [],
@@ -180,8 +185,25 @@ async function loadInputs(admin: Admin) {
   return { events, paid, forwards, outcomes }
 }
 
-async function loadStates(admin: Admin) {
-  const inputs = await loadInputs(admin)
+/** The step-by-step reads (PR-29's path) — the fallback. */
+async function readForwardBase(admin: Admin): Promise<ForwardBase> {
+  const [apps, access, reveals, hiddenRows] = await Promise.all([
+    pageAll<ForwardBase['apps'][number]>((from, to) => admin.from('applications').select('job_id, tutor_id, created_at, withdrawn_at').order('id').range(from, to)),
+    pageAll<ForwardBase['access'][number]>((from, to) =>
+      admin.from('tuition_access').select('job_id, tutor_id, created_at').order('created_at').order('tutor_id').order('job_id').range(from, to),
+    ),
+    pageAll<ForwardBase['reveals'][number]>((from, to) =>
+      admin.from('contact_reveals').select('job_contact_id, tutor_id, created_at').not('job_contact_id', 'is', null).order('created_at').order('tutor_id').range(from, to),
+    ),
+    // Tuitions hidden with their parent's account (owner, 24 Oct 2026) are
+    // never forwarded: they leave the board and its badge.
+    pageAll<{ id: string }>((from, to) => admin.from('jobs').select('id').eq('status', 'hidden').order('id').range(from, to)),
+  ])
+  return { apps, access, reveals, hidden: hiddenRows.map((h) => h.id) }
+}
+
+async function loadStates(admin: Admin, stepwise = false) {
+  const inputs = await loadInputs(admin, stepwise)
   const states = buildForwardStates({ ...inputs, nowMs: Date.now() })
   return { ...inputs, states }
 }
@@ -199,33 +221,55 @@ export const applicantsToForwardCount = cache(async (): Promise<number> => {
 })
 
 /** Everything the screen shows. */
-export async function loadForwardBoard(): Promise<ForwardBoard> {
+/** `stepwise` reads the inputs the old way (scripts/time-applications.ts). */
+export async function loadForwardBoard(opts: { stepwise?: boolean } = {}): Promise<ForwardBoard> {
   const admin = createAdminClient()
   if (!admin) return EMPTY
-  const { events, paid, states } = await loadStates(admin)
+  const { events, paid, states } = await loadStates(admin, !!opts.stepwise)
   if (states.length === 0) return { ...EMPTY, counts: forwardCounts(states, events, paid) }
 
   const jobIds = states.map((s) => s.jobId)
   const tutorIds = [...new Set(states.flatMap((s) => s.tutors.map((t) => t.tutorId)))]
 
-  const [jobs, jobSubjects, contacts, tutors, tutorProfiles, tutorSubjects, subs, verifiedOk, tables, tpl] = await Promise.all([
+  // PR-30: the parents are read as soon as the tuitions arrive, beside the
+  // other reads (they waited for all of them before).
+  const [{ jobs, parents }, jobSubjects, contacts, tutors, tutorProfiles, tutorSubjects, subs, verifiedOk, tables, tpl] = await Promise.all([
     pageAllIn<Record<string, unknown>, string>(jobIds, (ids, from, to) =>
       admin.from('jobs').select('id, ref_id, title, class_level, city, area, status, pause_source, created_at, parent_id, public_slug').in('id', ids).order('id').range(from, to),
-    ),
+      100,
+      READ_CONCURRENCY,
+    ).then(async (jobs) => {
+      const parentIds = [...new Set(jobs.map((j) => j.parent_id as string).filter(Boolean))]
+      const parents = await pageAllIn<{ id: string; full_name: string | null; phone_number: string | null; whatsapp: string | null; is_team_account: boolean | null }, string>(
+        parentIds,
+        (ids, from, to) => admin.from('profiles').select('id, full_name, phone_number, whatsapp, is_team_account').in('id', ids).order('id').range(from, to),
+      )
+      return { jobs, parents }
+    }),
     pageAllIn<{ job_id: string; master_id: number }, string>(jobIds, (ids, from, to) =>
       admin.from('job_subjects').select('job_id, master_id').in('job_id', ids).order('job_id').order('master_id').range(from, to),
+      100,
+      READ_CONCURRENCY,
     ),
     pageAllIn<{ job_id: string; contact_name: string | null; contact_phone: string | null; contact_whatsapp: string | null }, string>(jobIds, (ids, from, to) =>
       admin.from('job_contacts').select('job_id, contact_name, contact_phone, contact_whatsapp').in('job_id', ids).order('job_id').range(from, to),
+      100,
+      READ_CONCURRENCY,
     ),
     pageAllIn<{ id: string; full_name: string | null; avatar_url: string | null; profile_pic_status: string | null }, string>(tutorIds, (ids, from, to) =>
       admin.from('profiles').select('id, full_name, avatar_url, profile_pic_status').in('id', ids).order('id').range(from, to),
+      100,
+      READ_CONCURRENCY,
     ),
     pageAllIn<{ id: string; slug: string | null; city: string | null; area: string | null; gender: string | null; experience_years: number | null; show_avatar: boolean | null }, string>(tutorIds, (ids, from, to) =>
       admin.from('tutor_profiles').select('id, slug, city, area, gender, experience_years, show_avatar').in('id', ids).order('id').range(from, to),
+      100,
+      READ_CONCURRENCY,
     ),
     pageAllIn<{ tutor_id: string; master_id: number }, string>(tutorIds, (ids, from, to) =>
       admin.from('tutor_subjects').select('tutor_id, master_id').in('tutor_id', ids).order('tutor_id').order('master_id').range(from, to),
+      100,
+      READ_CONCURRENCY,
     ),
     pageAllIn<{ user_id: string; plan_code: string }, string>(tutorIds, (ids, from, to) =>
       admin
@@ -237,6 +281,8 @@ export async function loadForwardBoard(): Promise<ForwardBoard> {
         .order('user_id')
         .order('plan_code')
         .range(from, to),
+      100,
+      READ_CONCURRENCY,
     ),
     loadVerifiedBadgeOk(tutorIds),
     fetchTaxonomyTables(admin),
@@ -252,11 +298,6 @@ export async function loadForwardBoard(): Promise<ForwardBoard> {
   const tutorSubjectIds = new Map<string, number[]>()
   for (const r of tutorSubjects) tutorSubjectIds.set(r.tutor_id, [...(tutorSubjectIds.get(r.tutor_id) ?? []), r.master_id])
 
-  const parentIds = [...new Set(jobs.map((j) => j.parent_id as string).filter(Boolean))]
-  const parents = await pageAllIn<{ id: string; full_name: string | null; phone_number: string | null; whatsapp: string | null; is_team_account: boolean | null }, string>(
-    parentIds,
-    (ids, from, to) => admin.from('profiles').select('id, full_name, phone_number, whatsapp, is_team_account').in('id', ids).order('id').range(from, to),
-  )
   const parentBy = new Map(parents.map((p) => [p.id, p]))
   const contactBy = new Map(contacts.map((c) => [c.job_id, c]))
   const jobBy = new Map(jobs.map((j) => [j.id as string, j]))

@@ -15,6 +15,7 @@ import 'server-only'
 // Ids, names of staff and times only; never a phone, email or message.
 
 import { createAdminClient } from '@/lib/supabase/admin'
+import { isActiveStaff } from '@/lib/activeStaff'
 import { logAdminAction } from '@/lib/auditLog'
 import { formatName } from '@/lib/formatName'
 import type { AdminActor } from '@/lib/adminAuth'
@@ -107,8 +108,8 @@ export async function reassignOnIt(actor: AdminActor, memberId: string, staffId:
   if (actor.adminRole !== 'owner') return { ok: false, status: 403, error: 'Only the Owner can change who is on it.' }
   const admin = createAdminClient()
   if (!admin) return { ok: false, status: 503, error: BUSY }
-  const { data: staff } = await admin.from('profiles').select('role, admin_role, is_suspended').eq('id', staffId).maybeSingle()
-  if (!staff || staff.role !== 'admin' || !staff.admin_role || staff.is_suspended) return { ok: false, status: 400, error: 'Choose a working staff member.' }
+  // PR-30: working staff only (never former, suspended or paused staff).
+  if (!(await isActiveStaff(staffId, admin))) return { ok: false, status: 400, error: 'Choose a working staff member.' }
   const current = (await liveOnIt([memberId])).get(memberId)
   const now = new Date().toISOString()
   if (current) {

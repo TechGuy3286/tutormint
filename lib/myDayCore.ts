@@ -13,7 +13,7 @@
 // Owner's private realistic target is shown to the Owner only.
 
 import type { FollowStage, PipeStage } from '@/lib/tutorPipelineCore'
-import type { PeriodFigures, TrackerList } from '@/lib/conversionCreditCore'
+import { perfDelta, type ComparedPeriod, type DeltaTone, type PerfDelta, type PeriodFigures, type TrackerList } from '@/lib/conversionCreditCore'
 
 export const MY_DAY_PATH = '/admin/my-day'
 
@@ -101,6 +101,17 @@ export function perfCell(f: PeriodFigures, key: PerfRowKey): { n: number | null;
   const n = key === 'followUps' ? f.followUps : key === 'tutorsFollowed' ? f.tutorsFollowed : f.paid
   return { n, text: String(n) }
 }
+
+/** PR-30: the difference under a compared cell (Today vs yesterday, This week
+ *  vs last week, This month vs last month — lib/conversionCreditCore
+ *  perfDelta). Conversion in percentage points; null when a rate is missing. */
+export function perfCellDelta(cur: PeriodFigures, prev: PeriodFigures, key: PerfRowKey, period: ComparedPeriod): PerfDelta {
+  return perfDelta(perfCell(cur, key).n, perfCell(prev, key).n, period, key === 'conversion')
+}
+
+/** Green when better, red when worse, grey when equal (all AA on white —
+ *  scripts/contrast-check.ts). */
+export const DELTA_CLASS: Record<DeltaTone, string> = { up: 'text-tm-green-deep', down: 'text-tm-red', same: 'text-gray-600' }
 
 /** The page's own list link: the credits list, back to My day. */
 export function perfListHref(staffId: string, list: TrackerList, month: string): string {

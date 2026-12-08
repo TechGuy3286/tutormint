@@ -26,14 +26,18 @@ import type { AdminActor } from '@/lib/adminAuth'
 import { formatName } from '@/lib/formatName'
 import { deletedUserLine } from '@/lib/deletedUserCore'
 import { formerStaffName } from '@/lib/formerStaffCore'
+import { loadActiveStaff } from '@/lib/activeStaff'
 import { isHiddenTuition, NO_LONGER_AVAILABLE_STAFF } from '@/lib/hiddenTuitionCore'
 import { maskMobile } from '@/lib/smsHealthCore'
 import { tuitionPath } from '@/lib/slugs'
 import { maskTuitionText } from '@/lib/maskTuition'
-import { loadSocialEligibleTutors } from '@/lib/social/eligibility'
+import { loadSocialEligibleAmong, loadSocialEligibleTutors } from '@/lib/social/eligibility'
 import { normalisePkMobile } from '@/lib/phone'
-import { loadFollowUps, parentContacts } from '@/lib/applicationFollowUps'
-import { consentFor } from '@/lib/tuitionConsent'
+import { followUpsFromRows, loadFollowUps, parentContacts, parentContactsFromRows, type ContactRow, type FuRow, type ParentRow } from '@/lib/applicationFollowUps'
+import { consentFor, consentFromRows } from '@/lib/tuitionConsent'
+import type { ConsentRecord } from '@/lib/tuitionConsentCore'
+import { avatarFactsFromRows, loadAvatarFacts } from '@/lib/memberAvatars'
+import type { AdminAvatarFacts } from '@/lib/adminAvatarCore'
 import { consentLabel, isRecorded } from '@/lib/tuitionConsentCore'
 import { dueState, isNewUnseenApplication, todoBadgeCount, type FollowUpRecord } from '@/lib/applicationFollowUpCore'
 import {
@@ -93,41 +97,57 @@ async function loadCounted(admin: Admin, jobIds?: string[]) {
     : await pageAll<AppRow>((from, to) => admin.from('applications').select(APP_COLS).order('id').range(from, to))
   const live = apps.filter((a) => !a.withdrawn_at && a.job_id)
   const tutorIds = [...new Set(live.map((a) => a.tutor_id))]
-  const flags = await pageAllIn<TutorFlags, string>(tutorIds, (ids, from, to) =>
-    admin.from('profiles').select(FLAG_COLS).in('id', ids).order('id').range(from, to),
-  )
-  const flagBy = new Map(flags.map((f) => [f.id, f]))
-  // PR-19 (owner, 23 Nov 2026): a tutor with a SCHEDULED erase is out of the
-  // board, its badges and the Overview to-do — the People rule
-  // (erase_requested) that lib/counts uses, so the date chips and the board
-  // agree. Nothing is changed in the database; a cancelled erase brings the
-  // applications back on the next load. PR-24 (owner): an erased ('done')
-  // tutor is out too (applicantExcluded reads erased_at) — their applications
-  // are history only, on the tuition's own admin page, never To do or a count.
-  const eraseScheduled = new Set(
-    (
-      await pageAllIn<{ id: string; member_id: string }, string>(tutorIds, (ids, from, to) =>
-        admin.from('account_erasures').select('id, member_id').in('status', ['scheduled', 'failed']).in('member_id', ids).order('id').range(from, to),
-      )
-    ).map((e) => String(e.member_id)),
-  )
-  const counted = live.filter((a) => !applicantExcluded(flagBy.get(a.tutor_id)) && !eraseScheduled.has(a.tutor_id))
-  const countedJobs = [...new Set(counted.map((a) => a.job_id))]
-  const [owners, posted] = await Promise.all([
-    loadOwners(admin, countedJobs),
+  // PR-30: the flags and the scheduled erases are read side by side (they
+  // only need the tutor ids).
+  const [flags, erasing] = await Promise.all([
+    pageAllIn<TutorFlags, string>(tutorIds, (ids, from, to) => admin.from('profiles').select(FLAG_COLS).in('id', ids).order('id').range(from, to)),
+    pageAllIn<{ id: string; member_id: string }, string>(tutorIds, (ids, from, to) =>
+      admin.from('account_erasures').select('id, member_id').in('status', ['scheduled', 'failed']).in('member_id', ids).order('id').range(from, to),
+    ),
+  ])
+  const pre = countedApps(live, flags, erasing.map((e) => String(e.member_id)))
+  const countedJobs = [...new Set(pre.map((a) => a.job_id))]
+  const [owners, posted, views] = await Promise.all([
+    pageAllIn<{ job_id: string; staff_id: string | null }, string>(countedJobs, (ids, from, to) =>
+      admin.from('tuition_owners').select('job_id, staff_id').in('job_id', ids).order('job_id').range(from, to),
+    ),
     pageAllIn<{ id: string; created_at: string; status: string | null }, string>(countedJobs, (ids, from, to) =>
       admin.from('jobs').select('id, created_at, status').in('id', ids).order('id').range(from, to),
     ),
+    // When any staff member first opened each application (migration 227).
+    pageAllIn<{ application_id: string; seen_at: string }, string>(
+      pre.map((a) => a.id),
+      (ids, from, to) => admin.from('application_views').select('application_id, seen_at').in('application_id', ids).order('application_id').range(from, to),
+    ).catch(() => []),
   ])
+  return countedBundle(pre, owners, posted, views)
+}
+
+/** The People rule + scheduled erases over the live applications.
+ *  PR-19 (owner, 23 Nov 2026): a tutor with a SCHEDULED erase is out of the
+ *  board, its badges and the Overview to-do — the People rule
+ *  (erase_requested) that lib/counts uses, so the date chips and the board
+ *  agree. Nothing is changed in the database; a cancelled erase brings the
+ *  applications back on the next load. PR-24 (owner): an erased ('done')
+ *  tutor is out too (applicantExcluded reads erased_at) — their applications
+ *  are history only, on the tuition's own admin page, never To do or a count. */
+function countedApps(live: AppRow[], flags: readonly TutorFlags[], eraseScheduledIds: readonly string[]): AppRow[] {
+  const flagBy = new Map(flags.map((f) => [f.id, f]))
+  const eraseScheduled = new Set(eraseScheduledIds)
+  return live.filter((a) => !applicantExcluded(flagBy.get(a.tutor_id)) && !eraseScheduled.has(a.tutor_id))
+}
+
+function countedBundle(
+  counted: AppRow[],
+  ownerRows: readonly { job_id: string; staff_id: string | null }[],
+  posted: readonly { id: string; created_at: string; status: string | null }[],
+  views: readonly { application_id: string; seen_at: string }[],
+) {
+  const owners = new Map(ownerRows.map((r) => [r.job_id, r.staff_id]))
   const jobCreated = new Map(posted.map((j) => [j.id, j.created_at]))
   // A tuition hidden because its parent is hidden, test, suspended or banned
   // (owner, 24 Oct 2026): its applications stay, marked no longer available.
   const hiddenJobs = new Set(posted.filter((j) => isHiddenTuition(j.status)).map((j) => j.id))
-  // When any staff member first opened each application (migration 227).
-  const views = await pageAllIn<{ application_id: string; seen_at: string }, string>(
-    counted.map((a) => a.id),
-    (ids, from, to) => admin.from('application_views').select('application_id, seen_at').in('application_id', ids).order('application_id').range(from, to),
-  ).catch(() => [])
   const seen = new Map(views.map((v) => [v.application_id, v.seen_at]))
   return { counted, owners, jobCreated, hiddenJobs: Object.assign(hiddenJobs, { seen }) }
 }
@@ -263,35 +283,145 @@ export type ApplicationBoard = {
   staff: StaffOption[]
   /** Every owner's name (former staff included), for the Staff dropdown. */
   ownerNames: Record<string, string>
+  /** PR-30: the tutors' pictures (the page read them after the board before). */
+  avatars: Record<string, AdminAvatarFacts>
 }
 
-export async function loadApplicationBoard(): Promise<ApplicationBoard> {
+/** `stepwise` reads the board the old way (scripts/time-applications.ts compares the two). */
+export async function loadApplicationBoard(opts: { stepwise?: boolean } = {}): Promise<ApplicationBoard> {
   const admin = createAdminClient()
-  if (!admin) return { rows: [], staff: [], ownerNames: {} }
+  if (!admin) return { rows: [], staff: [], ownerNames: {}, avatars: {} }
+  // PR-30 Part D: the board's rows come from ONE database call
+  // (admin_applications_board, migration 252) — PR-29 measured 13–18 s for
+  // the seven reads it replaces, run one after another. The staff list is
+  // read beside it; the "verified" mark is read for the board's own tutors
+  // only (lib/social/eligibility loadSocialEligibleAmong — the same rule; the
+  // whole-site read took 8–10 s on its own). Every rule is unchanged
+  // (countedApps, toItem, buildBoardRows); if the call fails the board is read
+  // the old way, step by step.
+  const [bundle, staff] = await Promise.all([opts.stepwise ? Promise.resolve(null) : readBoardBundle(admin), loadStaffOptions(admin)])
+  if (!bundle) return loadApplicationBoardSteps(admin, staff, await loadSocialEligibleTutors(admin).catch(() => new Map()))
+
+  const live = bundle.apps.filter((a) => !a.withdrawn_at && a.job_id)
+  const pre = countedApps(live, bundle.tutors, bundle.erasing)
+  const { counted, owners, jobCreated, hiddenJobs } = countedBundle(pre, bundle.owners, bundle.jobs, bundle.views)
+  const jobIds = [...new Set(counted.map((a) => a.job_id))]
+  const eligible = await loadSocialEligibleAmong(admin, [...new Set(counted.map((a) => a.tutor_id))]).catch(() => new Map())
+  const staffName = new Map(staff.map((s) => [s.id, s.name]))
+  // An owner who is no longer on the team still shows by name.
+  const missing = new Set([...owners.values()].filter((v): v is string => !!v && !staffName.has(v)))
+  for (const p of bundle.owner_names) if (missing.has(p.id)) staffName.set(p.id, formerStaffName(formatName(p.full_name) || 'Staff', p.former_staff_at ?? 'former'))
+  const rows = buildBoardRows({
+    counted,
+    owners,
+    jobCreated,
+    hiddenJobs,
+    people: new Map(bundle.tutors.map((p) => [p.id, p])),
+    slugBy: new Map(bundle.tutor_profiles.map((t) => [t.id, t.slug])),
+    jobBy: new Map(bundle.jobs.map((j) => [j.id, j])),
+    staffName,
+    eligible,
+    fus: followUpsFromRows(bundle.follow_ups),
+    parents: parentContactsFromRows(bundle.jobs, bundle.contacts, bundle.parents),
+    consent: consentFromRows(jobIds, bundle.consents),
+  })
+  const tutorIds = [...new Set(rows.map((r) => r.tutorId))]
+  return { rows, staff, ownerNames: Object.fromEntries(staffName), avatars: avatarFactsFromRows(tutorIds, bundle.tutors, bundle.tutor_profiles) }
+}
+
+type BoardBundle = {
+  apps: AppRow[]
+  tutors: (TutorFlags & { full_name: string | null; phone_number: string | null; whatsapp: string | null; erased_at: string | null; avatar_url: string | null })[]
+  tutor_profiles: { id: string; slug: string | null; avatar_url: string | null; gender: string | null }[]
+  erasing: string[]
+  owners: { job_id: string; staff_id: string | null }[]
+  owner_names: { id: string; full_name: string | null; former_staff_at: string | null }[]
+  jobs: (BoardJob & { created_at: string; status: string | null; parent_id: string | null })[]
+  views: { application_id: string; seen_at: string }[]
+  follow_ups: FuRow[]
+  contacts: ContactRow[]
+  parents: ParentRow[]
+  consents: Record<string, unknown>[]
+}
+
+type BoardJob = { id: string; ref_id: string | null; title: string | null; city: string | null; public_slug: string | null; job_tx_id: string | null }
+type BoardPerson = { id: string; full_name: string | null; phone_number: string | null; whatsapp: string | null; erased_at: string | null }
+
+/** The one database call; null when it is not available (then the old reads run). */
+async function readBoardBundle(admin: Admin): Promise<BoardBundle | null> {
+  try {
+    const { data, error } = await admin.rpc('admin_applications_board')
+    if (error || !data || !Array.isArray((data as BoardBundle).apps)) return null
+    return data as BoardBundle
+  } catch {
+    return null
+  }
+}
+
+/** One board row per counted application (the same builder for both paths). */
+function buildBoardRows(p: {
+  counted: AppRow[]
+  owners: Map<string, string | null>
+  jobCreated: Map<string, string>
+  hiddenJobs: Set<string> & { seen?: Map<string, string> }
+  people: Map<string, BoardPerson>
+  slugBy: Map<string, string | null>
+  jobBy: Map<string, BoardJob>
+  staffName: Map<string, string>
+  eligible: Map<string, unknown>
+  fus: Map<string, FollowUpRecord[]>
+  parents: Map<string, { name: string | null; raw: string | null }>
+  consent: Map<string, ConsentRecord>
+}): BoardRow[] {
+  return p.counted.map((a) => {
+    const person = p.people.get(a.tutor_id)
+    const j = p.jobBy.get(a.job_id)
+    const owner = p.owners.get(a.job_id) ?? null
+    const phone = person?.whatsapp || person?.phone_number || null
+    return {
+      ...toItem(a, p.owners, p.jobCreated, p.hiddenJobs),
+      jobId: a.job_id,
+      tutorId: a.tutor_id,
+      tutorName: person?.erased_at ? deletedUserLine(person.erased_at) : formatName(person?.full_name) || 'Tutor',
+      tutorErasedAt: person?.erased_at ?? null,
+      tutorSlug: person?.erased_at ? null : (p.slugBy.get(a.tutor_id) ?? null),
+      tutorPhone: phone && !person?.erased_at ? maskMobile(phone) : null,
+      tutorVerified: p.eligible.has(a.tutor_id),
+      jobRef: j?.ref_id ?? null,
+      jobTx: j?.job_tx_id ?? null,
+      jobTitle: (j?.title ?? '').trim() || 'Tuition',
+      jobCity: j?.city ?? null,
+      jobPath: j ? tuitionPath({ public_slug: j.public_slug, city: j.city, job_tx_id: j.job_tx_id, id: j.id }) : null,
+      ownerName: owner ? (p.staffName.get(owner) ?? 'Former staff') : null,
+      stageChangedByName: a.stage_changed_by_name,
+      workedByName: a.worked_by_name,
+      followUps: p.fus.get(a.id) ?? [],
+      hasParentNumber: !!normalisePkMobile(p.parents.get(a.job_id)?.raw ?? null),
+      consentRecorded: isRecorded(p.consent.get(a.job_id)),
+      consentLabel: consentLabel(p.consent.get(a.job_id)),
+    }
+  })
+}
+
+/** The board read step by step (PR-29's path) — the fallback. */
+async function loadApplicationBoardSteps(admin: Admin, staff: StaffOption[], eligible: Map<string, unknown>): Promise<ApplicationBoard> {
   const { counted, owners, jobCreated, hiddenJobs } = await loadCounted(admin)
   const tutorIds = [...new Set(counted.map((a) => a.tutor_id))]
   const jobIds = [...new Set(counted.map((a) => a.job_id))]
 
-  const [people, tps, jobs, staff, eligible, fus, parents, consent] = await Promise.all([
-    pageAllIn<{ id: string; full_name: string | null; phone_number: string | null; whatsapp: string | null; erased_at: string | null }, string>(tutorIds, (ids, from, to) =>
+  const [people, tps, jobs, fus, parents, consent, avatars] = await Promise.all([
+    pageAllIn<BoardPerson, string>(tutorIds, (ids, from, to) =>
       admin.from('profiles').select('id, full_name, phone_number, whatsapp, erased_at').in('id', ids).order('id').range(from, to),
     ),
     pageAllIn<{ id: string; slug: string | null }, string>(tutorIds, (ids, from, to) =>
       admin.from('tutor_profiles').select('id, slug').in('id', ids).order('id').range(from, to),
     ),
-    pageAllIn<{ id: string; ref_id: string | null; title: string | null; city: string | null; public_slug: string | null; job_tx_id: string | null }, string>(
-      jobIds,
-      (ids, from, to) => admin.from('jobs').select('id, ref_id, title, city, public_slug, job_tx_id').in('id', ids).order('id').range(from, to),
-    ),
-    loadStaffOptions(admin),
-    loadSocialEligibleTutors(admin).catch(() => new Map()),
+    pageAllIn<BoardJob, string>(jobIds, (ids, from, to) => admin.from('jobs').select('id, ref_id, title, city, public_slug, job_tx_id').in('id', ids).order('id').range(from, to)),
     loadFollowUps(admin, counted.map((a) => a.id)),
     parentContacts(admin, jobIds),
     consentFor(jobIds),
+    loadAvatarFacts(tutorIds),
   ])
-  const personBy = new Map(people.map((p) => [p.id, p]))
-  const slugBy = new Map(tps.map((t) => [t.id, t.slug]))
-  const jobBy = new Map(jobs.map((j) => [j.id, j]))
   const staffName = new Map(staff.map((s) => [s.id, s.name]))
   // An owner who is no longer on the team still shows by name.
   const missingOwners = [...new Set([...owners.values()].filter((v): v is string => !!v && !staffName.has(v)))]
@@ -301,49 +431,28 @@ export async function loadApplicationBoard(): Promise<ApplicationBoard> {
     )
     for (const p of extra) staffName.set(p.id, formerStaffName(formatName(p.full_name) || 'Staff', p.former_staff_at ?? 'former'))
   }
-
-  const rows: BoardRow[] = counted.map((a) => {
-    const p = personBy.get(a.tutor_id)
-    const j = jobBy.get(a.job_id)
-    const owner = owners.get(a.job_id) ?? null
-    const phone = p?.whatsapp || p?.phone_number || null
-    return {
-      ...toItem(a, owners, jobCreated, hiddenJobs),
-      jobId: a.job_id,
-      tutorId: a.tutor_id,
-      tutorName: p?.erased_at ? deletedUserLine(p.erased_at) : formatName(p?.full_name) || 'Tutor',
-      tutorErasedAt: p?.erased_at ?? null,
-      tutorSlug: p?.erased_at ? null : (slugBy.get(a.tutor_id) ?? null),
-      tutorPhone: phone && !p?.erased_at ? maskMobile(phone) : null,
-      tutorVerified: eligible.has(a.tutor_id),
-      jobRef: j?.ref_id ?? null,
-      jobTx: j?.job_tx_id ?? null,
-      jobTitle: (j?.title ?? '').trim() || 'Tuition',
-      jobCity: j?.city ?? null,
-      jobPath: j ? tuitionPath({ public_slug: j.public_slug, city: j.city, job_tx_id: j.job_tx_id, id: j.id }) : null,
-      ownerName: owner ? (staffName.get(owner) ?? 'Former staff') : null,
-      stageChangedByName: a.stage_changed_by_name,
-      workedByName: a.worked_by_name,
-      followUps: fus.get(a.id) ?? [],
-      hasParentNumber: !!normalisePkMobile(parents.get(a.job_id)?.raw ?? null),
-      consentRecorded: isRecorded(consent.get(a.job_id)),
-      consentLabel: consentLabel(consent.get(a.job_id)),
-    }
+  const rows = buildBoardRows({
+    counted,
+    owners,
+    jobCreated,
+    hiddenJobs,
+    people: new Map(people.map((p) => [p.id, p])),
+    slugBy: new Map(tps.map((t) => [t.id, t.slug])),
+    jobBy: new Map(jobs.map((j) => [j.id, j])),
+    staffName,
+    eligible,
+    fus,
+    parents,
+    consent,
   })
-  return { rows, staff, ownerNames: Object.fromEntries(staffName) }
+  return { rows, staff, ownerNames: Object.fromEntries(staffName), avatars }
 }
 
-/** Staff who may own a tuition: every staff role, not suspended. */
+/** Staff who may own a tuition or be handed a member: PR-30 — the one shared
+ *  working-staff list (lib/activeStaff: not former, suspended or paused; the
+ *  Team page's names). */
 export async function loadStaffOptions(admin: Admin): Promise<StaffOption[]> {
-  const { data } = await admin
-    .from('profiles')
-    .select('id, full_name, admin_role, is_suspended')
-    .eq('role', 'admin')
-    .not('admin_role', 'is', null)
-  return (data ?? [])
-    .filter((p) => !p.is_suspended)
-    .map((p) => ({ id: p.id as string, name: formatName(p.full_name as string | null) || 'Staff' }))
-    .sort((a, b) => a.name.localeCompare(b.name))
+  return (await loadActiveStaff(admin)).map((s) => ({ id: s.id, name: s.name }))
 }
 
 // ---------------------------------------------------- tuition card tallies ----

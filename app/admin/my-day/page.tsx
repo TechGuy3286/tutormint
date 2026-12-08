@@ -7,7 +7,9 @@ import { requireAdminRole, roleMayWrite, roleSatisfies, SCREEN_ACCESS } from '@/
 import { formatDateTime } from '@/lib/datetime'
 import { loadMyDay } from '@/lib/myDay'
 import PerformanceTable from '@/components/admin/PerformanceTable'
-import { PERF_ROWS, perfListHref, startFollowUpHref } from '@/lib/myDayCore'
+import { MY_DAY_PATH, PERF_ROWS, perfListHref, startFollowUpHref } from '@/lib/myDayCore'
+import { parseFollowFilter, withJoined } from '@/lib/joinedFilterCore'
+import JoinedFilter from '@/components/admin/JoinedFilter'
 import { STAGE_LABEL } from '@/lib/tutorPipelineCore'
 import { monthKeyOf, perDayLabel } from '@/lib/staffTargetsCore'
 import StaffPicker from './StaffPicker'
@@ -24,11 +26,13 @@ export const dynamic = 'force-dynamic'
 const CARD = 'space-y-3 rounded-2xl border border-gray-200 bg-white p-4'
 const LINK_BTN = 'inline-flex min-h-[40px] items-center justify-center rounded-xl px-3 text-[11px] font-bold'
 
-export default async function MyDayPage({ searchParams }: { searchParams: Promise<{ staff?: string }> }) {
+export default async function MyDayPage({ searchParams }: { searchParams: Promise<{ staff?: string; joined?: string; jfrom?: string; jto?: string; sort?: string }> }) {
   const actor = await requireAdminRole(...SCREEN_ACCESS.myDay)
   const sp = await searchParams
   const now = Date.now()
-  const day = await loadMyDay(actor, sp.staff ?? null, now)
+  // PR-30 Part C: the same Joined filter (and sort) as People, on the due lists.
+  const filter = { ...parseFollowFilter({ joined: sp.joined, jfrom: sp.jfrom, jto: sp.jto, sort: sp.sort }), q: '' }
+  const day = await loadMyDay(actor, sp.staff ?? null, now, filter)
   const own = day.staff.id === actor.id
   const month = monthKeyOf(now)
   const role = actor.adminRole
@@ -121,8 +125,20 @@ export default async function MyDayPage({ searchParams }: { searchParams: Promis
       {/* ------------------------------------------------- follow-ups due now */}
       <section className={CARD} data-my-day="due">
         <h2 className="text-sm font-black text-tm-navy">Follow-ups due now · {dueTotal}</h2>
+        <JoinedFilter
+          basePath={MY_DAY_PATH}
+          keep={{ staff: own ? undefined : day.staff.id }}
+          sel={filter.joined}
+          sort={filter.sort}
+          counts={day.joinedCounts}
+          idPrefix="my-day-joined"
+        />
         {dueTotal === 0 ? (
-          <p className="text-xs text-gray-600">Nobody is due right now. New sign-ups above are the next people to reach.</p>
+          <p className="text-xs text-gray-600">
+            {filter.joined
+              ? 'Nobody who joined then is due right now. Choose Any time to see everyone due.'
+              : 'Nobody is due right now. New sign-ups above are the next people to reach.'}
+          </p>
         ) : (
           <ul className="space-y-3">
             {day.due
@@ -134,7 +150,7 @@ export default async function MyDayPage({ searchParams }: { searchParams: Promis
                       {d.label} · {d.count}
                     </p>
                     {canFollow && (
-                      <Link href={`/admin/users/follow-up-mode?stage=${d.stage}`} className={`${LINK_BTN} bg-tm-navy text-white hover:opacity-90`}>
+                      <Link href={withJoined(`/admin/users/follow-up-mode?stage=${d.stage}`, filter.joined, filter.sort)} className={`${LINK_BTN} bg-tm-navy text-white hover:opacity-90`}>
                         Start follow-ups
                       </Link>
                     )}
@@ -164,7 +180,7 @@ export default async function MyDayPage({ searchParams }: { searchParams: Promis
           <p className="text-xs text-gray-600">The numbers did not load. Refresh the page in a minute.</p>
         ) : (
           <>
-            <PerformanceTable periods={perf.figures.periods} href={(l) => perfListHref(day.staff.id, l, month)} />
+            <PerformanceTable periods={perf.figures.periods} previous={perf.figures.previous} href={(l) => perfListHref(day.staff.id, l, month)} />
             <ul className="space-y-1 text-[11px] text-gray-600">
               {PERF_ROWS.map((r) => (
                 <li key={r.key}>

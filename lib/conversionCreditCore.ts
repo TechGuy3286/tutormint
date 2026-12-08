@@ -169,14 +169,34 @@ export type TrackerFigures = {
   /** PR-29: the same four numbers for Today / This week / This month — My day's
    *  Performance table and Team activity's tracker read THIS (one rule). */
   periods: Record<PerfPeriod, PeriodFigures>
+  /** PR-30: what Today / This week / This month are compared with (yesterday,
+   *  last week and last month over the same days so far — previousPerfSpan). */
+  previous: Record<ComparedPeriod, PeriodFigures>
 }
 
 /** PR-29 — My day / Team activity performance periods. "This week" is Monday
  *  00:00 PKT, counted from the 1st when the week began in the last month (the
- *  tracker's own week); outside the current month Today and This week are 0. */
-export const PERF_PERIODS = ['today', 'week', 'month'] as const
+ *  tracker's own week); outside the current month Today and This week are 0.
+ *  PR-30: a Yesterday column (the whole PKT day before today — on the 1st it
+ *  is the last day of the month before). */
+export const PERF_PERIODS = ['today', 'yesterday', 'week', 'month'] as const
 export type PerfPeriod = (typeof PERF_PERIODS)[number]
-export const PERF_PERIOD_LABEL: Record<PerfPeriod, string> = { today: 'Today', week: 'This week', month: 'This month' }
+export const PERF_PERIOD_LABEL: Record<PerfPeriod, string> = { today: 'Today', yesterday: 'Yesterday', week: 'This week', month: 'This month' }
+
+/** PR-30 — the periods that show a difference, and what each is compared with:
+ *    Today       vs yesterday (the whole day — the Yesterday column);
+ *    This week   vs last week, the same number of days so far (this week's
+ *                span moved back 7 days: Mon–Wed vs last Mon–Wed; a week that
+ *                began on the 1st is compared with the same weekdays a week
+ *                earlier);
+ *    This month  vs last month, the same days so far (1–8 Dec vs 1–8 Nov;
+ *                a past month: all its days, against the same number of days
+ *                of the month before, never past that month's end — 31 Dec
+ *                is compared with 1–30 Nov).
+ *  Days are whole Pakistan days; today counts as a day. */
+export const COMPARED_PERIODS = ['today', 'week', 'month'] as const
+export type ComparedPeriod = (typeof COMPARED_PERIODS)[number]
+export const COMPARE_LABEL: Record<ComparedPeriod, string> = { today: 'yesterday', week: 'last week', month: 'last month' }
 
 export type PeriodFigures = {
   /** Real follow-ups, one per tutor per PKT day (foldFollowUps). */
@@ -195,9 +215,54 @@ export function perfSpan(period: PerfPeriod, month: Span, nowMs: number): Span |
   if (period === 'month') return month
   const current = nowMs >= month.start && nowMs < month.end
   if (!current) return null
-  if (period === 'today') return todaySpan(nowMs)
+  const today = todaySpan(nowMs)
+  if (period === 'today') return today
+  if (period === 'yesterday') return { start: today.start - DAY_MS, end: today.start }
   const wk = weekSpan(nowMs)
   return { start: Math.max(wk.start, month.start), end: wk.end }
+}
+
+/** The first instant (PKT midnight) of the month before the one starting at
+ *  `monthStart` (itself a PKT midnight on the 1st). */
+export function previousMonthStart(monthStart: number): number {
+  const d = new Date(monthStart - DAY_MS + PK_OFFSET_MS)
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - PK_OFFSET_MS
+}
+
+/** PR-30 — the span a compared period is measured against (COMPARED_PERIODS),
+ *  or null when the period itself is not counted (Today / This week of a past
+ *  month). Whole PKT days. */
+export function previousPerfSpan(period: ComparedPeriod, month: Span, nowMs: number): Span | null {
+  const cur = perfSpan(period, month, nowMs)
+  if (!cur) return null
+  if (period === 'today') return { start: cur.start - DAY_MS, end: cur.start }
+  if (period === 'week') return { start: cur.start - 7 * DAY_MS, end: cur.end - 7 * DAY_MS }
+  // month: the days counted so far (all of them for a past month).
+  const end = Math.min(month.end, todaySpan(nowMs).end)
+  const days = Math.max(1, Math.round((end - month.start) / DAY_MS))
+  const prevStart = previousMonthStart(month.start)
+  return { start: prevStart, end: Math.min(prevStart + days * DAY_MS, month.start) }
+}
+
+/** The widest span the tracker needs (the month before through today). */
+export function trackerWideSpan(month: Span, nowMs: number): Span {
+  const today = todaySpan(nowMs)
+  return { start: Math.min(previousMonthStart(month.start), today.start - 8 * DAY_MS), end: Math.max(month.end, today.end) }
+}
+
+export type DeltaTone = 'up' | 'down' | 'same'
+/** The difference shown beside a compared number: higher is better on every
+ *  row. Conversion is in percentage points. null = nothing to compare (no
+ *  conversion rate on one side). */
+export type PerfDelta = { diff: number; tone: DeltaTone; text: string } | null
+
+export function perfDelta(cur: number | null, prev: number | null, period: ComparedPeriod, pct = false): PerfDelta {
+  if (cur == null || prev == null) return null
+  const diff = cur - prev
+  const vs = `vs ${COMPARE_LABEL[period]}`
+  if (diff === 0) return { diff, tone: 'same', text: `same as ${COMPARE_LABEL[period]}` }
+  const unit = pct ? ' pts' : ''
+  return { diff, tone: diff > 0 ? 'up' : 'down', text: `${diff > 0 ? '▲' : '▼'}${Math.abs(diff)}${unit} ${vs}` }
 }
 
 /** The four performance numbers of one period. */
@@ -238,8 +303,12 @@ export function trackerFigures(p: {
   const periods = Object.fromEntries(
     PERF_PERIODS.map((k) => [k, periodFigures({ paid: p.paid, followUps: p.followUps, span: perfSpan(k, p.month, p.nowMs) })]),
   ) as Record<PerfPeriod, PeriodFigures>
+  const previous = Object.fromEntries(
+    COMPARED_PERIODS.map((k) => [k, periodFigures({ paid: p.paid, followUps: p.followUps, span: previousPerfSpan(k, p.month, p.nowMs) })]),
+  ) as Record<ComparedPeriod, PeriodFigures>
   return {
     periods,
+    previous,
     today,
     week,
     month,
@@ -252,27 +321,43 @@ export function trackerFigures(p: {
 }
 
 /** The drill-down lists behind the tracker numbers. */
-export const TRACKER_LISTS = ['today', 'week', 'month', 'followups', 'followed', 'followups_today', 'followups_week', 'followed_today', 'followed_week'] as const
+export const TRACKER_LISTS = [
+  'today',
+  'yesterday',
+  'week',
+  'month',
+  'followups',
+  'followed',
+  'followups_today',
+  'followups_yesterday',
+  'followups_week',
+  'followed_today',
+  'followed_yesterday',
+  'followed_week',
+] as const
 export type TrackerList = (typeof TRACKER_LISTS)[number]
 export function parseTrackerList(v: string | null | undefined): TrackerList {
   return (TRACKER_LISTS as readonly string[]).includes(v ?? '') ? (v as TrackerList) : 'month'
 }
 export const TRACKER_LIST_LABEL: Record<TrackerList, string> = {
   today: 'Paid tutors credited today',
+  yesterday: 'Paid tutors credited yesterday',
   week: 'Paid tutors credited this week',
   month: 'Paid tutors credited this month',
   followups: 'Follow-ups done this month',
   followed: 'Tutors followed up this month',
   followups_today: 'Follow-ups done today',
+  followups_yesterday: 'Follow-ups done yesterday',
   followups_week: 'Follow-ups done this week',
   followed_today: 'Tutors followed up today',
+  followed_yesterday: 'Tutors followed up yesterday',
   followed_week: 'Tutors followed up this week',
 }
 
 /** PR-29: what a tracker list holds — paid tutors or follow-ups / tutors
  *  followed up — and over which period. */
 export function trackerListParts(l: TrackerList): { what: 'paid' | 'followups' | 'followed'; period: PerfPeriod } {
-  if (l === 'today' || l === 'week' || l === 'month') return { what: 'paid', period: l }
+  if (l === 'today' || l === 'yesterday' || l === 'week' || l === 'month') return { what: 'paid', period: l }
   const [what, period] = l.split('_') as ['followups' | 'followed', PerfPeriod | undefined]
   return { what, period: period ?? 'month' }
 }

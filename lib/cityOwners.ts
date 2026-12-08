@@ -9,6 +9,7 @@
 import 'server-only'
 
 import { createAdminClient } from '@/lib/supabase/admin'
+import { isActiveStaff } from '@/lib/activeStaff'
 import { pageAll, pageAllIn } from '@/lib/pageAll'
 import { formatName } from '@/lib/formatName'
 import { logAdminAction } from '@/lib/auditLog'
@@ -133,8 +134,8 @@ export async function setCityOwner(args: { actor: AdminActor; city: string; staf
   if (!known) return { ok: false, status: 400, error: 'Choose a city from the list.' }
   const name = known.name as string
   if (args.staffId) {
-    const { data: s } = await admin.from('profiles').select('id, role, admin_role, is_suspended').eq('id', args.staffId).maybeSingle()
-    if (!s || s.role !== 'admin' || !s.admin_role || s.is_suspended) return { ok: false, status: 400, error: 'Choose a staff member from the list.' }
+    // PR-30: working staff only (never former, suspended or paused staff).
+    if (!(await isActiveStaff(args.staffId, admin))) return { ok: false, status: 400, error: 'Choose a staff member from the list.' }
   }
   const { data: before } = await admin.from('city_owners').select('staff_id').eq('city', name).maybeSingle()
   const { data: me } = await admin.from('profiles').select('full_name').eq('id', args.actor.id).maybeSingle()

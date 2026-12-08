@@ -180,7 +180,7 @@ test("B: today's paid tutors — Send welcome / Send status image mark done; the
 
 test('B: follow-ups due now come from follow-up mode itself', () => {
   const s = read('lib/myDay.ts')
-  assert.ok(s.includes('modeQueue(staff, stage)'))
+  assert.ok(s.includes('modeQueue(staff, stage, nowMs)')) // PR-30: + nowMs (the Joined filter is applied after)
   assert.ok(s.includes("rowsFor('tutor_signups', todaySpan(nowMs))"), 'sign-ups = the shared New tutors count')
   assert.ok(s.includes("rowsFor('paid_fee', todaySpan(nowMs))"), 'paid = the shared Paid count')
 })

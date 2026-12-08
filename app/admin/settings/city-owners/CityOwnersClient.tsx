@@ -66,7 +66,12 @@ export default function CityOwnersClient({
                     {s.name}
                   </option>
                 ))}
-                {r.staffId && !staff.some((s) => s.id === r.staffId) && <option value={r.staffId}>{r.staffName}</option>}
+                {/* PR-30: a former owner shows as the current value only — never choosable. */}
+                {r.staffId && !staff.some((s) => s.id === r.staffId) && (
+                  <option value={r.staffId} disabled>
+                    {r.staffName}
+                  </option>
+                )}
               </select>
             ) : (
               <span className="font-bold text-slate-700">{r.staffName ?? 'No owner (site Owner)'}</span>

@@ -490,6 +490,10 @@ const PAIRS: Pair[] = [
   { fg: 'slate800', bg: 'white', where: 'CV section titles + footer, charcoal accent' },
   { fg: 'slate700', bg: 'white', where: 'CV body text and title line' },
   { fg: 'red', bg: 'white', where: 'CV Minimal section titles' },
+  // PR-30: the Performance table's differences (My day, Team activity).
+  { fg: 'greenDeep', bg: 'white', where: 'Performance table: better than yesterday / last week / last month (PR-30)' },
+  { fg: 'red', bg: 'white', where: 'Performance table: worse than the period compared (PR-30)' },
+  { fg: 'gray600', bg: 'white', where: 'Performance table: same as the period compared (PR-30)' },
 ]
 
 // ----------------------------------------------------------------- run ------

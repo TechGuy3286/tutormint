@@ -182,7 +182,8 @@ async function main() {
 
     // PR-29: My day's Performance table against Team activity's tracker card,
     // per staff member — Follow-ups done, Tutors followed up, Converted to paid
-    // and Conversion rate for Today / This week / This month, plus the target
+    // and Conversion rate for Today / Yesterday / This week / This month and
+    // the PR-30 comparisons, plus the target
     // and projection. Read as the Owner (who sees every card).
     {
       const admin = createAdminClient()
@@ -195,8 +196,10 @@ async function main() {
         const sumMyDay = { followUps: 0, paid: 0 }
         for (const card of tracker.cards) {
           const mine = await loadStaffPerformance('owner', card.staffId, nowMs)
-          const a = JSON.stringify({ p: card.figures.periods, t: card.pace.target, pr: card.figures.projected })
-          const b = JSON.stringify({ p: mine?.figures.periods, t: mine?.pace.target, pr: mine?.figures.projected })
+          // PR-30: the Yesterday column and the differences (yesterday, last week,
+          // last month over the same days so far) are compared too.
+          const a = JSON.stringify({ p: card.figures.periods, c: card.figures.previous, t: card.pace.target, pr: card.figures.projected })
+          const b = JSON.stringify({ p: mine?.figures.periods, c: mine?.figures.previous, t: mine?.pace.target, pr: mine?.figures.projected })
           if (a !== b) bad++
           sumTracker.followUps += card.figures.periods.month.followUps
           sumTracker.paid += card.figures.periods.month.paid

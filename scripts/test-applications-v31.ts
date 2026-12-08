@@ -227,7 +227,7 @@ test('the support number comes from settings in every message', () => {
   assert.match(server, /from\('app_settings'\)\.select\('value'\)\.eq\('key', SUPPORT_WHATSAPP_SETTING\)/)
   const fu = code('lib/applicationFollowUps.ts')
   assert.equal(fu.match(/loadSupportWhatsApp\(admin\)/g)?.length, 2, 'stage and By-tutor sends read the setting')
-  assert.match(code('app/admin/applications/page.tsx'), /loadSupportWhatsApp\(\)/)
+  assert.match(code('lib/applicationsPage.ts'), /loadSupportWhatsApp\(\)/) // PR-30: the page's one parallel step
   assert.match(code('app/admin/inbox/page.tsx'), /loadSupportWhatsApp\(\)/)
   for (const f of ['lib/applicationTemplatesCore.ts', 'lib/applicationFollowUps.ts', 'lib/templateRules.ts', 'app/admin/inbox/ApplicationTemplates.tsx']) {
     assert.doesNotMatch(code(f).replace(/placeholder="0321 5872222"/, ''), /5872222/, `${f}: no written number`)

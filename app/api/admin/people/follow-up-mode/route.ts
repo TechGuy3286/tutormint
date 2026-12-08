@@ -6,6 +6,7 @@ import { refuseEraseRequestedContact } from '@/lib/eraseRequestedGuard'
 import { nextCard, openWhatsApp, recordOutcome } from '@/lib/followUpMode'
 import { MODE_STAGES, OUTCOMES } from '@/lib/followUpModeCore'
 import { parseBody, uuid, z } from '@/lib/validate'
+import { parseFollowFilter } from '@/lib/joinedFilterCore'
 
 // POST /api/admin/people/follow-up-mode (owner, 23 Nov 2026 — PR-18 Part B):
 //
@@ -24,7 +25,18 @@ export const dynamic = 'force-dynamic'
 
 const stage = z.enum(MODE_STAGES)
 const Body = z.union([
-  z.object({ action: z.literal('next'), stage, skip: z.array(uuid).max(2000).default([]), first: uuid.nullish() }),
+  // PR-30: the People filters on screen (Joined, sort, search) narrow the queue.
+  z.object({
+    action: z.literal('next'),
+    stage,
+    skip: z.array(uuid).max(2000).default([]),
+    first: uuid.nullish(),
+    joined: z.string().max(20).nullish(),
+    jfrom: z.string().max(10).nullish(),
+    jto: z.string().max(10).nullish(),
+    sort: z.string().max(10).nullish(),
+    q: z.string().max(100).nullish(),
+  }),
   z.object({ action: z.literal('open'), memberId: uuid, stage }),
   z.object({
     action: z.literal('outcome'),
@@ -48,7 +60,8 @@ export async function POST(request: Request) {
   const noStore = { headers: { 'cache-control': 'no-store' } }
 
   if (b.action === 'next') {
-    const card = await nextCard(gate.actor, b.stage, b.skip, b.first ?? null)
+    const filter = parseFollowFilter({ joined: b.joined ?? undefined, jfrom: b.jfrom ?? undefined, jto: b.jto ?? undefined, sort: b.sort ?? undefined, q: b.q ?? undefined })
+    const card = await nextCard(gate.actor, b.stage, b.skip, b.first ?? null, filter)
     return NextResponse.json({ card }, noStore)
   }
 

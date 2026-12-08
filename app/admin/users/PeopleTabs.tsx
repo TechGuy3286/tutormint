@@ -8,7 +8,9 @@ import { roleBadge, roleMayWrite, roleSatisfies, SCREEN_ACCESS, type AdminRole }
 import { formatDate } from '@/lib/datetime'
 import { loadMemberCards } from '@/lib/overviewCards'
 import { loadProfileShares } from '@/lib/profileShare'
-import { listPage, readSummary, summaryUpdatedLabel, type PeopleCardRow, type PeoplePayload } from '@/lib/adminSummary'
+import { listPage, listWindowCounts, readSummary, summaryUpdatedLabel, type PeopleCardRow, type PeoplePayload } from '@/lib/adminSummary'
+import { joinedChipSpans, joinedParams, withJoined } from '@/lib/joinedFilterCore'
+import JoinedFilter from '@/components/admin/JoinedFilter'
 import { chipCountsFromList, peopleList, sliceFromList } from '@/lib/adminSummaryCore'
 import {
   PEOPLE_TAB_SCREENS,
@@ -262,11 +264,15 @@ export default async function PeopleTabs({
   const rowCountsByParam = Object.fromEntries(rows.map((r) => [r.param, res.rowCounts[r.sqlParam ?? r.param] ?? {}]))
   const page = sliceFromList(res.rows, res.total, shown)
 
-  // The Not interested chip's count, the viewer's staff code, and Backend Support's own numbers.
-  const [niRes, kpi, refCode] = await Promise.all([
+  // The Not interested chip's count, the viewer's staff code, Backend Support's
+  // own numbers, and (PR-30) the Joined chips' numbers — over the same scope,
+  // search and chips as the list on screen.
+  const showJoined = !showDeleted && !showErase && !signed
+  const [niRes, kpi, refCode, joinedCounts] = await Promise.all([
     isTutors && view === 'real' ? listPage(peopleList('tutor'), { fixed: { ...peopleFixed('real'), ni: true }, limit: 1 }) : Promise.resolve(null),
     isTutors && role === 'backend_support' && actorId ? loadBackendSupportKpi(actorId).catch(() => null) : Promise.resolve(null),
     actorId ? senderRefCode(actorId) : Promise.resolve(null),
+    showJoined ? listWindowCounts(lq.list, { fixed: lq.fixed, q, rows: lq.rowQuery }, joinedChipSpans(lq.joined, Date.now())) : Promise.resolve({} as Record<string, number>),
   ])
 
   // Card facts (photo, completion, share link) for the shown cards only.
@@ -323,7 +329,27 @@ export default async function PeopleTabs({
     erase: showErase ? '1' : undefined,
     ni: showNi ? '1' : undefined,
     signed: signed ?? undefined,
+    // PR-30: the chips and the search keep the Joined filter and the sort.
+    ...joinedParams(lq.joined, lq.sort),
   }
+  // The Joined chips keep everything else on screen — the stage explicitly, so
+  // a Joined choice never jumps back to the default stage.
+  const joinedKeep: Record<string, string | undefined> = {
+    tab,
+    all: showAll ? '1' : undefined,
+    ni: showNi ? '1' : undefined,
+    q: q || undefined,
+    ...Object.fromEntries(rows.map((r) => [r.param, sel[r.param] && sel[r.param] !== 'all' ? sel[r.param] : undefined])),
+    ...(isTutors ? { stage: String(sel.stage ?? stageSel) } : {}),
+  }
+  // Start follow-ups follows the filters on screen: the stage, Joined, the
+  // sort and the search (lib/followUpMode modeQueue).
+  const modeStage = ['missing', 'rejected', 'approved'].includes(String(sel.stage ?? stageSel ?? '')) ? String(sel.stage ?? stageSel) : 'missing'
+  const startHref = withJoined(
+    `/admin/users/follow-up-mode?stage=${modeStage}${q ? `&q=${encodeURIComponent(q)}` : ''}&from=${encodeURIComponent('/admin/users?tab=tutors')}`,
+    lq.joined,
+    lq.sort,
+  )
 
   return (
     <div className="space-y-4">
@@ -365,7 +391,7 @@ export default async function PeopleTabs({
           {/* PR-18 Part B: one tutor at a time, for this stage (Documents missing by default). */}
           {view === 'real' && mayFollow && roleMayWrite(role, SCREEN_ACCESS.unpaidSignups) && (
             <Link
-              href={`/admin/users/follow-up-mode?stage=${['missing', 'rejected', 'approved'].includes(String(sel.stage ?? stageSel ?? '')) ? String(sel.stage ?? stageSel) : 'missing'}&from=${encodeURIComponent('/admin/users?tab=tutors')}`}
+              href={startHref}
               className="inline-flex min-h-[40px] items-center rounded-full bg-tm-red px-4 text-xs font-bold text-white hover:bg-tm-red-hover"
             >
               Start follow-ups
@@ -385,8 +411,10 @@ export default async function PeopleTabs({
           )}
         </div>
       )}
+      {/* PR-30 Part C: Joined (with counts) and Newest / Oldest first. */}
+      {showJoined && <JoinedFilter basePath="/admin/users" keep={joinedKeep} sel={lq.joined} sort={lq.sort} counts={joinedCounts} />}
       <OverviewCardGrid
-        key={`${tab}:${view}:${showNi ? 'ni' : ''}`}
+        key={`${tab}:${view}:${showNi ? 'ni' : ''}:${lq.joined?.key ?? ''}:${lq.sort ?? ''}`}
         items={items}
         isOwner={isOwner}
         filterRows={rows}

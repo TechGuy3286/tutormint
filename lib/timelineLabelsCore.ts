@@ -189,6 +189,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   'staff.create': 'Added to staff',
   'staff.remove': 'Removed from staff',
   'staff.former': 'Staff access removed (former staff)',
+  'staff.claims_released': 'Open work released (former staff)',
   'staff.pause': 'Staff access paused and signed out of every device',
   'staff.resume': 'Staff access resumed',
   'staff.revoke_sessions': 'Signed out of every device after leaving the team',

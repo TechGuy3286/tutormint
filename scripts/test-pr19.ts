@@ -260,7 +260,7 @@ async function main() {
     const counts = code('lib/counts.ts')
     assert.match(counts, /export async function applicationDateCountsFresh/)
     assert.match(counts, /countRows\('applications', facts, countSpan\(p\.key, nowMs\)\)/)
-    assert.match(code('app/admin/applications/page.tsx'), /applicationDateCounts\(now\)/)
+    assert.match(code('lib/applicationsPage.ts'), /applicationDateCounts\(nowMs\)/) // PR-30: lib/applicationsPage
     assert.match(code('scripts/check-counts.ts'), /screen: 'Applications date chips'/)
   })
 

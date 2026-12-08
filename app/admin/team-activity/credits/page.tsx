@@ -3,6 +3,8 @@ import Link from 'next/link'
 import { requireAdminRole, roleSatisfies, SCREEN_ACCESS } from '@/lib/adminAuth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { formatName } from '@/lib/formatName'
+import { loadActiveStaff } from '@/lib/activeStaff'
+import { formerStaffName } from '@/lib/formerStaffCore'
 import { formatDateTime } from '@/lib/datetime'
 import { loadTrackerList, mayViewTracker } from '@/lib/conversionCredit'
 import { RULE_LABEL, TRACKER_LIST_LABEL, parseTrackerList } from '@/lib/conversionCreditCore'
@@ -56,13 +58,14 @@ export default async function CreditListPage({ searchParams }: { searchParams: P
   const admin = createAdminClient()
   const [rows, who, staff] = await Promise.all([
     loadTrackerList(staffId, list, month, now),
-    admin?.from('profiles').select('full_name').eq('id', staffId).maybeSingle(),
-    actor.adminRole === 'owner' && admin ? admin.from('profiles').select('id, full_name').eq('role', 'admin').not('admin_role', 'is', null) : Promise.resolve({ data: [] }),
+    admin?.from('profiles').select('full_name, former_staff_at').eq('id', staffId).maybeSingle(),
+    // PR-30: the Reassign list is the shared working-staff list (lib/activeStaff).
+    actor.adminRole === 'owner' ? loadActiveStaff(admin) : Promise.resolve([]),
   ])
-  const name = formatName((who?.data?.full_name as string | null) ?? '') || 'Staff'
-  const staffOptions = ((staff?.data ?? []) as { id: string; full_name: string | null }[])
-    .map((s) => ({ id: s.id, name: formatName(s.full_name ?? '') || 'Staff' }))
-    .sort((a, b) => a.name.localeCompare(b.name))
+  // Former staff keep their history here, labelled (PR-30).
+  const baseName = formatName((who?.data?.full_name as string | null) ?? '') || 'Staff'
+  const name = who?.data?.former_staff_at ? formerStaffName(baseName, 'former') : baseName
+  const staffOptions = staff.map((s) => ({ id: s.id, name: s.name }))
   const paidList = list === 'today' || list === 'week' || list === 'month'
 
   return (

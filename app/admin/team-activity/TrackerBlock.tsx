@@ -25,7 +25,7 @@ export default function TrackerBlock({ card, month, current, unpaidHref }: { car
   return (
     <div className="space-y-1.5 border-t border-gray-100 pt-2 text-[11px] text-slate-700">
       <p className="font-bold text-tm-navy">Performance</p>
-      <PerformanceTable periods={f.periods} href={h} showPeriods={current ? undefined : ['month']} />
+      <PerformanceTable periods={f.periods} previous={f.previous} href={h} showPeriods={current ? undefined : ['month']} />
       <p>
         Daily average <strong className="tabular-nums">{perDayLabel(f.dailyAverage)}</strong> · Projected month total{' '}
         <strong className="tabular-nums">{f.projected}</strong>

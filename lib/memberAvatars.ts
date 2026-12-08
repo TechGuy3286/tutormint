@@ -20,13 +20,27 @@ export async function loadAvatarFacts(ids: (string | null | undefined)[]): Promi
         admin.from('tutor_profiles').select('id, avatar_url, gender').in('id', part).order('id').range(f, t),
       ),
     ])
-    const tp = new Map(tps.map((t) => [t.id, t]))
-    for (const p of profs) {
-      const t = tp.get(p.id)
-      out[p.id] = { src: pickAvatarSrc(t?.avatar_url, p.avatar_url), gender: t?.gender ?? null }
-    }
+    Object.assign(out, avatarFactsFromRows(unique, profs, tps))
   } catch {
     /* a picture is never worth a failed page: the defaults show */
+  }
+  return out
+}
+
+/** PR-30: the same facts from rows already read (the Applications board's
+ *  one database call), for these ids only. */
+export function avatarFactsFromRows(
+  ids: readonly string[],
+  profs: readonly { id: string; avatar_url: string | null }[],
+  tps: readonly { id: string; avatar_url: string | null; gender: string | null }[],
+): Record<string, AdminAvatarFacts> {
+  const out: Record<string, AdminAvatarFacts> = {}
+  const want = new Set(ids)
+  const tp = new Map(tps.map((t) => [t.id, t]))
+  for (const p of profs) {
+    if (!want.has(p.id)) continue
+    const t = tp.get(p.id)
+    out[p.id] = { src: pickAvatarSrc(t?.avatar_url, p.avatar_url), gender: t?.gender ?? null }
   }
   return out
 }

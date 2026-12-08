@@ -14,6 +14,7 @@ import { logActivity } from '@/lib/activityLog'
 import type { AdminActor } from '@/lib/adminAuth'
 import { formatName } from '@/lib/formatName'
 import { handOverToOwner } from '@/lib/staffHandover'
+import { releaseFormerStaffClaims } from '@/lib/activeStaff'
 import { canRestore, restoreRoleFor, UNTOUCHABLE_ROLES, type StaffAccount } from '@/lib/formerStaffCore'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
@@ -120,6 +121,10 @@ export async function makeFormerStaff(actor: AdminActor, userId: string, reason:
   const citiesReleased = handover?.cities ?? []
   const moved: MovedTuition[] = (handover?.jobs ?? []).map((j) => ({ jobId: j.jobId, ref: null, city: null, toId: handover!.ownerId }))
 
+  // 6. PR-30: every open claim of theirs ("I'm on it", follow-up mode holds)
+  //    goes back to unassigned (reason former_staff, audited).
+  const claimsReleased = await releaseFormerStaffClaims(actor, userId).catch(() => 0)
+
   await logAdminAction({
     actorId: actor.id,
     actorRole: actor.adminRole,
@@ -127,7 +132,7 @@ export async function makeFormerStaff(actor: AdminActor, userId: string, reason:
     action: 'staff.former',
     targetType: 'profile',
     targetId: userId,
-    detail: { fromRole, reason, citiesReleased, tuitionsMoved: moved.length, sessionsRevoked: !revErr },
+    detail: { fromRole, reason, citiesReleased, tuitionsMoved: moved.length, claimsReleased, sessionsRevoked: !revErr },
   })
   await logActivity({ userId, event: 'staff_removed', targetType: 'profile', targetId: userId, meta: { reason, former: true } })
   return { ok: true, name, fromRole, citiesReleased, moved, sessionsRevoked: !revErr }

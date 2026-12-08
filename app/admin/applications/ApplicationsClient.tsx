@@ -277,7 +277,12 @@ export default function ApplicationsClient({
             {s.name}
           </option>
         ))}
-        {r.ownerId && !staff.some((s) => s.id === r.ownerId) && <option value={r.ownerId}>{r.ownerName}</option>}
+        {/* PR-30: a former owner shows as the current value only — never choosable. */}
+        {r.ownerId && !staff.some((s) => s.id === r.ownerId) && (
+          <option value={r.ownerId} disabled>
+            {r.ownerName}
+          </option>
+        )}
       </select>
     ) : (
       <span className="font-bold text-slate-700">{r.ownerName ?? 'Unassigned'}</span>

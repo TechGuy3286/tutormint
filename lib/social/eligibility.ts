@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { chunk, pageAll } from '@/lib/pageAll'
+import { chunk, pageAll, pageAllIn } from '@/lib/pageAll'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { PROFILE_COLS, socialEligible, toFacts, type ProfileRow, type SocialTutorFacts } from './eligibilityCore'
 
@@ -46,4 +46,25 @@ export async function loadSocialTutorFacts(admin: Admin, id: string): Promise<So
   if (!p) return null
   const tps = await tutorRows(admin, [id])
   return toFacts(p as ProfileRow, tps.get(id))
+}
+
+/** PR-30: the eligible tutors among `ids` only — the same facts and rule as
+ *  loadSocialEligibleTutors, read for a known list (the Applications board's
+ *  tutors) in parallel chunks instead of every tutor on the site. */
+export async function loadSocialEligibleAmong(admin: Admin, ids: string[]): Promise<Map<string, SocialTutorFacts>> {
+  const unique = [...new Set(ids.filter(Boolean))]
+  const out = new Map<string, SocialTutorFacts>()
+  if (unique.length === 0) return out
+  const [profiles, tps] = await Promise.all([
+    pageAllIn<ProfileRow, string>(unique, (part, from, to) => admin.from('profiles').select(PROFILE_COLS).eq('role', 'tutor').in('id', part).order('id').range(from, to) as never),
+    pageAllIn<Record<string, unknown> & { id: string }, string>(unique, (part, from, to) =>
+      admin.from('tutor_profiles').select('id, verified_fee_paid_at, gender, show_avatar').in('id', part).order('id').range(from, to) as never,
+    ),
+  ])
+  const tpBy = new Map(tps.map((t) => [t.id, t as Record<string, unknown>]))
+  for (const p of profiles) {
+    const facts = toFacts(p, tpBy.get(p.id))
+    if (socialEligible(facts)) out.set(p.id, facts)
+  }
+  return out
 }

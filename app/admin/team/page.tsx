@@ -2,7 +2,7 @@ import { requireAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
 import { loadAvatarFacts } from '@/lib/memberAvatars'
 import { createAdminClient } from '@/lib/supabase/admin'
 import TeamClient, { type StaffRow, type FormerStaffRow } from './TeamClient'
-import { formatName } from '@/lib/formatName'
+import { staffDisplayName } from '@/lib/activeStaffCore'
 import { loadTenureFacts } from '@/lib/staffTenure'
 import { tenureView } from '@/lib/staffTenureCore'
 import { ROLE_LABEL } from '@/lib/adminAuth'
@@ -76,7 +76,7 @@ export default async function AdminTeamPage() {
     })
   const formerRows: FormerStaffRow[] = (former ?? []).map((f) => ({
     id: f.id as string,
-    name: formatName(f.full_name as string | null) || '—',
+    name: staffDisplayName(f.full_name as string | null, '—'),
     roleLabel: (ROLE_LABEL as Record<string, string>)[(f.former_staff_role as string) ?? ''] ?? null,
     tenure: viewOf(f.id as string, null, f.former_staff_at as string),
   }))
@@ -84,7 +84,7 @@ export default async function AdminTeamPage() {
   const avatars = await loadAvatarFacts((staff ?? []).map((s) => s.id as string))
   const rows: StaffRow[] = (staff ?? []).map((s) => ({
     id: s.id as string,
-    name: formatName(s.full_name as string | null) || '—',
+    name: staffDisplayName(s.full_name as string | null, '—'),
     email: (s.email as string) ?? '—',
     adminRole: s.admin_role as StaffRow['adminRole'],
     suspended: !!s.is_suspended,

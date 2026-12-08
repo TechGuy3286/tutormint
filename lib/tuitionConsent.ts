@@ -84,6 +84,17 @@ export async function consentFor(jobIds: string[]): Promise<Map<string, ConsentR
   return out
 }
 
+/** PR-30: the same map from tuition_consents rows already read (the
+ *  Applications board's one database call). */
+export function consentFromRows(jobIds: string[], rows: readonly Record<string, unknown>[]): Map<string, ConsentRecord> {
+  const out = new Map<string, ConsentRecord>()
+  const ids = [...new Set(jobIds.filter(Boolean))]
+  const want = new Set(ids)
+  for (const r of rows) if (want.has(r.job_id as string)) out.set(r.job_id as string, toRecord(r))
+  for (const id of ids) if (!out.has(id)) out.set(id, NOT_RECORDED)
+  return out
+}
+
 /** Which of these tuitions have the parent's number hidden from tutors now. */
 export async function hiddenNumberJobs(jobIds: string[]): Promise<Set<string>> {
   const out = new Set<string>()

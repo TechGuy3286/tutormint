@@ -20,7 +20,19 @@ import type { ModeCard } from '@/lib/followUpMode'
 
 const BTN = 'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-bold disabled:opacity-50'
 
-export default function FollowUpModeClient({ stage: initialStage, stages, first = null }: { stage: FollowStage; stages: { value: FollowStage; label: string }[]; /** PR-29: My day's "Start follow-up" — this tutor first when due. */ first?: string | null }) {
+export default function FollowUpModeClient({
+  stage: initialStage,
+  stages,
+  first = null,
+  filter = {},
+}: {
+  stage: FollowStage
+  stages: { value: FollowStage; label: string }[]
+  /** PR-29: My day's "Start follow-up" — this tutor first when due. */
+  first?: string | null
+  /** PR-30: the People filters on screen (Joined, sort, search) — lib/joinedFilterCore followFilterBody. */
+  filter?: Record<string, string>
+}) {
   const toast = useToast()
   const [stage, setStage] = useState<FollowStage>(initialStage)
   const [card, setCard] = useState<ModeCard | null>(null)
@@ -48,7 +60,7 @@ export default function FollowUpModeClient({ stage: initialStage, stages, first 
       setNi(null)
       const want = firstRef.current
       firstRef.current = null
-      const { ok, data } = await post<{ card: ModeCard | null }>({ action: 'next', stage: s, skip: skip.current, ...(want ? { first: want } : {}) })
+      const { ok, data } = await post<{ card: ModeCard | null }>({ action: 'next', stage: s, skip: skip.current, ...filter, ...(want ? { first: want } : {}) })
       setLoading(false)
       if (!ok) {
         setCard(null)

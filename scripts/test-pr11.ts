@@ -248,7 +248,7 @@ test('every listed screen renders the grey row and drops contact and action butt
   const apps = src('app/admin/applications/ApplicationsClient.tsx')
   assert.match(apps, /const editable = mayEditStage\(actor, r\.ownerId\) && !r\.unavailable && !gone/, 'Applications: read only')
   assert.match(apps, /\{!gone && \(/, 'Applications: no buttons')
-  assert.match(src('lib/applicationTracking.ts'), /tutorPhone: phone && !p\?\.erased_at/, 'Applications: no phone')
+  assert.match(src('lib/applicationTracking.ts'), /tutorPhone: phone && !person\?\.erased_at/, 'Applications: no phone')
   assert.match(src('app/admin/users/PeopleTabs.tsx'), /if \(erased\[id\]\) \{\n\s+return \{ id, title: 'Deleted user'.*member: null, erasedAt/, 'People → Deleted')
   assert.match(src('app/admin/users/[id]/Timeline.tsx'), /deleted=\{!!erasedAt\}/, 'timeline')
   const link = src('components/admin/MemberNameLink.tsx')

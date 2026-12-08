@@ -131,7 +131,7 @@ export type ListQuery = {
   rows?: { param: string; value: string }[]
   split?: string | null
   splitValues?: string[] | null
-  order?: 'pos' | 'sort_asc' | 'overdue_rank' | 'overdue' | 'overdue_sort'
+  order?: 'pos' | 'sort_asc' | 'overdue_rank' | 'overdue' | 'overdue_sort' | 'joined_desc' | 'joined_asc'
   offset?: number
   limit?: number
 }
@@ -158,6 +158,29 @@ export async function listPage<R>(list: string, qry: ListQuery): Promise<ListPag
   })
   if (error || !data) return emptyListPage<R>()
   return data as ListPage<R>
+}
+
+/** PR-30 Part C: how many rows of a list fall in each Joined window, with the
+ *  same fixed scope, search and chip choices as the page (migration 253).
+ *  Missing on any error (the chips then show no numbers). */
+export async function listWindowCounts(
+  list: string,
+  qry: Pick<ListQuery, 'fixed' | 'q' | 'rows'>,
+  windows: { key: string; since: string; until: string }[],
+): Promise<Record<string, number>> {
+  const admin = createAdminClient()
+  if (!admin || windows.length === 0) return {}
+  const needle = (qry.q ?? '').trim().toLowerCase()
+  const { data, error } = await admin.rpc('admin_list_window_counts', {
+    p_list: list,
+    p_fixed: qry.fixed ?? {},
+    p_needle: needle,
+    p_digits: needle.replace(/\D/g, ''),
+    p_rows: qry.rows ?? [],
+    p_windows: windows,
+  })
+  if (error || !data) return {}
+  return data as Record<string, number>
 }
 
 // ------------------------------------------------------------------ write ---

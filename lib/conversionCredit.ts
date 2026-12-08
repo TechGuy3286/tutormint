@@ -18,6 +18,7 @@ import 'server-only'
 // or rupees.
 
 import { createAdminClient } from '@/lib/supabase/admin'
+import { isActiveStaff } from '@/lib/activeStaff'
 import { pageAll, pageAllIn } from '@/lib/pageAll'
 import { logAdminAction } from '@/lib/auditLog'
 import { formatName } from '@/lib/formatName'
@@ -37,8 +38,7 @@ import {
   seesRealisticTarget,
   trackerFigures,
   trackerListParts,
-  todaySpan,
-  weekSpan,
+  trackerWideSpan,
   type CreditContact,
   type StoredRule,
   type TrackerFigures,
@@ -189,8 +189,8 @@ export async function reassignCredit(actor: Actor, paymentId: string, staffId: s
   const { data: row } = await admin.from('payment_credits').select('payment_id, staff_id, rule, auto_rule').eq('payment_id', paymentId).maybeSingle()
   if (!row) return { ok: false, status: 404, error: 'That payment has no credit yet.' }
   if (staffId) {
-    const { data: p } = await admin.from('profiles').select('role, admin_role').eq('id', staffId).maybeSingle()
-    if (!p || p.role !== 'admin' || !p.admin_role) return { ok: false, status: 400, error: 'Choose a staff member.' }
+    // PR-30: working staff only (never former, suspended or paused staff).
+    if (!(await isActiveStaff(staffId, admin))) return { ok: false, status: 400, error: 'Choose a staff member.' }
   }
   if ((row.staff_id ?? null) === staffId) return { ok: true }
   const { error } = await admin
@@ -266,12 +266,13 @@ type TrackerContext = {
 
 async function loadTrackerContext(admin: Admin, viewerRole: string | null, month: MonthKey, nowMs: number): Promise<TrackerContext> {
   const span = monthRange(month)
-  const wk = weekSpan(nowMs)
-  const wide = { start: Math.min(span.start, wk.start, todaySpan(nowMs).start), end: Math.max(span.end, todaySpan(nowMs).end) }
+  // PR-30: the month before too — Yesterday and the comparisons (last week,
+  // last month over the same days so far) read it.
+  const wide = trackerWideSpan(span, nowMs)
   const ownerView = seesRealisticTarget(viewerRole)
   const [credited, follows, start, listRows, targetRows, realRows, referral] = await Promise.all([
     creditedPaidByStaff(wide),
-    staffFollowUpRows(span),
+    staffFollowUpRows(wide),
     loadCountingStart(month),
     admin.from('staff_target_list').select('staff_id, on_list'),
     admin.from('staff_monthly_targets').select('staff_id, target').eq('month', month),
@@ -361,7 +362,7 @@ export async function loadTrackerList(staffId: string, list: TrackerList, month:
   if (!s) return []
   let rows: { tutorId: string; at: string }[] = []
   if (what !== 'paid') {
-    const f = foldFollowUps((await staffFollowUpRows(span)).filter((x) => x.staffId === staffId && Date.parse(x.at) >= s.start && Date.parse(x.at) < s.end))
+    const f = foldFollowUps((await staffFollowUpRows(s)).filter((x) => x.staffId === staffId && Date.parse(x.at) >= s.start && Date.parse(x.at) < s.end))
     rows = what === 'followups' ? f.map((x) => ({ tutorId: x.tutorId, at: x.at })) : [...new Map(f.map((x) => [x.tutorId, { tutorId: x.tutorId, at: x.at }])).values()]
   } else {
     rows = ((await creditedPaidByStaff(s)).get(staffId) ?? []).map((r) => ({ tutorId: r.memberId as string, at: r.at }))
