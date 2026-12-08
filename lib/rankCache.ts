@@ -47,7 +47,9 @@ export async function refreshRankCacheFor(ids: string[]): Promise<void> {
  * calls: it refreshes only when the last full refresh is older than
  * maxAgeMs (pg_cron stopped), otherwise it reads one row and returns 'db'.
  */
-export async function refreshRankCacheIfStale(maxAgeMs = 3 * 60_000): Promise<number | null | 'db'> {
+// PR-29: pg_cron refreshes every 2 minutes (migration 251), so the safety net
+// steps in after 4 (was 3 with the 1-minute schedule).
+export async function refreshRankCacheIfStale(maxAgeMs = 4 * 60_000): Promise<number | null | 'db'> {
   try {
     const admin = createAdminClient()
     if (!admin) return null

@@ -22,6 +22,8 @@
  * PR-28: "Paid" split by conversion credit — Paid, credited to staff + Paid,
  * organic must equal Paid with no paid tutor left uncredited, and the target
  * tracker's per-staff numbers must add up to the credited count.
+ * PR-29: each staff member's My day Performance table equals their Team
+ * activity tracker card (Today / This week / This month, target, projection).
  * Prints counts only — never a name, phone, email or id.
  *
  *   npm run check:counts
@@ -38,6 +40,8 @@ import { buildInsightsDay, insightMembers, loadInsightsPeriod } from '@/lib/insi
 import { mergePeriod, SHARED_ACTION_COUNT, type ActionKey, type InsightsDay } from '@/lib/insightsCore'
 import { loadSignupFunnel } from '@/lib/siteVisits'
 import { loadPaidSignupMembers } from '@/lib/paidSignups'
+import { loadCreditTracker, loadStaffPerformance } from '@/lib/conversionCredit'
+import { monthKeyOf } from '@/lib/staffTargetsCore'
 import { directoryCounts } from '@/lib/peopleDirectory'
 
 const num = (s: string | undefined) => Number(String(s ?? '').replace(/[^\d]/g, '')) || 0
@@ -175,6 +179,36 @@ async function main() {
     console.log(
       `\nApplications (Older rule)  page overdue To do ${pageOverdue} / Overview to-do ${overdueItems.length} · page new unseen ${pageNew} / badge ${newItems.length} · Older ${pageOlder}  ${olderBad ? 'MISMATCH' : 'MATCH'}`,
     )
+
+    // PR-29: My day's Performance table against Team activity's tracker card,
+    // per staff member — Follow-ups done, Tutors followed up, Converted to paid
+    // and Conversion rate for Today / This week / This month, plus the target
+    // and projection. Read as the Owner (who sees every card).
+    {
+      const admin = createAdminClient()
+      const { data: owner } = admin ? await admin.from('profiles').select('id').eq('admin_role', 'owner').maybeSingle() : { data: null }
+      if (owner) {
+        const viewer = { id: owner.id as string, adminRole: 'owner' as const }
+        const tracker = await loadCreditTracker(viewer, monthKeyOf(nowMs), nowMs)
+        let bad = 0
+        const sumTracker = { followUps: 0, paid: 0 }
+        const sumMyDay = { followUps: 0, paid: 0 }
+        for (const card of tracker.cards) {
+          const mine = await loadStaffPerformance('owner', card.staffId, nowMs)
+          const a = JSON.stringify({ p: card.figures.periods, t: card.pace.target, pr: card.figures.projected })
+          const b = JSON.stringify({ p: mine?.figures.periods, t: mine?.pace.target, pr: mine?.figures.projected })
+          if (a !== b) bad++
+          sumTracker.followUps += card.figures.periods.month.followUps
+          sumTracker.paid += card.figures.periods.month.paid
+          sumMyDay.followUps += mine?.figures.periods.month.followUps ?? 0
+          sumMyDay.paid += mine?.figures.periods.month.paid ?? 0
+        }
+        if (bad) failed++
+        console.log(
+          `My day vs Team activity (PR-29)  ${tracker.cards.length} staff · this month follow-ups ${sumMyDay.followUps}/${sumTracker.followUps} · paid ${sumMyDay.paid}/${sumTracker.paid} · ${bad ? `✗ ${bad} staff MISMATCH` : 'MATCH'}`,
+        )
+      }
+    }
   })
   console.log(failed ? `\nFAIL — ${failed} count(s) disagree between screens.` : '\nPASS — every shared count is the same on every screen.')
   process.exit(failed ? 1 : 0)

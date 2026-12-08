@@ -35,6 +35,7 @@ import type { PipeCard } from '@/lib/tutorPipelineCardCore'
 import { claimNextSession, holdsMember, heldByOther, liveOnIt, releaseSession } from '@/lib/memberClaims'
 import {
   daysSince,
+  firstInQueue,
   isStuckEmailSignup,
   modeEligible,
   modeMessage,
@@ -196,10 +197,12 @@ async function cardFor(actor: AdminActor, memberId: string, stage: FollowStage, 
 
 /** The next tutor for this staff member (held for 10 minutes), or null when
  *  the stage has nobody left. `skip` = tutors already passed this session. */
-export async function nextCard(actor: AdminActor, stage: FollowStage, skip: string[]): Promise<ModeCard | null> {
+export async function nextCard(actor: AdminActor, stage: FollowStage, skip: string[], first: string | null = null): Promise<ModeCard | null> {
   const { ids, stuck } = await modeQueue(actor, stage)
   const skipped = new Set(skip)
-  const order = ids.filter((id) => !skipped.has(id))
+  // PR-29: My day's "Start follow-up" asks for one tutor first — only when
+  // they are in this queue (due now, eligible); otherwise the usual order.
+  const order = firstInQueue(ids.filter((id) => !skipped.has(id)), first)
   // A tutor whose card no longer has a message is passed over (rare: a stale row).
   for (let tries = 0; tries < 5; tries++) {
     const got = await claimNextSession(actor.id, order, stage)

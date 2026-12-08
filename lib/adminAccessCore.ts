@@ -456,6 +456,11 @@ export const SCREEN_ACCESS = withSupervisor({
   // staff, Operations, Admin, the Project Managers. Opens the page and the
   // "Paid sign-ups" and "Tuitions posted" tabs; the third tab is staffActivity.
   tuitionPosting: ['admin', 'operations', 'tuitions_staff', 'partner', 'backend_support'] as AdminRole[],
+  // Admin → My day (PR-29, owner 8 Dec 2026): EVERY staff role opens their own
+  // (Managers too — withSupervisor adds them). Who may pick another staff
+  // member's day is lib/myDayCore mayPickStaff (the Owner, and accounts on the
+  // 'staff.all_rows' grant). The actions on it keep their own access lists.
+  myDay: ['admin', 'operations', 'tuitions_staff', 'partner', 'backend_support'] as AdminRole[],
   // The daily sign-up funnel and "Where sign-ups came from" on Overview (owner,
   // 15 Oct 2026): the Owner and the Project Managers; Backend Support too
   // (owner, 3 Nov 2026 — counts only, no money).

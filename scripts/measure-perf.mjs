@@ -20,7 +20,7 @@ async function firstLoc(sitemap, match) {
 
 const tuition = process.env.PERF_TUITION || (await firstLoc('/sitemap-tuitions.xml', /\/tuitions\/lahore\//))
 const tutor = process.env.PERF_TUTOR || (await firstLoc('/sitemap-tutors.xml', /\/tutor\//))
-const paths = ['/', '/browse/tuitions', '/browse/tutors', tuition, tutor, '/tuition-jobs/lahore/female', '/pay/choose']
+const paths = ['/', '/browse/tuitions', '/browse/tutors', tuition, tutor, '/tuition-jobs/lahore', '/tuition-jobs/lahore/female', '/pay/choose']
 const rows = []
 for (const p of paths) {
   const ttfb = []

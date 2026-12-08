@@ -104,3 +104,11 @@ export function modeMessage(stage: FollowStage, message: string, docsLink: strin
 export function sessionLine(done: number): string {
   return `${done} done this session`
 }
+
+/** PR-29: My day's "Start follow-up" for one tutor — that tutor goes first
+ *  when they are in the queue (due now, eligible); otherwise the queue is
+ *  unchanged. Never adds a tutor the queue does not hold. */
+export function firstInQueue(ids: readonly string[], first: string | null | undefined): string[] {
+  if (!first || !ids.includes(first)) return [...ids]
+  return [first, ...ids.filter((id) => id !== first)]
+}

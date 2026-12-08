@@ -32,9 +32,11 @@ import {
   contactFromFollowUp,
   contactFromNote,
   foldFollowUps,
+  perfSpan,
   pickCredit,
   seesRealisticTarget,
   trackerFigures,
+  trackerListParts,
   todaySpan,
   weekSpan,
   type CreditContact,
@@ -45,6 +47,7 @@ import {
 import {
   countedDays,
   countingStartDay,
+  monthKeyOf,
   monthRange,
   monthTense,
   paceFor,
@@ -245,55 +248,97 @@ function countedStarted(m: MonthKey, nowMs: number, start: string): number {
   return Math.max(0, today - countingStartDay(m, start) + 1)
 }
 
-export async function loadCreditTracker(viewer: { id: string; adminRole: string | null }, month: MonthKey, nowMs = Date.now()): Promise<CreditTracker> {
-  const admin = createAdminClient()
-  const empty: CreditTracker = { scope: 'self', month, cards: [], ownerView: false }
-  if (!admin) return empty
+/** Everything the tracker cards are built from, read once (PR-29: shared by
+ *  Team activity and My day so the two show the same numbers). */
+type TrackerContext = {
+  month: MonthKey
+  nowMs: number
+  span: { start: number; end: number }
+  start: string
+  credited: Map<string, { at: string }[]>
+  follows: Awaited<ReturnType<typeof staffFollowUpRows>>
+  list: Set<string>
+  targets: Map<string, number>
+  realistic: Map<string, number>
+  unpaidBy: Map<string, number>
+  ownerView: boolean
+}
+
+async function loadTrackerContext(admin: Admin, viewerRole: string | null, month: MonthKey, nowMs: number): Promise<TrackerContext> {
   const span = monthRange(month)
   const wk = weekSpan(nowMs)
   const wide = { start: Math.min(span.start, wk.start, todaySpan(nowMs).start), end: Math.max(span.end, todaySpan(nowMs).end) }
+  const ownerView = seesRealisticTarget(viewerRole)
   const [credited, follows, start, listRows, targetRows, realRows, referral] = await Promise.all([
     creditedPaidByStaff(wide),
     staffFollowUpRows(span),
     loadCountingStart(month),
     admin.from('staff_target_list').select('staff_id, on_list'),
     admin.from('staff_monthly_targets').select('staff_id, target').eq('month', month),
-    seesRealisticTarget(viewer.adminRole) ? admin.from('staff_realistic_targets').select('staff_id, target').eq('month', month) : Promise.resolve({ data: [] as R[] }),
+    ownerView ? admin.from('staff_realistic_targets').select('staff_id, target').eq('month', month) : Promise.resolve({ data: [] as R[] }),
     loadCreditedAccounts(),
   ])
   const stored = new Set((listRows.data ?? []).filter((r) => r.on_list).map((r) => r.staff_id as string))
   const targets = new Map((targetRows.data ?? []).map((r) => [r.staff_id as string, Number(r.target)]))
   const realistic = new Map((realRows.data ?? []).map((r) => [r.staff_id as string, Number(r.target)]))
-  const list = targetListFor(month, nowMs, stored, targets)
+  const unpaidBy = new Map<string, number>()
+  for (const a of allUnpaid(referral)) unpaidBy.set(a.staffId, (unpaidBy.get(a.staffId) ?? 0) + 1)
+  return { month, nowMs, span, start, credited, follows, list: targetListFor(month, nowMs, stored, targets), targets, realistic, unpaidBy, ownerView }
+}
+
+/** One staff member's tracker card from the shared context. */
+function trackerCardFor(ctx: TrackerContext, id: string, name: string): TrackerCard {
+  const figures = trackerFigures({
+    paid: ctx.credited.get(id) ?? [],
+    followUps: ctx.follows.filter((f) => f.staffId === id),
+    month: ctx.span,
+    nowMs: ctx.nowMs,
+    countedDays: countedDays(ctx.month, ctx.start),
+    countedStarted: countedStarted(ctx.month, ctx.nowMs, ctx.start),
+  })
+  return {
+    staffId: id,
+    name,
+    pace: paceFor(ctx.list.has(id) ? (ctx.targets.get(id) ?? null) : null, figures.month, ctx.month, ctx.nowMs, ctx.start),
+    figures,
+    unpaidViaLink: ctx.unpaidBy.get(id) ?? 0,
+    realistic: ctx.ownerView ? (ctx.realistic.get(id) ?? null) : null,
+    ownerView: ctx.ownerView,
+  }
+}
+
+export async function loadCreditTracker(viewer: { id: string; adminRole: string | null }, month: MonthKey, nowMs = Date.now()): Promise<CreditTracker> {
+  const admin = createAdminClient()
+  const empty: CreditTracker = { scope: 'self', month, cards: [], ownerView: false }
+  if (!admin) return empty
+  const ctx = await loadTrackerContext(admin, viewer.adminRole, month, nowMs)
+  const { list } = ctx
   const scope = targetScope(viewer.adminRole, list.has(viewer.id))
 
-  const ids = new Set<string>([...list, ...credited.keys()])
+  const ids = new Set<string>([...list, ...ctx.credited.keys()])
   if (scope !== 'everyone') for (const id of [...ids]) if (id !== viewer.id) ids.delete(id)
   if (scope !== 'everyone') ids.add(viewer.id)
   const names = await staffNames(admin, [...ids])
-  const unpaidBy = new Map<string, number>()
-  for (const a of allUnpaid(referral)) unpaidBy.set(a.staffId, (unpaidBy.get(a.staffId) ?? 0) + 1)
 
-  const cDays = countedDays(month, start)
-  const started = countedStarted(month, nowMs, start)
   const cards: TrackerCard[] = [...ids]
     .filter((id) => names.has(id))
-    .map((id) => {
-      const paid = credited.get(id) ?? []
-      const figures = trackerFigures({ paid, followUps: follows.filter((f) => f.staffId === id), month: span, nowMs, countedDays: cDays, countedStarted: started })
-      return {
-        staffId: id,
-        name: names.get(id) as string,
-        pace: paceFor(list.has(id) ? (targets.get(id) ?? null) : null, figures.month, month, nowMs, start),
-        figures,
-        unpaidViaLink: unpaidBy.get(id) ?? 0,
-        realistic: seesRealisticTarget(viewer.adminRole) ? (realistic.get(id) ?? null) : null,
-        ownerView: seesRealisticTarget(viewer.adminRole),
-      }
-    })
+    .map((id) => trackerCardFor(ctx, id, names.get(id) as string))
     .filter((c) => scope !== 'everyone' || list.has(c.staffId) || c.figures.month > 0 || c.figures.followUps > 0)
     .sort((a, b) => (b.pace.pct ?? -1) - (a.pace.pct ?? -1) || b.figures.month - a.figures.month || a.name.localeCompare(b.name))
-  return { scope, month, cards, ownerView: seesRealisticTarget(viewer.adminRole) }
+  return { scope, month, cards, ownerView: ctx.ownerView }
+}
+
+/** PR-29 — My day's Performance: ONE staff member's card for the current
+ *  month (the same builder as Team activity, so the numbers are identical).
+ *  The caller has already checked the viewer may see this staff member. The
+ *  realistic target goes to the Owner only. */
+export async function loadStaffPerformance(viewerRole: string | null, staffId: string, nowMs = Date.now()): Promise<TrackerCard | null> {
+  const admin = createAdminClient()
+  if (!admin) return null
+  const month = monthKeyOf(nowMs)
+  const [ctx, names] = await Promise.all([loadTrackerContext(admin, viewerRole, month, nowMs), staffNames(admin, [staffId])])
+  const name = names.get(staffId)
+  return name ? trackerCardFor(ctx, staffId, name) : null
 }
 
 /** May this viewer open the tracker list for `staffId`? Everyone-scope roles:
@@ -310,19 +355,22 @@ export async function loadTrackerList(staffId: string, list: TrackerList, month:
   const admin = createAdminClient()
   if (!admin) return []
   const span = monthRange(month)
+  // PR-29: one span rule for the table and its lists (lib/conversionCreditCore perfSpan).
+  const { what, period } = trackerListParts(list)
+  const s = perfSpan(period, span, nowMs)
+  if (!s) return []
   let rows: { tutorId: string; at: string }[] = []
-  if (list === 'followups' || list === 'followed') {
-    const f = foldFollowUps((await staffFollowUpRows(span)).filter((x) => x.staffId === staffId))
-    rows = list === 'followups' ? f.map((x) => ({ tutorId: x.tutorId, at: x.at })) : [...new Map(f.map((x) => [x.tutorId, { tutorId: x.tutorId, at: x.at }])).values()]
+  if (what !== 'paid') {
+    const f = foldFollowUps((await staffFollowUpRows(span)).filter((x) => x.staffId === staffId && Date.parse(x.at) >= s.start && Date.parse(x.at) < s.end))
+    rows = what === 'followups' ? f.map((x) => ({ tutorId: x.tutorId, at: x.at })) : [...new Map(f.map((x) => [x.tutorId, { tutorId: x.tutorId, at: x.at }])).values()]
   } else {
-    const s = list === 'today' ? todaySpan(nowMs) : list === 'week' ? { start: Math.max(weekSpan(nowMs).start, span.start), end: weekSpan(nowMs).end } : span
     rows = ((await creditedPaidByStaff(s)).get(staffId) ?? []).map((r) => ({ tutorId: r.memberId as string, at: r.at }))
   }
   const ids = [...new Set(rows.map((r) => r.tutorId))]
   if (ids.length === 0) return []
   const [profiles, credits] = await Promise.all([
     pageAllIn<R, string>(ids, (part, f, t) => admin.from('profiles').select('id, full_name').in('id', part).order('id').range(f, t)),
-    list === 'followups' || list === 'followed'
+    what !== 'paid'
       ? Promise.resolve([] as R[])
       : pageAllIn<R, string>(ids, (part, f, t) => admin.from('payment_credits').select('payment_id, tutor_id, staff_id, rule, follow_up_at').in('tutor_id', part).order('payment_id').range(f, t)),
   ])

@@ -37,8 +37,9 @@ export async function GET(request: Request) {
   // minute (lib/tutorLinkers). One slug-list read when nothing changed.
   const linkers = await syncListedTutors()
   // PR-17 Part A: the precomputed ranking + landing counts (migration 243).
-  // PR-18 Part D: refreshed every minute by pg_cron inside the database; this
-  // only steps in when that has not run for 3 minutes. rank_tutors() still
+  // PR-18 Part D: refreshed by pg_cron inside the database (every 2 minutes
+  // since PR-29, migration 251); this
+  // only steps in when that has not run for 4 minutes. rank_tutors() still
   // falls back to its live body by itself after 10 minutes.
   const rankCache = await refreshRankCacheIfStale()
   // PR-18 Part C: OTP-verified alerts still pending, or the 15-minute digest.

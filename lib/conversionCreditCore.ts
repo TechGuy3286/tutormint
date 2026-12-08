@@ -166,6 +166,48 @@ export type TrackerFigures = {
   tutorsFollowed: number
   /** month ÷ tutorsFollowed as a whole percent; null with nobody followed up. */
   conversionPct: number | null
+  /** PR-29: the same four numbers for Today / This week / This month — My day's
+   *  Performance table and Team activity's tracker read THIS (one rule). */
+  periods: Record<PerfPeriod, PeriodFigures>
+}
+
+/** PR-29 — My day / Team activity performance periods. "This week" is Monday
+ *  00:00 PKT, counted from the 1st when the week began in the last month (the
+ *  tracker's own week); outside the current month Today and This week are 0. */
+export const PERF_PERIODS = ['today', 'week', 'month'] as const
+export type PerfPeriod = (typeof PERF_PERIODS)[number]
+export const PERF_PERIOD_LABEL: Record<PerfPeriod, string> = { today: 'Today', week: 'This week', month: 'This month' }
+
+export type PeriodFigures = {
+  /** Real follow-ups, one per tutor per PKT day (foldFollowUps). */
+  followUps: number
+  /** Tutors with at least one real follow-up in the period (unique). */
+  tutorsFollowed: number
+  /** Paid tutors credited to the staff member (approval time in the period). */
+  paid: number
+  /** paid ÷ tutorsFollowed in the SAME period, whole percent; null = nobody followed up. */
+  conversionPct: number | null
+}
+
+/** The span of a performance period inside `month` (null = not counted: a
+ *  month that is not the current one has no Today / This week). */
+export function perfSpan(period: PerfPeriod, month: Span, nowMs: number): Span | null {
+  if (period === 'month') return month
+  const current = nowMs >= month.start && nowMs < month.end
+  if (!current) return null
+  if (period === 'today') return todaySpan(nowMs)
+  const wk = weekSpan(nowMs)
+  return { start: Math.max(wk.start, month.start), end: wk.end }
+}
+
+/** The four performance numbers of one period. */
+export function periodFigures(p: { paid: readonly { at: string }[]; followUps: readonly TrackerFollowUp[]; span: Span | null }): PeriodFigures {
+  if (!p.span) return { followUps: 0, tutorsFollowed: 0, paid: 0, conversionPct: null }
+  const s = p.span
+  const paid = p.paid.filter((x) => inSpan(x.at, s)).length
+  const folded = foldFollowUps(p.followUps.filter((f) => inSpan(f.at, s)))
+  const tutorsFollowed = new Set(folded.map((f) => f.tutorId)).size
+  return { followUps: folded.length, tutorsFollowed, paid, conversionPct: tutorsFollowed > 0 ? Math.round((paid / tutorsFollowed) * 100) : null }
 }
 
 /**
@@ -193,7 +235,11 @@ export function trackerFigures(p: {
   const projected = p.nowMs >= p.month.end ? month : days > 0 ? Math.round((month / days) * p.countedDays) : 0
   const inMonth = foldFollowUps(p.followUps.filter((f) => inSpan(f.at, p.month)))
   const tutorsFollowed = new Set(inMonth.map((f) => f.tutorId)).size
+  const periods = Object.fromEntries(
+    PERF_PERIODS.map((k) => [k, periodFigures({ paid: p.paid, followUps: p.followUps, span: perfSpan(k, p.month, p.nowMs) })]),
+  ) as Record<PerfPeriod, PeriodFigures>
   return {
+    periods,
     today,
     week,
     month,
@@ -206,7 +252,7 @@ export function trackerFigures(p: {
 }
 
 /** The drill-down lists behind the tracker numbers. */
-export const TRACKER_LISTS = ['today', 'week', 'month', 'followups', 'followed'] as const
+export const TRACKER_LISTS = ['today', 'week', 'month', 'followups', 'followed', 'followups_today', 'followups_week', 'followed_today', 'followed_week'] as const
 export type TrackerList = (typeof TRACKER_LISTS)[number]
 export function parseTrackerList(v: string | null | undefined): TrackerList {
   return (TRACKER_LISTS as readonly string[]).includes(v ?? '') ? (v as TrackerList) : 'month'
@@ -217,6 +263,24 @@ export const TRACKER_LIST_LABEL: Record<TrackerList, string> = {
   month: 'Paid tutors credited this month',
   followups: 'Follow-ups done this month',
   followed: 'Tutors followed up this month',
+  followups_today: 'Follow-ups done today',
+  followups_week: 'Follow-ups done this week',
+  followed_today: 'Tutors followed up today',
+  followed_week: 'Tutors followed up this week',
+}
+
+/** PR-29: what a tracker list holds — paid tutors or follow-ups / tutors
+ *  followed up — and over which period. */
+export function trackerListParts(l: TrackerList): { what: 'paid' | 'followups' | 'followed'; period: PerfPeriod } {
+  if (l === 'today' || l === 'week' || l === 'month') return { what: 'paid', period: l }
+  const [what, period] = l.split('_') as ['followups' | 'followed', PerfPeriod | undefined]
+  return { what, period: period ?? 'month' }
+}
+
+/** The list behind one cell of the performance table. */
+export function trackerListFor(what: 'paid' | 'followups' | 'followed', period: PerfPeriod): TrackerList {
+  if (what === 'paid') return period
+  return period === 'month' ? what : (`${what}_${period}` as TrackerList)
 }
 
 /** Who may see the realistic target: the Owner only. */

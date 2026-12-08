@@ -24,7 +24,7 @@ export const dynamic = 'force-dynamic'
 
 const stage = z.enum(MODE_STAGES)
 const Body = z.union([
-  z.object({ action: z.literal('next'), stage, skip: z.array(uuid).max(2000).default([]) }),
+  z.object({ action: z.literal('next'), stage, skip: z.array(uuid).max(2000).default([]), first: uuid.nullish() }),
   z.object({ action: z.literal('open'), memberId: uuid, stage }),
   z.object({
     action: z.literal('outcome'),
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
   const noStore = { headers: { 'cache-control': 'no-store' } }
 
   if (b.action === 'next') {
-    const card = await nextCard(gate.actor, b.stage, b.skip)
+    const card = await nextCard(gate.actor, b.stage, b.skip, b.first ?? null)
     return NextResponse.json({ card }, noStore)
   }
 

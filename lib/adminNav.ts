@@ -75,6 +75,7 @@ export type AdminScreen =
   | 'mySignups'
   | 'insights'
   | 'searchWords'
+  | 'myDay'
 
 export type NavItem = {
   href: string
@@ -100,6 +101,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/admin', label: 'Overview', icon: 'gauge', screen: 'overview' },
       // Activity insights (owner, 20 Nov 2026 — PR-12): the Owner and the
       // Project Managers only. Counts, no rupees, no contact details.
+      // PR-29: each staff member's own day — today's work and performance.
+      { href: '/admin/my-day', label: 'My day', icon: 'listChecks', screen: 'myDay' },
       { href: '/admin/insights', label: 'Insights', icon: 'activity', screen: 'insights' },
       // No `screen`: every staff member can open their own two-factor screen
       // (PR50 §2), including a non-owner who never sees the Team page.
@@ -245,6 +248,7 @@ export const SECTION_LABELS: Record<string, string> = {
   'posting-activity': 'Team activity',
   'team-activity': 'Team activity',
   'my-signups': 'My sign-ups',
+  'my-day': 'My day',
   accounts: 'Accounts',
   added: 'Review added areas',
   claims: 'Claims to review',

@@ -15,6 +15,8 @@ export default async function FollowUpModePage({ searchParams }: { searchParams:
   const actor = await requireAdminRole(...SCREEN_ACCESS.unpaidSignups)
   const sp = await searchParams
   const raw = Array.isArray(sp.stage) ? sp.stage[0] : sp.stage
+  const rawFirst = Array.isArray(sp.first) ? sp.first[0] : sp.first
+  const first = rawFirst && /^[0-9a-f-]{36}$/i.test(rawFirst) ? rawFirst : null
   const stage: FollowStage = (MODE_STAGES as readonly string[]).includes(raw ?? '') ? (raw as FollowStage) : 'missing'
   return (
     <div className="mx-auto max-w-xl space-y-4">
@@ -26,7 +28,7 @@ export default async function FollowUpModePage({ searchParams }: { searchParams:
         </p>
       </header>
       {roleMayWrite(actor.adminRole, SCREEN_ACCESS.unpaidSignups) ? (
-        <FollowUpModeClient stage={stage} stages={MODE_STAGES.map((s) => ({ value: s, label: STAGE_LABEL[s] }))} />
+        <FollowUpModeClient stage={stage} first={first} stages={MODE_STAGES.map((s) => ({ value: s, label: STAGE_LABEL[s] }))} />
       ) : (
         <ViewOnlyNotice what="Follow-ups" />
       )}

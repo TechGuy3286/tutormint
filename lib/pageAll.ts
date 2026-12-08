@@ -46,8 +46,11 @@ export async function pageAllIn<T, K>(
   size = 100,
   /** Chunks read at the same time (PR-11: the Parent interest inbox reads
    *  thousands of ids — one chunk after another was most of its 10 s). The
-   *  rows come back in the same order either way. */
-  concurrency = 1,
+   *  rows come back in the same order either way.
+   *  PR-29: the default is DEFAULT_IN_CONCURRENCY (4). Admin screens chained
+   *  dozens of one-after-another chunk reads (Team activity: 70+, about 30 s
+   *  from a slow link); reads only, same rows, same order. */
+  concurrency = DEFAULT_IN_CONCURRENCY,
 ): Promise<T[]> {
   const parts = chunk(ids, size)
   const results: T[][] = new Array(parts.length)
@@ -64,3 +67,6 @@ export async function pageAllIn<T, K>(
 
 /** How many `.in()` chunks the admin read-models fetch at once (PR-11). */
 export const READ_CONCURRENCY = 8
+
+/** Chunks read at once when a caller does not say (PR-29). */
+export const DEFAULT_IN_CONCURRENCY = 4

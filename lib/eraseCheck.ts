@@ -5,16 +5,18 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 
+import { withStorageRetry } from '@/lib/storageRetryCore'
 import { DELETED_MESSAGE, ERASE_BUCKETS, eraseLeftovers, rootFileOfMember, type EraseLeftoverFacts, type StoredFile } from '@/lib/accountEraseCore'
 
 type Admin = SupabaseClient
 
+// PR-29: each storage list is retried up to 3 times on an error (lib/storageRetryCore).
 /** Every stored file under the member's own folder (recursively) in a bucket. */
 export async function listMemberFolder(admin: Admin, bucket: string, prefix: string, depth = 0): Promise<string[]> {
   if (depth > 4) return []
   const out: string[] = []
   for (let offset = 0; offset < 5000; offset += 100) {
-    const { data, error } = await admin.storage.from(bucket).list(prefix, { limit: 100, offset })
+    const { data, error } = await withStorageRetry(() => admin.storage.from(bucket).list(prefix, { limit: 100, offset }))
     if (error) throw new Error(`storage list failed (${bucket})`)
     if (!data || data.length === 0) break
     for (const item of data) {
@@ -29,7 +31,7 @@ export async function listMemberFolder(admin: Admin, bucket: string, prefix: str
 
 /** Files at a bucket's root whose name carries the member's id. */
 export async function listMemberRootFiles(admin: Admin, bucket: string, memberId: string): Promise<string[]> {
-  const { data, error } = await admin.storage.from(bucket).list('', { limit: 100, search: memberId })
+  const { data, error } = await withStorageRetry(() => admin.storage.from(bucket).list('', { limit: 100, search: memberId }))
   if (error) throw new Error(`storage search failed (${bucket})`)
   return (data ?? []).filter((i) => i.id !== null && rootFileOfMember(i.name, memberId)).map((i) => i.name)
 }
@@ -55,7 +57,7 @@ export async function fileExists(admin: Admin, f: StoredFile): Promise<boolean> 
   const i = f.path.lastIndexOf('/')
   const folder = i >= 0 ? f.path.slice(0, i) : ''
   const name = i >= 0 ? f.path.slice(i + 1) : f.path
-  const { data, error } = await admin.storage.from(f.bucket).list(folder, { limit: 100, search: name })
+  const { data, error } = await withStorageRetry(() => admin.storage.from(f.bucket).list(folder, { limit: 100, search: name }))
   if (error) throw new Error(`storage list failed (${f.bucket})`)
   return (data ?? []).some((x) => x.name === name && x.id !== null)
 }

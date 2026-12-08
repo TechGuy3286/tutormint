@@ -27,10 +27,13 @@ export default function PaidWelcomeActions({
   memberId,
   welcome,
   badge,
+  hideStatus = false,
 }: {
   memberId: string
   welcome: Welcome | null | undefined
   badge: boolean | undefined
+  /** PR-29 My day: the row has its own "Send status image" (which records a follow-up). */
+  hideStatus?: boolean
 }) {
   const router = useRouter()
   const toast = useToast()
@@ -113,7 +116,7 @@ export default function PaidWelcomeActions({
             <MessageCircle aria-hidden size={13} /> {busy ? 'Opening…' : 'Send welcome'}
           </button>
         )}
-        {badge && (
+        {badge && !hideStatus && (
           <a
             href={`/api/admin/social/status-image?memberId=${memberId}`}
             download="TutorMint-status.png"
@@ -123,7 +126,7 @@ export default function PaidWelcomeActions({
           </a>
         )}
       </div>
-      {!badge && <p className="text-[10px] text-gray-500">Status image: after the CNIC and the profile photo are approved (the image needs a real photo).</p>}
+      {!badge && !hideStatus && <p className="text-[10px] text-gray-500">Status image: after the CNIC and the profile photo are approved (the image needs a real photo).</p>}
     </div>
   )
 }

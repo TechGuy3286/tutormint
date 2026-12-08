@@ -36,7 +36,8 @@ const EDIT: Key[] = [
   'searchWords',
   'tutors', 'parents', 'users', 'usersView', 'signups', 'orphans', 'unpaidSignups', 'featuredWhatsapp',
   'jobs', 'jobsMutate', 'jobsPost', 'pausedTuitions', 'duplicates', 'duplicatesMerge', 'applicantForwards',
-  'inbox', 'reports', 'tuitionPosting', 'tutorEdit', 'tutorSlug', 'videoVisibility', 'documentUnlock', 'documentRotate', 'cnicRead',
+  // PR-29: My day — every staff role opens their own day (Partner too).
+  'inbox', 'reports', 'tuitionPosting', 'myDay', 'tutorEdit', 'tutorSlug', 'videoVisibility', 'documentUnlock', 'documentRotate', 'cnicRead',
   // Tutor journey (owner, 23 Oct 2026): notes on the Activity tab; Paid tutors (read only, no write route).
   'memberActivity', 'paidTutors',
   // Send status image (Paid tutors rows, the member page) and the logged Show on
