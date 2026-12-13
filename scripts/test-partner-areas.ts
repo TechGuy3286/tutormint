@@ -105,6 +105,8 @@ test('every view-only area refuses a Partner write; the Owner is unaffected', ()
     'paidSignups',
     // PR-12: Insights (read-only page) and a member's session pages (GET only).
     'insights', 'memberSessions',
+    // PR-31: the tuition pause setting and Extend — the site Owner only (not even opened by a Partner).
+    'tuitionSettings',
   ]
   // 'Looks fine' on a blank-photo flag (owner, 10 Nov 2026) names the Partner: an edit area.
   assert.ok(EDIT.includes('blankPhotoClear'))
@@ -248,6 +250,8 @@ const ROUTES: Record<string, 'edit' | 'view' | 'owner' | 'self' | 'mixed' | 'ret
   // Read from image (PR-20): same access as Paste a post.
   'jobs/ai-extract-image': 'edit',
   'jobs/contact-check': 'edit',
+  // PR-31: Extend by 7 days — the site Owner only (refuseUnlessOwner).
+  'jobs/extend-pause': 'view',
   'jobs/paused': 'edit',
   // "Add as new area" while posting is an edit; merging areas is Locations (view).
   'locations/area': 'mixed',
@@ -292,6 +296,8 @@ const ROUTES: Record<string, 'edit' | 'view' | 'owner' | 'self' | 'mixed' | 'ret
   'settings/email-types': 'view',
   // PR-18: Who gets OTP alerts — Notification settings, the Owner only (refused in the route).
   'settings/otp-alerts': 'view',
+  // PR-31: Tuition postings — the site Owner only (refuseUnlessOwner).
+  'settings/tuition-pause': 'view',
   'payments/reconciliation': 'view',
   'payments/refund': 'view',
   'payments/settlement/credits': 'view',

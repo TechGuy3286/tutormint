@@ -14,6 +14,7 @@ import { collectionPageJsonLd, jsonLdScript, seoTitle, socialMeta } from '@/lib/
 import { absoluteUrl } from '@/lib/siteUrl'
 import { citySegment, tuitionPath } from '@/lib/slugs'
 import ViewerJobsProvider from '@/components/viewer/ViewerJobsProvider'
+import { loadPauseAfterDays } from '@/lib/tuitionPauseSetting'
 
 // /tuition-jobs/school/[school] — "<School> teacher jobs" (owner, 12 Oct 2026).
 //
@@ -106,7 +107,7 @@ export default async function SchoolJobsPage({ params }: { params: Params }) {
           </ViewerJobsProvider>
         )}
 
-        {indexable && cards.length > 0 && <HubFaq items={hubFaq('school', group.name, facts)} path={path} />}
+        {indexable && cards.length > 0 && <HubFaq items={hubFaq('school', group.name, facts, await loadPauseAfterDays())} path={path} />}
 
         {(
           <nav aria-label="Related job pages" className="space-y-3 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">

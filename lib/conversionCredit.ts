@@ -22,7 +22,7 @@ import { isActiveStaff } from '@/lib/activeStaff'
 import { pageAll, pageAllIn } from '@/lib/pageAll'
 import { logAdminAction } from '@/lib/auditLog'
 import { formatName } from '@/lib/formatName'
-import { formerStaffName } from '@/lib/formerStaffCore'
+import { STAFF_STATUS_COLS, nameWithStatus, type StaffStatusRow } from '@/lib/staffStatusCore'
 import type { AdminRole } from '@/lib/adminAccessCore'
 import { creditedPaidByStaff, staffFollowUpRows } from '@/lib/counts'
 import { loadCreditedAccounts } from '@/lib/staffSignups'
@@ -231,10 +231,10 @@ export type CreditTracker = { scope: TargetScope; month: MonthKey; cards: Tracke
 async function staffNames(admin: Admin, ids: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>()
   if (ids.length === 0) return out
-  const { data } = await admin.from('profiles').select('id, full_name, role, admin_role, former_staff_at').in('id', ids)
-  for (const p of data ?? []) {
-    const name = formatName((p.full_name as string | null) ?? '') || 'Staff'
-    out.set(p.id as string, p.role === 'admin' && p.admin_role ? name : formerStaffName(name, 'former'))
+  const { data } = await admin.from('profiles').select(STAFF_STATUS_COLS).in('id', ids)
+  for (const p of (data ?? []) as StaffStatusRow[]) {
+    const name = formatName(p.full_name ?? '') || 'Staff'
+    out.set(p.id, nameWithStatus(name, p))
   }
   return out
 }

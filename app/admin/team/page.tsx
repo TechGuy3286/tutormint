@@ -5,6 +5,8 @@ import TeamClient, { type StaffRow, type FormerStaffRow } from './TeamClient'
 import { staffDisplayName } from '@/lib/activeStaffCore'
 import { loadTenureFacts } from '@/lib/staffTenure'
 import { tenureView } from '@/lib/staffTenureCore'
+import { STAFF_STATUS_COLS, holdsStaffRole, leftAt, staffRoleOfRow, type StaffStatusRow } from '@/lib/staffStatusCore'
+import { loadStaffPeople } from '@/lib/staffStatus'
 import { ROLE_LABEL } from '@/lib/adminAuth'
 
 // Staff management. Owner only.
@@ -27,14 +29,20 @@ export default async function AdminTeamPage() {
     )
   }
 
-  const { data: staff } = await admin
+  const { data: staffRaw } = await admin
     .from('profiles')
     .select(
-      'id, full_name, email, admin_role, is_suspended, suspension_reason, must_change_password, created_at, staff_paused_at, staff_paused_reason',
+      `${STAFF_STATUS_COLS}, email, suspension_reason, must_change_password, created_at, staff_paused_reason`,
     )
     .eq('role', 'admin')
     .not('admin_role', 'is', null)
     .order('admin_role')
+  // PR-31: ONE status per person (lib/staffStatusCore). The staff list is
+  // everyone who holds a role now (Active, and Paused with its tag); Former
+  // staff are only those whose status is Former — never both.
+  const people = await loadStaffPeople(admin)
+  const statusOf = new Map(people.map((p) => [p.id, p]))
+  const staff = ((staffRaw ?? []) as (StaffStatusRow & Record<string, unknown>)[]).filter((s) => holdsStaffRole(s))
 
   // Whether each staff member has EVER signed in — lives on auth.users, not
   // profiles, and read through the Auth admin API. It is what tells an unopened
@@ -60,25 +68,27 @@ export default async function AdminTeamPage() {
   )
 
   // Joining dates (owner, 2 Nov 2026, Part G) — current and former staff.
-  const { data: former } = await admin
-    .from('profiles')
-    .select('id, full_name, former_staff_at, former_staff_role')
-    .not('former_staff_at', 'is', null)
-    .order('former_staff_at', { ascending: false })
+  const former = people
+    .filter((p) => p.status === 'former')
+    .sort((a, b) => String(leftAt(b) ?? '').localeCompare(String(leftAt(a) ?? '')))
   const tenure = await loadTenureFacts(admin, [...(staff ?? []), ...(former ?? [])].map((s) => s.id as string))
-  const viewOf = (id: string, role: string | null, formerAt: string | null) =>
-    tenureView({
+  // The history line is the shared one: "Left 16 Nov 2026" for Former staff,
+  // "Left 16 Nov 2026 · Rejoined 9 Dec 2026" for someone granted a role again.
+  const viewOf = (id: string, role: string | null) => ({
+    ...tenureView({
       stored: tenure.stored.get(id) ?? null,
       audit: tenure.audit.get(id) ?? [],
       adminRole: role,
       roleLabel: role ? (ROLE_LABEL as Record<string, string>)[role] ?? role : null,
-      formerAt,
-    })
-  const formerRows: FormerStaffRow[] = (former ?? []).map((f) => ({
-    id: f.id as string,
-    name: staffDisplayName(f.full_name as string | null, '—'),
-    roleLabel: (ROLE_LABEL as Record<string, string>)[(f.former_staff_role as string) ?? ''] ?? null,
-    tenure: viewOf(f.id as string, null, f.former_staff_at as string),
+      formerAt: null,
+    }),
+    leftLine: statusOf.get(id)?.history ?? null,
+  })
+  const formerRows: FormerStaffRow[] = former.map((f) => ({
+    id: f.id,
+    name: staffDisplayName(f.full_name ?? null, '—'),
+    roleLabel: (ROLE_LABEL as Record<string, string>)[staffRoleOfRow(f) ?? ''] ?? null,
+    tenure: viewOf(f.id, null),
   }))
 
   const avatars = await loadAvatarFacts((staff ?? []).map((s) => s.id as string))
@@ -89,14 +99,14 @@ export default async function AdminTeamPage() {
     adminRole: s.admin_role as StaffRow['adminRole'],
     suspended: !!s.is_suspended,
     suspensionReason: (s.suspension_reason as string) ?? null,
-    pausedAt: (s.staff_paused_at as string | null) ?? null,
+    pausedAt: statusOf.get(s.id as string)?.pausedAt ?? null,
     pausedReason: (s.staff_paused_reason as string | null) ?? null,
     mustChangePassword: !!s.must_change_password,
     hasSignedIn: signedIn.has(s.id as string),
     twoFactorOn: twoFactorOn.has(s.id as string),
     createdAt: s.created_at as string,
     isMe: (s.id as string) === actor.id,
-    tenure: viewOf(s.id as string, s.admin_role as string, null),
+    tenure: viewOf(s.id as string, s.admin_role as string),
     avatar: avatars[s.id as string] ?? null,
   }))
 

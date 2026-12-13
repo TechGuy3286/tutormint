@@ -35,3 +35,5 @@ async function main() {
   console.log(`released: ${n}`)
 }
 main().then(() => process.exit(0), (e) => { console.error(e instanceof Error ? e.message : 'failed'); process.exit(1) })
+
+export {}

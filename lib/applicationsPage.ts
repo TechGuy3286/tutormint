@@ -16,7 +16,7 @@ import 'server-only'
 import { loadApplicationBoard, type ApplicationBoard } from '@/lib/applicationTracking'
 import { loadForwardBoard, type ForwardBoard } from '@/lib/applicantForwards'
 import { loadAppTemplates, loadSupportWhatsApp } from '@/lib/applicationTemplates'
-import { applicationDateCounts } from '@/lib/counts'
+import { applicationDateCountsStored } from '@/lib/counts'
 import type { CountPeriod } from '@/lib/countsCore'
 
 export type ApplicationsPageData = {
@@ -33,7 +33,8 @@ export async function loadApplicationsPage(nowMs: number): Promise<ApplicationsP
     loadForwardBoard(),
     loadAppTemplates(),
     loadSupportWhatsApp(),
-    applicationDateCounts(nowMs).catch(() => null),
+    // PR-31: the stored copy (1-minute cron), else the counts themselves.
+    applicationDateCountsStored(nowMs).catch(() => null),
   ])
   return { board, forward, templates, supportDisplay, dateCounts }
 }

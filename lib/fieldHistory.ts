@@ -145,7 +145,7 @@ export async function loadFieldHistory(tutorId: string): Promise<FieldHistoryRow
     const ids = [...new Set(rows.map((r) => r.changed_by).filter(Boolean) as string[])]
     const people = new Map<string, { full_name: string | null; role: string | null; admin_role: string | null }>()
     if (ids.length > 0) {
-      const { data: ps } = await admin.from('profiles').select('id, full_name, role, admin_role, former_staff_at').in('id', ids)
+      const { data: ps } = await admin.from('profiles').select('id, full_name, role, admin_role').in('id', ids)
       for (const p of ps ?? []) people.set(p.id as string, { full_name: p.full_name as string | null, role: p.role as string | null, admin_role: p.admin_role as string | null })
     }
     for (const r of rows) {

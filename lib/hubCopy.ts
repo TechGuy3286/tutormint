@@ -10,7 +10,7 @@
 // array, so the structured data can never say what the page does not.
 
 import { fitTitle, seoDescription, BRAND } from '@/lib/seo'
-import { TUITION_LIVE_LABEL } from '@/lib/tuitionStatus'
+import { liveDaysLabel } from '@/lib/tuitionStatus'
 import { FREE_PROFILE_APPLY_LINE } from '@/lib/feePositioningCore'
 
 export type HubFacts = {
@@ -112,12 +112,13 @@ export function hubIntro(kind: HubKind, name: string, f: HubFacts): string {
 }
 
 /** Three questions a job seeker asks of this page, answered from its data. */
-export function hubFaq(kind: HubKind, name: string, f: HubFacts): Faq[] {
+/** `liveDays`: the Owner's pause setting (lib/tuitionPauseSetting, PR-31). */
+export function hubFaq(kind: HubKind, name: string, f: HubFacts, liveDays: number): Faq[] {
   const noun = hubNoun(kind, name)
   const out: Faq[] = [
     {
       q: `How many ${noun} are open right now?`,
-      a: `${f.count} ${plural(f.count, 'post is', 'posts are')} open today. The list is updated daily: new posts are added as they come in, and a post that is not renewed is paused after ${TUITION_LIVE_LABEL}.`,
+      a: `${f.count} ${plural(f.count, 'post is', 'posts are')} open today. The list is updated daily: new posts are added as they come in, and a post that is not renewed is paused after ${liveDaysLabel(liveDays)}.`,
     },
   ]
   if (f.levels.length || f.areas.length || f.jobTypes.length) {
@@ -149,6 +150,7 @@ export function landingFaq(
   subject: string,
   city: string,
   f: { count: number; feeMin: number | null; feeMax: number | null; areas: string[] },
+  liveDays: number,
 ): Faq[] {
   if (kind === 'tutors') {
     return [
@@ -174,7 +176,7 @@ export function landingFaq(
   return [
     {
       q: `How many ${subject} tuitions are open in ${city}?`,
-      a: `${f.count} ${subject} ${plural(f.count, 'tuition is', 'tuitions are')} open in ${city} today${f.areas.length ? `, in areas including ${words(f.areas)}` : ''}. A tuition that is not renewed is paused after ${TUITION_LIVE_LABEL}.`,
+      a: `${f.count} ${subject} ${plural(f.count, 'tuition is', 'tuitions are')} open in ${city} today${f.areas.length ? `, in areas including ${words(f.areas)}` : ''}. A tuition that is not renewed is paused after ${liveDaysLabel(liveDays)}.`,
     },
     {
       q: `What do ${subject} tuitions in ${city} pay?`,

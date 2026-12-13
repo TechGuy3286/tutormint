@@ -42,6 +42,7 @@ import { loadSignupFunnel } from '@/lib/siteVisits'
 import { loadPaidSignupMembers } from '@/lib/paidSignups'
 import { loadCreditTracker, loadStaffPerformance } from '@/lib/conversionCredit'
 import { monthKeyOf } from '@/lib/staffTargetsCore'
+import { loadTargetBoard } from '@/lib/staffTargets'
 import { directoryCounts } from '@/lib/peopleDirectory'
 
 const num = (s: string | undefined) => Number(String(s ?? '').replace(/[^\d]/g, '')) || 0
@@ -209,6 +210,24 @@ async function main() {
         if (bad) failed++
         console.log(
           `My day vs Team activity (PR-29)  ${tracker.cards.length} staff · this month follow-ups ${sumMyDay.followUps}/${sumTracker.followUps} · paid ${sumMyDay.paid}/${sumTracker.paid} · ${bad ? `✗ ${bad} staff MISMATCH` : 'MATCH'}`,
+        )
+
+        // PR-31 Part C: Team activity's team "Paid this month" counts EVERYONE
+        // credited this month — Active, Paused and Former — and equals the shared
+        // "Paid, credited to staff" for This month; the Active cards, the Paused
+        // and Former groups and No target add up to it (nobody dropped, nobody
+        // twice).
+        const board = await loadTargetBoard(viewer, monthKeyOf(nowMs), nowMs)
+        const monthRef = (await countsFor(countSpan('month', nowMs))).paid_credited
+        const parts =
+          board.cards.reduce((s, c) => s + c.pace.paid, 0) +
+          board.paused.reduce((s, r) => s + r.paid, 0) +
+          board.former.reduce((s, r) => s + r.paid, 0) +
+          board.noTarget.reduce((s, r) => s + r.paid, 0)
+        const teamOk = board.teamPaid === monthRef && parts === monthRef
+        if (!teamOk) failed++
+        console.log(
+          `Team activity team total (PR-31)  team paid ${board.teamPaid} · cards+paused+former+no target ${parts} · Paid, credited to staff (This month) ${monthRef}  ${teamOk ? 'MATCH' : '✗ MISMATCH'}`,
         )
       }
     }

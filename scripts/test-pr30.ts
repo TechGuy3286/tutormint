@@ -193,17 +193,18 @@ test('B: pickers list working staff only, with the Team page names', () => {
     { id: 'c', full_name: 'Mahnoor Example', role: 'parent', admin_role: null, former_staff_at: '2026-11-16T03:11:14Z' },
     staffRow('d', 'Paused Example', { staff_paused_at: '2026-12-01T00:00:00Z' }),
     staffRow('e', 'Suspended Example', { is_suspended: true }),
-    // A stamped former account that somehow still had admin — never picked.
-    staffRow('f', 'Stale Example', { former_staff_at: '2026-10-01T00:00:00Z' }),
+    // PR-31: a stamped former account that holds a role again rejoined — the
+    // latest role event wins (lib/staffStatusCore), so it is picked.
+    staffRow('f', 'Rejoined Example', { former_staff_at: '2026-10-01T00:00:00Z' }),
   ]
   const picks = activeStaffOptions(rows)
   assert.deepEqual(
     picks.map((p) => p.name),
-    ['Salman Haider', 'Zara Example'],
+    ['Rejoined Example', 'Salman Haider', 'Zara Example'],
   )
-  assert.equal(picks[0].name, staffDisplayName('Salman Haider'))
+  assert.equal(picks[1].name, staffDisplayName('Salman Haider'))
   assert.equal(staffDisplayName('  salman   haider '), formatName('  salman   haider '), 'one name rule — the Team page’s')
-  for (const r of rows) assert.equal(isActiveStaffRow(r), r.id === 'a' || r.id === 'b')
+  for (const r of rows) assert.equal(isActiveStaffRow(r), r.id === 'a' || r.id === 'b' || r.id === 'f')
   assert.equal(isActiveStaffRow(null), false)
 })
 

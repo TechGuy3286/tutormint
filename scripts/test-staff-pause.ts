@@ -24,6 +24,7 @@ import { financeItems } from '../lib/financeItemsCore'
 import { niChip, niMarkProblem, niReturns, NI_REASONS, NI_REASON_REQUIRED } from '../lib/notInterestedCore'
 import { pipeTags, type PipeCard } from '../lib/tutorPipelineCardCore'
 import MemberNameLink from '../components/admin/MemberNameLink'
+import { staffStatusOf } from '../lib/staffStatusCore'
 
 const read = (f: string) => readFileSync(f, 'utf8')
 const OWNER = { id: 'o-1', adminRole: 'owner' }
@@ -42,8 +43,9 @@ test('Pause blocks admin access; Resume restores it', () => {
   assert.equal(staffAccessOpen({ role: 'parent', adminRole: null, pausedAt: null }), false, 'removed → no access')
   // getAdminActor reads the pause column and refuses a paused account.
   const auth = read('lib/adminAuth.ts')
-  assert.match(auth, /select\('role, admin_role, email, is_suspended, staff_paused_at'\)/)
-  assert.match(auth, /if \(profile\.staff_paused_at\) return null/)
+  assert.match(auth, /select\(`\$\{STAFF_STATUS_COLS\}, email`\)/)
+  assert.match(auth, /!isActiveStatus\(profile as StaffStatusRow\)/) // PR-31: paused = not Active (lib/staffStatusCore)
+  assert.equal(staffStatusOf({ id: "z", role: "admin", admin_role: "operations", staff_paused_at: "2026-12-09T09:40:39Z" }), "paused")
   // Resume clears every pause column.
   const lib = read('lib/staffPause.ts')
   assert.match(lib, /staff_paused_at: null, staff_paused_by: null, staff_paused_reason: null, staff_pause_handover: null/)
@@ -81,7 +83,9 @@ test('a paused or removed staff referral credits Admin', () => {
   assert.equal(isActiveParticipant({ role: 'admin', adminRole: 'operations', suspended: true }), false, 'paused is passed as suspended')
   assert.equal(isActiveParticipant({ role: 'parent', adminRole: null }), false, 'removed')
   const s = read('lib/staffSignups.ts')
-  assert.ok((s.match(/staff_paused_at/g) ?? []).length >= 8, 'every participant check reads the pause')
+  // PR-31: every participant check reads the one status rule (pause included).
+  assert.ok((s.match(/isActiveParticipantRow\(/g) ?? []).length >= 6, 'every participant check reads the shared status')
+  assert.match(read('lib/staffStatusCore.ts'), /staff_paused_at/)
   assert.match(s, /link\?\.deactivated_at \|\| !isActiveParticipant/, 'a switched-off link never credits staff')
   // Pause switches the link off; Resume switches on only the link the pause switched off.
   const p = read('lib/staffPause.ts')

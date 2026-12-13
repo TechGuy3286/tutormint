@@ -133,8 +133,15 @@ export function sumRows(rows: PostingRow[], id: string, name: string): PostingRo
 }
 
 /** The Team total row: current AND former staff, every column summed. */
-export function totalRow(rows: PostingRow[], former: PostingRow[] = []): PostingRow {
-  return sumRows([...rows, ...former], 'team', 'Team total')
+/** The Team total counts EVERYONE — Active, Paused and Former (PR-31): the
+ *  numbers never drop when someone is paused or leaves. */
+export function totalRow(rows: PostingRow[], former: PostingRow[] = [], paused: PostingRow[] = []): PostingRow {
+  return sumRows([...rows, ...paused, ...former], 'team', 'Team total')
+}
+
+/** The one collapsed "Paused" row (PR-31). */
+export function pausedRow(paused: PostingRow[]): PostingRow {
+  return sumRows(paused, 'paused', 'Paused')
 }
 
 /** The one collapsed "Former staff" row. */

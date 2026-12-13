@@ -8,7 +8,7 @@ import BridgeBanner from '@/components/admin/BridgeBanner'
 import NotificationBell from '@/components/notifications/NotificationBell'
 import { getAdminActor, alwaysNeedsTwoFactor, roleBadge, roleSatisfies, SCREEN_ACCESS, type AdminActor } from '@/lib/adminAuth'
 import { seesAllRows, seesInsights } from '@/lib/staffAllRows'
-import { canApprove } from '@/lib/adminAccessCore'
+import { canApprove, screenOpenFor } from '@/lib/adminAccessCore'
 import { mayRevealCnic } from '@/lib/cnicRevealCore'
 import { docDecider } from '@/lib/docDecisionCore'
 import { AdminReadOnlyProvider, ViewOnlyChip } from '@/components/admin/ReadOnly'
@@ -91,7 +91,7 @@ export default async function AdminLayout({
   const groups: NavGroup[] = NAV_GROUPS.map((g) => ({
     ...g,
     items: g.items.filter(
-      (i) => !i.screen || roleSatisfies(actor.adminRole, SCREEN_ACCESS[i.screen]) || (i.screen === 'insights' && insightsGranted),
+      (i) => !i.screen || screenOpenFor(actor.adminRole, i.screen, SCREEN_ACCESS[i.screen]) || (i.screen === 'insights' && insightsGranted),
     ),
   })).filter((g) => g.items.length > 0)
 

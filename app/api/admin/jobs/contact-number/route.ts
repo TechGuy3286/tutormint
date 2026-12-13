@@ -4,6 +4,7 @@ import { checkAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
 import { refuseBackendSupportTuitions, refuseSupervisorTuitions } from '@/lib/supervisorScope'
 import { saveTuitionContactNumber } from '@/lib/tuitionContact'
 import { parseBody, z } from '@/lib/validate'
+import { loadPauseAfterDays } from '@/lib/tuitionPauseSetting'
 
 // POST /api/admin/jobs/contact-number (owner, 12 Oct 2026) — add or change the
 // parent contact number on a staff-posted tuition, and (with resume) put a
@@ -33,5 +34,5 @@ export async function POST(request: Request) {
   if (own) return own
   const result = await saveTuitionContactNumber({ actor: gate.actor, jobId: parsed.data.jobId, phone: parsed.data.phone, resume: parsed.data.resume })
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
-  return NextResponse.json({ success: true, resumed: result.resumed, canResume: result.canResume })
+  return NextResponse.json({ success: true, resumed: result.resumed, canResume: result.canResume, liveDays: await loadPauseAfterDays() })
 }

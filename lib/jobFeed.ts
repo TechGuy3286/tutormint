@@ -378,8 +378,11 @@ async function decorate(rawJobs: Record<string, unknown>[]): Promise<JobCardData
       description: maskedDescription.masked ? maskedDescription.text : ((j.description as string) ?? null),
       created_at: (j.created_at as string) ?? new Date().toISOString(),
       // The auto-pause clock base for JobPosting validThrough (PR89 Part C):
-      // coalesce(resumed_at, created_at) + 20 days is when the tuition auto-pauses.
+      // coalesce(resumed_at, created_at) + the Owner's setting (PR-31) is when
+      // the tuition auto-pauses, plus the Owner's Extend while that clock stands.
       resumed_at: (j.resumed_at as string | null) ?? null,
+      pause_extend_days: (j.pause_extend_days as number | null) ?? 0,
+      pause_extend_base: (j.pause_extend_base as string | null) ?? null,
       // When it was paused: a paused tuition stays indexable for 60 days after.
       paused_at: (j.paused_at as string | null) ?? null,
       bumped_at: (j.bumped_at as string | null) ?? null,
@@ -409,7 +412,7 @@ async function decorate(rawJobs: Record<string, unknown>[]): Promise<JobCardData
 const SUBJECT_MATCH = 'js_match:job_subjects!inner(master_id)'
 
 const JOB_COLUMNS =
-  'id, job_tx_id, ref_id, public_slug, title, subjects, class_level, class_levels, city, area, area_landmark, teaching_mode, budget_pkr, budget_min_pkr, budget_max_pkr, description, created_at, resumed_at, paused_at, bumped_at, refreshed_at, merged_into, grade_subjects, is_featured, under_review, parent_id, status, gender_preference, timings, employment_type, postal_code'
+  'id, job_tx_id, ref_id, public_slug, title, subjects, class_level, class_levels, city, area, area_landmark, teaching_mode, budget_pkr, budget_min_pkr, budget_max_pkr, description, created_at, resumed_at, paused_at, bumped_at, refreshed_at, merged_into, grade_subjects, is_featured, under_review, parent_id, status, gender_preference, timings, employment_type, postal_code, pause_extend_days, pause_extend_base'
 
 /**
  * Open jobs that match a tutor's subjects, their city first.

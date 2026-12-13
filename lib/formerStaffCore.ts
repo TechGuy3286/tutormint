@@ -14,12 +14,12 @@
 // "former staff". Owner-level access (the Owner and the Project Managers) is
 // never changed by the clean-up.
 
+import { isFormerStatus, type StaffStatusRow } from '@/lib/staffStatusCore'
+
 export const FORMER_STAFF_WORDS = 'former staff'
 
-/** "Javeria Fiaz (former staff)". */
-export function formerStaffName(name: string, formerAt: string | null | undefined): string {
-  return formerAt ? `${name} (${FORMER_STAFF_WORDS})` : name
-}
+// PR-31: formerStaffName() is retired — every "(former staff)" label comes
+// from lib/staffStatusCore nameWithStatus(), which reads the shared status.
 
 /** Roles the clean-up never touches (owner-level access). */
 export const UNTOUCHABLE_ROLES = new Set(['owner', 'partner'])
@@ -32,10 +32,10 @@ export function restoreRoleFor(formerRole: string | null | undefined): Restorabl
   return (RESTORABLE_ROLES as readonly string[]).includes(formerRole ?? '') ? (formerRole as RestorableRole) : 'tuitions_staff'
 }
 
-/** May the Owner restore this account? Only a former staff member who is not
- *  staff again. */
-export function canRestore(p: { role: string | null; admin_role: string | null; former_staff_at: string | null } | null | undefined): boolean {
-  return !!p && !!p.former_staff_at && p.role !== 'admin' && !p.admin_role
+/** May the Owner restore this account? Only a Former member (lib/staffStatusCore,
+ *  the one status rule — PR-31). */
+export function canRestore(p: StaffStatusRow | null | undefined): boolean {
+  return isFormerStatus(p)
 }
 
 // ------------------------------------------------------------- the plan ----

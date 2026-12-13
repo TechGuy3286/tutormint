@@ -37,6 +37,7 @@ export type AdminScreen =
   | 'paymentGateways'
   | 'smsHealth'
   | 'notificationSettings'
+  | 'tuitionSettings'
   | 'emailUsage'
   | 'contactWithdraw'
   | 'emailHealth'
@@ -171,6 +172,8 @@ export const NAV_GROUPS: NavGroup[] = [
       // Email, Email usage and SMS on one page (owner, 31 Oct 2026).
       { href: '/admin/settings/messaging', label: 'Messaging', icon: 'messageCircle', screen: 'messaging' },
       { href: '/admin/settings/notifications', label: 'Notification settings', icon: 'listChecks', screen: 'notificationSettings' },
+      // PR-31: STRICTLY the Owner (OWNER_ONLY_SCREENS) — hidden from everyone else.
+      { href: '/admin/settings/tuitions', label: 'Tuition postings', icon: 'pause', screen: 'tuitionSettings' },
       { href: '/admin/plans', label: 'Plans', icon: 'card', screen: 'plans' },
     ],
   },

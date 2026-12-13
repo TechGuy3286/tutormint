@@ -24,6 +24,9 @@ import { formatPkMobile, normalisePkMobile } from '@/lib/phone'
 import { normaliseStoredContact } from '@/lib/jobContactCore'
 
 import JobActions from './JobActions'
+import ExtendPause from './ExtendPause'
+import { loadPauseAfterDays } from '@/lib/tuitionPauseSetting'
+import { extensionDays, pauseDueAtMs } from '@/lib/tuitionStatus'
 import NotifyContact from './NotifyContact'
 import AdminWhatsAppLink from '@/components/admin/AdminWhatsAppLink'
 import { formatName } from '@/lib/formatName'
@@ -63,7 +66,7 @@ export default async function AdminJobDetailPage({ params }: { params: Promise<{
   const { data: job } = await admin
     .from('jobs')
     .select(
-      'id, job_tx_id, ref_id, public_slug, parent_id, title, description, subjects, class_level, city, area, teaching_mode, budget_pkr, budget_min_pkr, budget_max_pkr, timings, status, hidden_reason, is_featured, hired_tutor_id, created_at, closed_at, grade_subjects',
+      'id, job_tx_id, ref_id, public_slug, parent_id, title, description, subjects, class_level, city, area, teaching_mode, budget_pkr, budget_min_pkr, budget_max_pkr, timings, status, hidden_reason, is_featured, hired_tutor_id, created_at, closed_at, grade_subjects, resumed_at, pause_extend_days, pause_extend_base',
     )
     .eq(isUuid ? 'id' : 'job_tx_id', id)
     .maybeSingle()
@@ -134,6 +137,10 @@ export default async function AdminJobDetailPage({ params }: { params: Promise<{
   )
 
   const canAct = roleMayWrite(actor.adminRole, SCREEN_ACCESS.jobsMutate)
+  // PR-31: the pause date — the Owner's setting + their Extend on this clock.
+  const liveDays = await loadPauseAfterDays()
+  const clockBase = (job.resumed_at as string | null) ?? (job.created_at as string)
+  const extension = { days: job.pause_extend_days as number | null, base: job.pause_extend_base as string | null }
   // Team-posted tuitions are editable (owner PR9 §2.1) by the roles that post
   // them; a parent's own job is not (§2.3).
   const isTeamPosted = !!parent?.is_team_account
@@ -189,6 +196,14 @@ export default async function AdminJobDetailPage({ params }: { params: Promise<{
           )}
         </div>
         <p className="font-mono text-[11px] text-gray-500">{(job.job_tx_id as string) ?? job.id}</p>
+        {job.status === 'open' && (
+          <ExtendPause
+            jobId={job.id as string}
+            pauseAt={new Date(pauseDueAtMs(clockBase, liveDays, extension)).toISOString()}
+            extendedDays={extensionDays(clockBase, extension)}
+            canExtend={actor.adminRole === 'owner'}
+          />
+        )}
         {/* The public address, so "why can nobody see my job" can be answered
             by looking at the page itself. Shown for a closed tuition too --
             that URL answers 410, and seeing that IS the answer to the
@@ -505,6 +520,7 @@ export default async function AdminJobDetailPage({ params }: { params: Promise<{
           jobId={job.id as string}
           status={job.status as string}
           isFeatured={!!job.is_featured}
+          liveDays={liveDays}
         />
       ) : (
         <p className="rounded-2xl border border-gray-200 bg-white p-4 text-[11px] text-gray-500">

@@ -9,6 +9,7 @@ import { pageAll } from '@/lib/pageAll'
 import { revalidateTuitions } from '@/lib/landingRevalidate'
 import { revalidatePublicTuition, revalidatePublicUrl } from '@/lib/publicRevalidate'
 import { isPauseDue } from '@/lib/tuitionStatus'
+import { loadPauseAfterDays } from '@/lib/tuitionPauseSetting'
 import { renderPhase } from '@/lib/supabase/fetch'
 import {
   normalisePrivateKey,
@@ -238,6 +239,8 @@ type JobFact = {
   refreshed_at: string | null
   bumped_at: string | null
   paused_at: string | null
+  pause_extend_days: number | null
+  pause_extend_base: string | null
 }
 
 /** The current address, status and dates of each tuition, by public slug
@@ -247,7 +250,7 @@ async function jobFacts(admin: Admin, slugs: string[]): Promise<Map<string, JobF
   for (let i = 0; i < slugs.length; i += 200) {
     const { data } = await admin
       .from('jobs')
-      .select('public_slug, city, merged_into, status, created_at, resumed_at, refreshed_at, bumped_at, paused_at')
+      .select('public_slug, city, merged_into, status, created_at, resumed_at, refreshed_at, bumped_at, paused_at, pause_extend_days, pause_extend_base')
       .in('public_slug', slugs.slice(i, i + 200))
     for (const j of data ?? []) {
       out.set(j.public_slug as string, {
@@ -259,6 +262,8 @@ async function jobFacts(admin: Admin, slugs: string[]): Promise<Map<string, JobF
         resumed_at: (j.resumed_at as string | null) ?? null,
         refreshed_at: (j.refreshed_at as string | null) ?? null,
         bumped_at: (j.bumped_at as string | null) ?? null,
+        pause_extend_days: (j.pause_extend_days as number | null) ?? null,
+        pause_extend_base: (j.pause_extend_base as string | null) ?? null,
       })
     }
   }
@@ -309,6 +314,7 @@ export async function drainIndexingQueue(max = INDEXING_DAILY_LIMIT, budgetMs = 
   const notTuition = pending.filter((p) => !isTuitionPageUrl(p.url, SITE_URL)).map((p) => p.id)
   await markSkipped(admin, notTuition, 'not_tuition')
   const tuitionRows = pending.filter((p) => isTuitionPageUrl(p.url, SITE_URL))
+  const liveDays = await loadPauseAfterDays()
 
   // Google said its quota is used up today: send nothing until its day resets.
   if (await quotaRefusedToday(admin)) {
@@ -334,7 +340,7 @@ export async function drainIndexingQueue(max = INDEXING_DAILY_LIMIT, budgetMs = 
     const nf: NoticeFacts = {
       status: f.status,
       touchedMs: touchedAt(f, r),
-      expired: f.status === 'open' && isPauseDue(f.resumed_at ?? f.created_at),
+      expired: f.status === 'open' && isPauseDue(f.resumed_at ?? f.created_at, liveDays, Date.now(), { days: f.pause_extend_days, base: f.pause_extend_base }),
       pausedAt: f.paused_at,
       merged: f.merged,
     }

@@ -14,18 +14,12 @@
 // "(former staff)" (lib/formerStaffCore formerStaffName).
 
 import { formatName } from '@/lib/formatName'
+import { STAFF_STATUS_COLS, isActiveStatus, isFormerStatus, type StaffStatusRow } from '@/lib/staffStatusCore'
 
-export type StaffRow = {
-  id: string
-  full_name: string | null
-  role: string | null
-  admin_role: string | null
-  former_staff_at?: string | null
-  is_suspended?: boolean | null
-  staff_paused_at?: string | null
-}
+// PR-31: status comes from lib/staffStatusCore (one source of truth).
+export type StaffRow = StaffStatusRow & { full_name: string | null; role: string | null; admin_role: string | null }
 
-export const ACTIVE_STAFF_COLS = 'id, full_name, role, admin_role, former_staff_at, is_suspended, staff_paused_at'
+export const ACTIVE_STAFF_COLS = STAFF_STATUS_COLS
 
 /** The name every staff list shows — the Team page's. */
 export function staffDisplayName(fullName: string | null | undefined, fallback = 'Staff'): string {
@@ -34,8 +28,7 @@ export function staffDisplayName(fullName: string | null | undefined, fallback =
 
 /** May this account be picked / handed work? */
 export function isActiveStaffRow(r: Partial<StaffRow> | null | undefined): boolean {
-  if (!r) return false
-  return r.role === 'admin' && !!r.admin_role && !r.former_staff_at && !r.is_suspended && !r.staff_paused_at
+  return isActiveStatus(r as StaffStatusRow | null | undefined)
 }
 
 export type StaffPick = { id: string; name: string; adminRole: string }
@@ -51,6 +44,6 @@ export function activeStaffOptions(rows: readonly StaffRow[]): StaffPick[] {
 /** The open claims to release: those held by former staff (Team → Former
  *  staff), never a working staff member's. */
 export function claimsToRelease<C extends { staff_id: string }>(open: readonly C[], holders: readonly StaffRow[]): C[] {
-  const former = new Set(holders.filter((p) => !!p.former_staff_at && !isActiveStaffRow(p)).map((p) => p.id))
+  const former = new Set(holders.filter((p) => isFormerStatus(p)).map((p) => p.id))
   return open.filter((c) => former.has(c.staff_id))
 }

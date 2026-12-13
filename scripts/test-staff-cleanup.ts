@@ -24,7 +24,8 @@ import { tuitionIndexable } from '../lib/seo/indexable'
 import { dueState, todoBadgeCount } from '../lib/applicationFollowUpCore'
 import { defaultFilter, itemOverdue, mayEditStage, type BoardItem } from '../lib/applicationStageCore'
 import { forwardOverdue, paidCounts, type PaidApp } from '../lib/paidTutorsCore'
-import { canRestore, formerStaffName, planStaffCleanup, restoreRoleFor, type StaffAccount } from '../lib/formerStaffCore'
+import { nameWithStatus } from '../lib/staffStatusCore'
+import { canRestore, planStaffCleanup, restoreRoleFor, type StaffAccount } from '../lib/formerStaffCore'
 import {
   roleMayWrite,
   roleSatisfies,
@@ -179,11 +180,11 @@ test('a keep name matching no account, or two, changes nothing for that name', (
 })
 
 test('former staff keep their records, labelled, and only the Owner restores them', () => {
-  assert.equal(formerStaffName('Javeria Fiaz', '2026-10-24'), 'Javeria Fiaz (former staff)')
-  assert.equal(formerStaffName('Javeria Fiaz', null), 'Javeria Fiaz')
-  assert.equal(canRestore({ role: 'parent', admin_role: null, former_staff_at: '2026-10-24' }), true)
-  assert.equal(canRestore({ role: 'admin', admin_role: 'operations', former_staff_at: '2026-10-24' }), false)
-  assert.equal(canRestore({ role: 'parent', admin_role: null, former_staff_at: null }), false)
+  assert.equal(nameWithStatus('Javeria Fiaz', { id: 'x', role: 'parent', admin_role: null, former_staff_at: '2026-10-24' }), 'Javeria Fiaz (former staff)')
+  assert.equal(nameWithStatus('Javeria Fiaz', { id: 'x', role: 'admin', admin_role: 'tuitions_staff', former_staff_at: '2026-10-24' }), 'Javeria Fiaz', 'rejoined: not former')
+  assert.equal(canRestore({ id: 'x', role: 'parent', admin_role: null, former_staff_at: '2026-10-24' }), true)
+  assert.equal(canRestore({ id: 'x', role: 'admin', admin_role: 'operations', former_staff_at: '2026-10-24' }), false)
+  assert.equal(canRestore({ id: 'x', role: 'parent', admin_role: null, former_staff_at: null }), false)
   assert.equal(restoreRoleFor('operations'), 'operations')
   assert.equal(restoreRoleFor('owner'), 'tuitions_staff')
   const route = read('app/api/admin/members/restore-staff/route.ts')

@@ -74,6 +74,7 @@ function modeWords(raw: (string | null | undefined)[]): string[] {
 
 import NewestTuitions from '@/components/seo/NewestTuitions'
 import { newestTuitionLinks } from '@/lib/newestTuitions'
+import { loadPauseAfterDays } from '@/lib/tuitionPauseSetting'
 
 export default async function LandingView({ combo }: { combo: LandingCombo }) {
   const { kind, city, citySlug, masterId, subjectSlug, subjectName } = combo
@@ -242,7 +243,7 @@ export default async function LandingView({ combo }: { combo: LandingCombo }) {
         {/* Three questions answered from this page's own numbers, with FAQPage
             data — only on a page that clears its threshold (12 Oct 2026). */}
         {landingIndexable(combo) && total > 0 && (
-          <HubFaq items={landingFaq(kind, subjectName, city, facts)} path={canonical} />
+          <HubFaq items={landingFaq(kind, subjectName, city, facts, await loadPauseAfterDays())} path={canonical} />
         )}
 
         <NewestTuitions links={newest} heading={`Newest ${subjectName} tuitions in ${city}`} />

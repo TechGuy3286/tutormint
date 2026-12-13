@@ -4,6 +4,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { logAdminAction } from '@/lib/auditLog'
 import { parseBody, z, uuid } from '@/lib/validate'
 import { parseSetDate } from '@/lib/staffTenureCore'
+import { loadStatusRow } from '@/lib/staffStatus'
+import { staffStatusOf } from '@/lib/staffStatusCore'
 import { formatName } from '@/lib/formatName'
 
 // "Set date" on a Team card whose joining date is not recorded (owner, 2 Nov
@@ -31,8 +33,8 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient()
   if (!admin) return NextResponse.json({ error: 'This is not working right now. Please try again in a few minutes.' }, { status: 503 })
-  const { data: staff } = await admin.from('profiles').select('id, role, former_staff_at').eq('id', parsed.data.staffId).maybeSingle()
-  if (!staff || (staff.role !== 'admin' && !staff.former_staff_at)) return NextResponse.json({ error: 'That is not a staff account.' }, { status: 404 })
+  const staff = await loadStatusRow(parsed.data.staffId, admin)
+  if (!staffStatusOf(staff)) return NextResponse.json({ error: 'That is not a staff account.' }, { status: 404 })
 
   const [{ data: existing }, { data: joinRow }] = await Promise.all([
     admin.from('staff_tenure').select('source').eq('staff_id', parsed.data.staffId).maybeSingle(),

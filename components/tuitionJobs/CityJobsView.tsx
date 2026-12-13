@@ -22,6 +22,7 @@ import ViewerJobsProvider from '@/components/viewer/ViewerJobsProvider'
 import { uniqueById } from '@/lib/infiniteMerge'
 import NewestTuitions from '@/components/seo/NewestTuitions'
 import { newestTuitionLinks, allLiveTuitionLinksInCity } from '@/lib/newestTuitions'
+import { loadPauseAfterDays } from '@/lib/tuitionPauseSetting'
 
 // "Tuition jobs in [City]" (owner, 6 Oct 2026, item 6) — the city page and its
 // variants (female / online / an area), one server-rendered component.
@@ -226,7 +227,7 @@ export default async function CityJobsView({
         <NewestTuitions links={newest} heading={`Newest tuitions in ${page.city}`} />
         {restOfCity.length > 0 && <NewestTuitions links={restOfCity} heading={`All open tuitions in ${page.city}`} />}
 
-        {indexable && jobs.length > 0 && <HubFaq items={hubFaq(hub.kind, hub.name, facts)} path={path} />}
+        {indexable && jobs.length > 0 && <HubFaq items={hubFaq(hub.kind, hub.name, facts, await loadPauseAfterDays())} path={path} />}
 
         <nav aria-label={`Tutors in ${page.city}`} className="space-y-1.5 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
           <p className="text-xs font-black text-tm-navy">Looking for a tutor in {page.city}?</p>

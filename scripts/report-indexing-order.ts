@@ -8,6 +8,7 @@
 import pg from 'pg'
 import { noticeSendable, planDrain, touchedAt, tuitionSlugOf, type NoticeFacts, type QueuedNotice } from '../lib/googleIndexingCore'
 import { isPauseDue } from '../lib/tuitionStatus'
+import { DEFAULT_PAUSE_AFTER_DAYS as D } from '../lib/tuitionStatus'
 import { citySegment } from '../lib/slugs'
 
 const SITE = 'https://www.tutormint.org'
@@ -23,7 +24,7 @@ async function main() {
   for (const n of pending) {
     const j = bySlug.get(tuitionSlugOf(n.url, SITE) ?? '') as { status: string; created_at: string; resumed_at: string | null } | undefined
     if (!j) continue
-    const f: NoticeFacts = { status: j.status, touchedMs: touchedAt(j as never, n), expired: j.status === 'open' && isPauseDue(j.resumed_at ?? j.created_at) }
+    const f: NoticeFacts = { status: j.status, touchedMs: touchedAt(j as never, n), expired: j.status === 'open' && isPauseDue(j.resumed_at ?? j.created_at, D) }
     if (noticeSendable(f) !== 'ok') { notOpen++; continue }
     facts.set(n.url, f); ok.push(n)
   }
@@ -37,7 +38,7 @@ async function main() {
     const cityOf = new Map(city.map((r) => [r.public_slug, r.city]))
     const fake = all.map((j, i) => ({ id: i + 1, url: SITE + '/tuitions/' + citySegment(cityOf.get(j.public_slug) ?? null) + '/' + j.public_slug, kind: 'URL_UPDATED' as const, created_at: j.created_at, priority: 0 }))
     const f2 = new Map<string, NoticeFacts>()
-    const keep = fake.filter((n, i) => { const j = all[i]; const f = { status: j.status, touchedMs: touchedAt(j as never), expired: isPauseDue(j.resumed_at ?? j.created_at) }; if (noticeSendable(f) !== 'ok') return false; f2.set(n.url, f); return true })
+    const keep = fake.filter((n, i) => { const j = all[i]; const f = { status: j.status, touchedMs: touchedAt(j as never), expired: isPauseDue(j.resumed_at ?? j.created_at, D) }; if (noticeSendable(f) !== 'ok') return false; f2.set(n.url, f); return true })
     const p2 = planDrain(keep, 0, 200, Date.now(), f2)
     const fresh = keep.filter((n) => Date.now() - f2.get(n.url)!.touchedMs <= 7 * 86400000).length
     console.log('open, unexpired: ' + keep.length + ', touched in the last 7 days: ' + fresh)

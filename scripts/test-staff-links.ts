@@ -182,7 +182,7 @@ test('a sender with no code (the site Owner) adds nothing', () => {
   assert.equal(addRefToUrl(t, ''), t)
   const lib = read('lib/staffSignups.ts')
   assert.match(lib, /export const senderRefCode = cache\(/)
-  assert.match(lib, /if \(!p \|\| !isActiveParticipant\(/, 'only staff who still earn credit')
+  assert.match(lib, /if \(!isActiveParticipantRow\(p/, 'only staff who still earn credit')
 })
 
 test('every staff WhatsApp builder passes the sender code', () => {

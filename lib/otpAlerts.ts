@@ -45,6 +45,7 @@ import {
   RECIPIENTS_KEY,
   type AlertMember,
 } from '@/lib/otpAlertsCore'
+import { STAFF_STATUS_COLS, isActiveStatus, type StaffStatusRow } from '@/lib/staffStatusCore'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
 
@@ -64,9 +65,9 @@ async function putSetting(admin: Admin, key: string, value: string, by: string |
 /** The recipients' sending addresses: working staff only, real addresses only. */
 async function recipientAddresses(admin: Admin, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return []
-  const { data } = await admin.from('profiles').select('id, email, role, admin_role, is_suspended, former_staff_at').in('id', ids)
-  return (data ?? [])
-    .filter((p) => p.role === 'admin' && !!p.admin_role && !p.is_suspended && !p.former_staff_at)
+  const { data } = await admin.from('profiles').select(`${STAFF_STATUS_COLS}, email`).in('id', ids)
+  return ((data ?? []) as (StaffStatusRow & { email: string | null })[])
+    .filter((p) => isActiveStatus(p))
     .map((p) => String(p.email ?? '').trim())
     .filter((e) => !!e && !isPlaceholder(e))
 }
@@ -229,7 +230,7 @@ export async function loadOtpAlertSettings(): Promise<OtpAlertSettings | null> {
     setting(admin, RECIPIENTS_KEY),
     setting(admin, DIGEST_KEY),
     setting(admin, DAILY_LIMIT_KEY),
-    admin.from('profiles').select('id, full_name, admin_role, is_suspended, former_staff_at').eq('role', 'admin').not('admin_role', 'is', null),
+    admin.from('profiles').select(STAFF_STATUS_COLS).eq('role', 'admin').not('admin_role', 'is', null),
     admin.from('email_sends').select('id', { count: 'exact', head: true }).eq('status', 'sent').eq('template', OTP_ALERT_TEMPLATE).gte('created_at', utcDayStart()),
     sentToday(admin),
     admin.from('email_sends').select('id', { count: 'exact', head: true }).eq('status', 'sent').gte('created_at', weekAgo),
@@ -239,7 +240,7 @@ export async function loadOtpAlertSettings(): Promise<OtpAlertSettings | null> {
   const chosen = new Set(parseRecipients(recip))
   const dailyLimit = parseDailyLimit(lim)
   const list = (staff.data ?? [])
-    .filter((p) => !p.is_suspended && !p.former_staff_at)
+    .filter((p) => isActiveStatus(p as StaffStatusRow))
     .map((p) => ({
       id: p.id as string,
       name: formatName((p.full_name as string | null) ?? '') || 'Staff',

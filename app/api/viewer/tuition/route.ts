@@ -6,6 +6,7 @@ import { applyBlocksFor } from '@/lib/applyBlockServer'
 import { peekTuitionContact } from '@/lib/contactReveal'
 import { loadReceiptState } from '@/lib/payments/receipt'
 import { pauseCountdownLabel, pauseDueAtMs } from '@/lib/tuitionStatus'
+import { loadPauseAfterDays } from '@/lib/tuitionPauseSetting'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { refreshAllowed } from '@/lib/duplicatesCore'
 import { posterToolsVisible } from '@/lib/posterToolsCore'
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
   const supabase = await createClient()
   const [ent, { data: job }] = await Promise.all([
     getEntitlements(userId),
-    supabase.from('jobs').select('id, status, parent_id, created_at, resumed_at, refreshed_at').eq('id', id).maybeSingle(),
+    supabase.from('jobs').select('id, status, parent_id, created_at, resumed_at, refreshed_at, pause_extend_days, pause_extend_base').eq('id', id).maybeSingle(),
   ])
   if (!job) return NextResponse.json({ error: 'Not found' }, { status: 404, ...NO_STORE })
   const isTutor = ent.audience === 'tutor'
@@ -66,8 +67,11 @@ export async function GET(request: Request) {
   }
   const tools = posterToolsVisible({ isPoster, isAdmin }, teamPost)
   const base = (job.resumed_at as string | null) ?? (job.created_at as string)
-  const pauseLabel = tools && job.status === 'open' ? pauseCountdownLabel(base) : null
-  const pauseDaysLeft = tools && job.status === 'open' ? Math.max(0, Math.floor((pauseDueAtMs(base) - Date.now()) / 86_400_000)) : null
+  // PR-31: the Owner's setting + their Extend on this clock.
+  const liveDays = await loadPauseAfterDays()
+  const ext = { days: job.pause_extend_days as number | null, base: job.pause_extend_base as string | null }
+  const pauseLabel = tools && job.status === 'open' ? pauseCountdownLabel(base, liveDays, Date.now(), ext) : null
+  const pauseDaysLeft = tools && job.status === 'open' ? Math.max(0, Math.floor((pauseDueAtMs(base, liveDays, ext) - Date.now()) / 86_400_000)) : null
   const refreshNextAt = tools ? refreshAllowed(job.refreshed_at as string | null).nextAt : null
   return NextResponse.json(
     { signedIn: true, isTutor, isAdmin, isPoster, applied, tutorGender, applyBlock, feeReceiptPending, revealedContact, pauseLabel, teamPost, pauseDaysLeft, refreshNextAt } satisfies TuitionViewer,

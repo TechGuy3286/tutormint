@@ -17,15 +17,43 @@
 
 /**
  * How long a tuition stays live: it auto-pauses this many days after it is
- * posted or last resumed (owner, 21 Oct 2026 — 20 days; 15 from 13 Oct, 7 from 8 Oct).
- * THE one value. The nightly pause, Resume and Refresh, JobPosting
- * validThrough, the countdown, the Overview "pausing soon" row and every label
- * that names the number read it from here.
+ * posted or last reopened. PR-31 (owner, 13 Dec 2026): the number is ONE
+ * setting in the database — app_settings 'tuitions.pause_after_days', Owner
+ * only, Admin → Settings → Tuition postings — read on the server by
+ * lib/tuitionPauseSetting loadPauseAfterDays(). Every rule below takes it as an
+ * argument, so no screen, job or label carries its own copy of the number.
+ * DEFAULT_PAUSE_AFTER_DAYS is only the fallback when the row cannot be read
+ * (20 days since 21 Oct 2026; 15 from 13 Oct, 7 from 8 Oct).
  */
-export const TUITION_LIVE_DAYS = 20
+export const DEFAULT_PAUSE_AFTER_DAYS = 20
+export const PAUSE_AFTER_MIN_DAYS = 3
+export const PAUSE_AFTER_MAX_DAYS = 90
+/** The Owner's per-tuition "Extend by N days". */
+export const EXTEND_STEP_DAYS = 7
 
-/** "20 days" — for labels, so no screen carries its own copy of the number. */
-export const TUITION_LIVE_LABEL = `${TUITION_LIVE_DAYS} days`
+/** A stored setting value → a valid day count (fallback: the default). */
+export function parsePauseAfterDays(raw: unknown): number {
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\s*\d+\s*$/.test(raw) ? Number(raw) : NaN
+  return Number.isInteger(n) && n >= PAUSE_AFTER_MIN_DAYS && n <= PAUSE_AFTER_MAX_DAYS ? n : DEFAULT_PAUSE_AFTER_DAYS
+}
+
+/** "20 days" — for labels. */
+export function liveDaysLabel(days: number): string {
+  return `${days} day${days === 1 ? '' : 's'}`
+}
+
+/** The Owner's extension on one tuition (jobs.pause_extend_days / _base). */
+export type PauseExtension = { days: number | null | undefined; base: string | null | undefined } | null | undefined
+
+/** The extra days that apply to this clock: only while the tuition's clock
+ *  base still equals the base the extension was granted against — a reopen
+ *  moves the clock base and so restarts the count with no extension. */
+export function extensionDays(clockBaseIso: string, ext: PauseExtension): number {
+  if (!ext || !ext.days || ext.days <= 0 || !ext.base) return 0
+  const a = new Date(clockBaseIso).getTime()
+  const b = new Date(ext.base).getTime()
+  return Number.isFinite(a) && a === b ? ext.days : 0
+}
 
 /**
  * The one-time floor of the move from 7 days to 15 (owner, 13 Oct 2026; the
@@ -41,18 +69,19 @@ const DAY_MS = 86_400_000
 
 /**
  * The instant an OPEN tuition auto-pauses: its clock base
- * (coalesce(resumed_at, created_at)) + TUITION_LIVE_DAYS, never before
- * LIVE_FLOOR_MS. This is the ONE expression the sweep (isPauseDue), the display
- * (pauseCountdownLabel) and JobPosting validThrough all derive from, so
- * "pauses in N days" and "what the sweep writes" can never drift (PR29 §B).
+ * (coalesce(resumed_at, created_at)) + the setting's days (+ the Owner's
+ * extension on that clock), never before LIVE_FLOOR_MS. This is the ONE
+ * expression the sweep (isPauseDue), the display (pauseCountdownLabel) and
+ * JobPosting validThrough all derive from, so "pauses in N days" and "what the
+ * sweep writes" can never drift (PR29 §B).
  */
-export function pauseDueAtMs(clockBaseIso: string): number {
-  return Math.max(new Date(clockBaseIso).getTime() + TUITION_LIVE_DAYS * DAY_MS, LIVE_FLOOR_MS)
+export function pauseDueAtMs(clockBaseIso: string, days: number, ext?: PauseExtension): number {
+  return Math.max(new Date(clockBaseIso).getTime() + (days + extensionDays(clockBaseIso, ext)) * DAY_MS, LIVE_FLOOR_MS)
 }
 
 /** True once the clock has run out — exactly what the sweep pauses on. */
-export function isPauseDue(clockBaseIso: string, now = Date.now()): boolean {
-  return pauseDueAtMs(clockBaseIso) <= now
+export function isPauseDue(clockBaseIso: string, days: number, now = Date.now(), ext?: PauseExtension): boolean {
+  return pauseDueAtMs(clockBaseIso, days, ext) <= now
 }
 
 /**
@@ -62,8 +91,8 @@ export function isPauseDue(clockBaseIso: string, now = Date.now()): boolean {
  * runs 03:00, so a tuition can be past due yet still open and taking
  * applications) — reads "pauses today"; otherwise "pauses in N days".
  */
-export function pauseCountdownLabel(clockBaseIso: string, now = Date.now()): string {
-  const remaining = pauseDueAtMs(clockBaseIso) - now
+export function pauseCountdownLabel(clockBaseIso: string, days: number, now = Date.now(), ext?: PauseExtension): string {
+  const remaining = pauseDueAtMs(clockBaseIso, days, ext) - now
   if (remaining < DAY_MS) return 'pauses today'
   const n = Math.floor(remaining / DAY_MS)
   return `pauses in ${n} day${n === 1 ? '' : 's'}`

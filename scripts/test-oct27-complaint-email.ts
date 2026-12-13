@@ -29,6 +29,7 @@ import {
 } from '../lib/contactWithdrawCore'
 import { isHiddenTuition, NO_LONGER_AVAILABLE } from '../lib/hiddenTuitionCore'
 import { resumeVerdict } from '../lib/autoPauseResumeCore'
+import { DEFAULT_PAUSE_AFTER_DAYS as D } from '../lib/tuitionStatus'
 import { buildSettlement, feeLabel, settlementCardLine, splitPayouts, typicalFees, type PayproPaymentIn } from '../lib/payproSettlementCore'
 import {
   CRITICAL_TEMPLATES,
@@ -102,7 +103,7 @@ test('B: nothing automatic unpauses it', () => {
   const m210 = read('supabase/migrations/210_complaint_hold_email_savings.sql')
   assert.equal((m210.match(/hidden_reason is distinct from 'contact_complaint'/g) ?? []).length, 3, 'account flag sync never un-hides or re-labels it; no redirect')
   const base = { id: 'j', pauseSource: 'auto', selfPausedAt: null, mergedInto: null, createdAt: new Date().toISOString(), resumedAt: null, posterSuspended: false, posterBanned: false, posterPausedByUser: false, contactPhone: '923001234567', parentPhone: null, isTeamPost: true }
-  assert.equal(resumeVerdict({ ...base, status: 'hidden' } as never), 'not_age_pause', 'the 20-day reactivation leaves it alone')
+  assert.equal(resumeVerdict({ ...base, status: 'hidden' } as never, D), 'not_age_pause', 'the 20-day reactivation leaves it alone')
   assert.ok(pauseSkips({ status: 'hidden', hidden_reason: COMPLAINT_REASON }), 'a second pause leaves it alone')
 })
 

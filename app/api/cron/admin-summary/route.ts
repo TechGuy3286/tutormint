@@ -5,6 +5,7 @@ import { refreshInterestInboxIfDue } from '@/lib/interestInbox'
 import { syncListedTutors } from '@/lib/tutorLinkers'
 import { refreshRankCacheIfStale } from '@/lib/rankCache'
 import { runOtpAlerts } from '@/lib/otpAlerts'
+import { storeApplicationDateCounts } from '@/lib/counts'
 
 // The admin summary job (owner, 1 Nov 2026 — lib/adminSummary). Vercel calls it
 // every minute; it rebuilds only when something changed since the last build
@@ -45,5 +46,8 @@ export async function GET(request: Request) {
   // PR-18 Part C: OTP-verified alerts still pending, or the 15-minute digest.
   const otpAlerts = await runOtpAlerts().catch(() => null)
   const r = await rebuildAdminSummary({ force })
-  return NextResponse.json({ ...r, inbox, linkers, rankCache, otpAlerts }, { status: r.failed.length ? 500 : 200 })
+  // PR-31 Part D: Admin → Applications' date chips, stored (the count facts
+  // are shared with the summary run above, lib/runMemo).
+  const dateChips = await storeApplicationDateCounts().then(() => true, () => false)
+  return NextResponse.json({ ...r, inbox, linkers, rankCache, otpAlerts, dateChips }, { status: r.failed.length ? 500 : 200 })
 }

@@ -87,12 +87,15 @@ function TabLink({ href, active, children }: { href: string; active: boolean; ch
 // ---------------------------------------------------------- Tuitions posted
 
 async function PostedTab({ detailLinks }: { detailLinks: boolean }) {
-  const { rows, former, formerTotal, total } = await loadTuitionPosting()
-  const empty = rows.length === 0 && former.length === 0
+  const { rows, paused, pausedTotal, former, formerTotal, total } = await loadTuitionPosting()
+  const empty = rows.length === 0 && paused.length === 0 && former.length === 0
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-gray-600">Tuitions posted by each member of staff, in Pakistan time. Highest Last 7 days first.</p>
+      <p className="text-xs text-gray-600">
+        Tuitions posted by each member of staff, in Pakistan time. Highest Last 7 days first. Paused and former staff are
+        folded below; the Team total counts everyone.
+      </p>
       <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
         <table className="w-full min-w-[680px] text-left text-xs">
           <thead className="bg-tm-bg text-[11px] font-bold text-gray-600">
@@ -115,7 +118,8 @@ async function PostedTab({ detailLinks }: { detailLinks: boolean }) {
             {rows.map((r) => (
               <PostedRow key={r.id} row={r} detailLinks={detailLinks} />
             ))}
-            {formerTotal && <FormerStaffRows total={formerTotal} rows={former} detailLinks={detailLinks} />}
+            {pausedTotal && <GroupRows label="Paused" suffix="paused" total={pausedTotal} rows={paused} detailLinks={detailLinks} />}
+            {formerTotal && <GroupRows label="Former staff" suffix="former staff" total={formerTotal} rows={former} detailLinks={detailLinks} />}
             {!empty && <PostedRow row={total} strong />}
           </tbody>
         </table>
@@ -124,16 +128,14 @@ async function PostedTab({ detailLinks }: { detailLinks: boolean }) {
   )
 }
 
-/** One collapsed "Former staff" row; the summary opens the people in it.
- *  A <details> cannot live inside <tbody>, so the rows are a client toggle. */
-function FormerStaffRows({ total, rows, detailLinks }: { total: PostingRow; rows: PostingRow[]; detailLinks: boolean }) {
+/** One collapsed group row ("Paused" or "Former staff", PR-31); the summary
+ *  opens the people in it. A <details> cannot live inside <tbody>, so the rows
+ *  are a client toggle. */
+function GroupRows({ label, suffix, total, rows, detailLinks }: { label: string; suffix: string; total: PostingRow; rows: PostingRow[]; detailLinks: boolean }) {
   return (
-    <FormerStaffToggle
-      summary={<PostedCells row={total} />}
-      count={rows.length}
-    >
+    <FormerStaffToggle summary={<PostedCells row={total} />} count={rows.length} label={label}>
       {rows.map((r) => (
-        <PostedRow key={r.id} row={r} detailLinks={detailLinks} indent />
+        <PostedRow key={r.id} row={r} detailLinks={detailLinks} indent={suffix} />
       ))}
     </FormerStaffToggle>
   )
@@ -160,19 +162,19 @@ function PostedCells({ row }: { row: PostingRow }) {
   )
 }
 
-function PostedRow({ row, strong = false, detailLinks = false, indent = false }: { row: PostingRow; strong?: boolean; detailLinks?: boolean; indent?: boolean }) {
+function PostedRow({ row, strong = false, detailLinks = false, indent = null }: { row: PostingRow; strong?: boolean; detailLinks?: boolean; indent?: string | null }) {
   return (
     <tr className={strong ? 'bg-tm-bg font-black text-tm-navy' : 'text-slate-800'}>
       <td className={indent ? 'py-2 pl-7 pr-3 font-bold' : 'px-3 py-2 font-bold'}>
         {detailLinks && !strong ? (
           <Link href={`/admin/team-activity/${row.id}`} className="text-tm-navy hover:text-tm-red hover:underline">
             {row.name}
-            {indent && <span className="font-normal text-gray-500"> (former staff)</span>}
+            {indent && <span className="font-normal text-gray-500"> ({indent})</span>}
           </Link>
         ) : (
           <>
             {row.name}
-            {indent && <span className="font-normal text-gray-500"> (former staff)</span>}
+            {indent && <span className="font-normal text-gray-500"> ({indent})</span>}
           </>
         )}
       </td>

@@ -56,6 +56,20 @@
 
 export type AdminRole = 'owner' | 'admin' | 'supervisor' | 'operations' | 'tuitions_staff' | 'partner' | 'backend_support'
 
+/**
+ * Screens ONLY the single Owner account may see, open or change (PR-31) — the
+ * Project Managers too are kept out, although roleSatisfies admits them to
+ * every other screen. The nav, the page (requireOwnerOnly) and the route
+ * (refuseUnlessOwner) all read this.
+ */
+export const OWNER_ONLY_SCREENS: ReadonlySet<string> = new Set(['tuitionSettings'])
+
+/** May this role open this screen, counting the strictly Owner-only ones? */
+export function screenOpenFor(actorRole: AdminRole, screen: string, allowed: AdminRole[]): boolean {
+  if (OWNER_ONLY_SCREENS.has(screen)) return actorRole === 'owner'
+  return roleSatisfies(actorRole, allowed)
+}
+
 export function roleSatisfies(actorRole: AdminRole, allowed: AdminRole[]): boolean {
   return actorRole === 'owner' || actorRole === 'partner' || allowed.includes(actorRole)
 }
@@ -401,6 +415,9 @@ export const SCREEN_ACCESS = withSupervisor({
   // Notification settings and Email usage (owner, 27 Oct 2026): Owner only; the
   // Partner views.
   notificationSettings: [] as AdminRole[],
+  /** Settings → Tuition postings (PR-31): STRICTLY the single Owner — the
+   *  Project Managers too are refused (OWNER_ONLY_SCREENS, refuseUnlessOwner). */
+  tuitionSettings: [] as AdminRole[],
   emailUsage: [] as AdminRole[],
   // Tuitions → City owners (owner, 22 Oct 2026): only the site Owner edits;
   // the Partner views (roleMayWrite refuses them, the list names nobody).

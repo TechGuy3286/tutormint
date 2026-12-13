@@ -260,7 +260,7 @@ async function main() {
     const counts = code('lib/counts.ts')
     assert.match(counts, /export async function applicationDateCountsFresh/)
     assert.match(counts, /countRows\('applications', facts, countSpan\(p\.key, nowMs\)\)/)
-    assert.match(code('lib/applicationsPage.ts'), /applicationDateCounts\(nowMs\)/) // PR-30: lib/applicationsPage
+    assert.match(code('lib/applicationsPage.ts'), /applicationDateCountsStored\(nowMs\)/) // PR-30: lib/applicationsPage; PR-31: the stored copy
     assert.match(code('scripts/check-counts.ts'), /screen: 'Applications date chips'/)
   })
 

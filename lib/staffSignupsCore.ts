@@ -24,6 +24,7 @@
 import { pktDayStartMs, change, type Change } from './tuitionPostingCore'
 import { WORKING_STAFF_ROLES } from './adminAccessCore'
 import { pkMonthStartMs } from './feePayersCore'
+import { isActiveStatus, type StaffStatusRow } from '@/lib/staffStatusCore'
 
 export const STAFF_REF_COOKIE = 'tm_staff_ref'
 export const CREDIT_DAYS = 30
@@ -42,6 +43,12 @@ export const PARTICIPANT_ROLES: readonly string[] = WORKING_STAFF_ROLES
 
 export function isParticipantRole(role: string | null | undefined): boolean {
   return !!role && (PARTICIPANT_ROLES as readonly string[]).includes(role)
+}
+
+/** PR-31: the same rule from a status row — Active (lib/staffStatusCore, the
+ *  one source of truth) and a participating role. */
+export function isActiveParticipantRow(r: StaffStatusRow | null | undefined): boolean {
+  return !!r && isActiveStatus(r) && isParticipantRole(r.admin_role)
 }
 
 /** A staff member earns NEW credits only while they hold a participating role

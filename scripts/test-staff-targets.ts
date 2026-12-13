@@ -325,16 +325,15 @@ test('target values: whole numbers 0…10000; empty leaves as is', () => {
   assert.equal(parseTargetValue('10001').ok, false)
 })
 
-test('no-target staff are left out of the team totals', () => {
+test('the team paid total counts everyone credited; the target stays the target list', () => {
   const lib = read('lib/staffTargets.ts')
-  // The team's paid number and target come from the cards (target-list staff)…
-  assert.ok(lib.includes('const teamPaid = allCards.reduce('))
+  // PR-31: team totals count everyone (Active, Paused, Former, no target) —
+  // the same number as lib/counts Paid credited to staff; check:counts compares.
+  assert.ok(lib.includes('const teamAccounts = [...paidBy.values()].flat()'))
+  assert.ok(lib.includes('const teamPaid = paidInMonth(teamAccounts, month).length'))
   assert.ok(lib.includes('const teamTarget = listIds.reduce('))
-  // …and the chart's team line from target-list staff's accounts only.
-  // PR-28: the paid accounts are the credited paid tutors (lib/counts creditedPaidByStaff).
-  assert.ok(lib.includes('[...paidBy.values()].flat().filter((a) => list.has(a.staffId))'))
   // No target = everyone NOT on the list.
-  assert.ok(lib.includes('.filter((id) => !list.has(id))'))
+  assert.ok(lib.includes('.filter((id) => !list.has(id) && isActive(id))'), 'PR-31: no-target rows are Active staff')
 })
 
 // ------------------------------------------------------------ permissions

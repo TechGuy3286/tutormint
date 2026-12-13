@@ -6,7 +6,7 @@
 // the Owner approves its new wording. Read by lib/notify/emailWording.ts and
 // unit-tested in scripts/test-template-rewrite.ts.
 
-import { TUITION_LIVE_LABEL } from '@/lib/tuitionStatus'
+import { DEFAULT_PAUSE_AFTER_DAYS, liveDaysLabel } from '@/lib/tuitionStatus'
 import { emailKey, emailWordingFor } from '@/lib/notify/emailWordingCore'
 import { proposalFor } from '@/lib/templateProposals'
 import { render, renderWording, type RenderedEmail, type TemplateInput } from '@/lib/notify/templates'
@@ -15,7 +15,8 @@ export type StoredWording = { subject: string; body: string }
 
 export function pickEmail(input: TemplateInput, approved: ReadonlyMap<string, StoredWording>, support: string): RenderedEmail {
   const builtIn = render(input)
-  const fill = emailWordingFor(input, TUITION_LIVE_LABEL)
+  // PR-31: the days the tuition was live, as the sweep passed them.
+  const fill = emailWordingFor(input, liveDaysLabel((input.id === 'tuition_paused' ? input.liveDays : undefined) ?? DEFAULT_PAUSE_AFTER_DAYS))
   if (!fill) return builtIn
   const stored = approved.get(fill.variant)
   if (!stored) return builtIn

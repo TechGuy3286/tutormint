@@ -55,6 +55,17 @@ export function tutorListingMarks(): Mark[] {
   ]
 }
 
+/** PR-31: the Owner changed "Pause open tuitions after N days". Every open
+ *  tuition's page (countdown, JobPosting validThrough), the tuition landing
+ *  pages under the same route, and the hubs whose FAQ names the number. */
+export function pauseSettingMarks(): Mark[] {
+  return [
+    { path: '/tuitions/[city]/[slug]', type: 'page' },
+    { path: '/tuition-jobs/[city]', type: 'layout' },
+    { path: '/tuition-jobs/school/[school]', type: 'page' },
+  ]
+}
+
 /** A curated area or alias changed (Locations): the tuition hubs of every
  *  city (area hubs live under them). */
 export function areaMarks(): Mark[] {

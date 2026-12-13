@@ -21,7 +21,7 @@
 export { SITE_URL } from '@/lib/siteUrl'
 import { digestLines } from '@/lib/contentQueue/digestCore'
 import { SITE_URL } from '@/lib/siteUrl'
-import { TUITION_LIVE_LABEL } from '@/lib/tuitionStatus'
+import { DEFAULT_PAUSE_AFTER_DAYS, liveDaysLabel } from '@/lib/tuitionStatus'
 import { teamMessagesHref } from '@/lib/memberNav'
 import { properName } from '@/lib/display'
 import { placeLabel } from '@/lib/place'
@@ -296,7 +296,7 @@ export type TemplateInput =
   | { id: 'account_erased'; supportWhatsapp: string }
   // href: the tuition's own page (the poster can resume it there); the
   // built-in wording keeps linking the parent's tuitions list.
-  | { id: 'tuition_paused'; title: string; href?: string | null }
+  | { id: 'tuition_paused'; title: string; href?: string | null; /** The Owner's setting when it paused (PR-31). */ liveDays?: number }
   // One email a day combining the non-urgent member emails held for it (owner,
   // 27 Oct 2026; lib/email/policyCore SUMMARY_TEMPLATES). Each item is that
   // email's subject and text, already checked against the member's opt-out.
@@ -750,8 +750,8 @@ export function render(input: TemplateInput): RenderedEmail {
         'Your tuition is paused',
         'Your tuition is paused',
         [
-          `Your tuition “${input.title}” has been paused automatically because it has been open for ${TUITION_LIVE_LABEL}. Tutors can no longer see it in search or apply to it.`,
-          `Nothing is lost — its applications, conversations and page all stay in your dashboard. Resume it to show it to tutors again for another ${TUITION_LIVE_LABEL}.`,
+          `Your tuition “${input.title}” has been paused automatically because it has been open for ${liveDaysLabel(input.liveDays ?? DEFAULT_PAUSE_AFTER_DAYS)}. Tutors can no longer see it in search or apply to it.`,
+          `Nothing is lost — its applications, conversations and page all stay in your dashboard. Resume it to show it to tutors again for another ${liveDaysLabel(input.liveDays ?? DEFAULT_PAUSE_AFTER_DAYS)}.`,
         ],
         true, // loss of visibility, like plan_expired — delivered regardless of opt-out
         { label: 'Resume your tuition', href: '/parent/dashboard/jobs' },

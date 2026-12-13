@@ -133,6 +133,35 @@ export function applicationDateCounts(nowMs = Date.now()): Promise<Record<CountP
   return applicationDateCountsMemo(new Date(nowMs + 5 * 3600_000).toISOString().slice(0, 10))
 }
 
+/** PR-31 Part D: the same counts, stored by the 1-minute admin cron in
+ *  admin_summary 'application-date-counts' — the facts load is ~36 requests,
+ *  the page's slowest read when a server had no copy in memory. */
+export const APPLICATION_DATE_COUNTS_KEY = 'application-date-counts'
+/** A stored copy older than this is not used. */
+export const APPLICATION_DATE_COUNTS_MAX_AGE_MS = 3 * 60_000
+type StoredDateCounts = { day: string; at: string; counts: Record<CountPeriod, number> }
+const pkDayOf = (ms: number) => new Date(ms + 5 * 3600_000).toISOString().slice(0, 10)
+
+export async function storeApplicationDateCounts(nowMs = Date.now()): Promise<void> {
+  const admin = createAdminClient()
+  if (!admin) return
+  const counts = await applicationDateCountsFresh(nowMs)
+  const payload: StoredDateCounts = { day: pkDayOf(nowMs), at: new Date(nowMs).toISOString(), counts }
+  await admin.from('admin_summary').upsert({ key: APPLICATION_DATE_COUNTS_KEY, payload, computed_at: payload.at })
+}
+
+/** The page's read: the stored copy when it is from today (Pakistan) and
+ *  under 3 minutes old, else the counts themselves (held a minute). */
+export async function applicationDateCountsStored(nowMs = Date.now()): Promise<Record<CountPeriod, number>> {
+  const admin = createAdminClient()
+  if (admin) {
+    const { data } = await admin.from('admin_summary').select('payload').eq('key', APPLICATION_DATE_COUNTS_KEY).maybeSingle()
+    const p = (data?.payload ?? null) as StoredDateCounts | null
+    if (p && p.day === pkDayOf(nowMs) && nowMs - Date.parse(p.at) < APPLICATION_DATE_COUNTS_MAX_AGE_MS) return p.counts
+  }
+  return applicationDateCounts(nowMs)
+}
+
 // ------------------------------------------------ PR-28 Part C: the tracker ---
 
 /** Paid tutors credited to each staff member in a span — the shared "Paid"

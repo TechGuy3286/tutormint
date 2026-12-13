@@ -17,6 +17,7 @@ import { countableCreditedAccounts, loadAdminDirectAccounts } from '@/lib/staffS
 import { attributionOf, type PaidSignup, type PaidSignupsPayload } from '@/lib/paidSignupsCore'
 import { loadCountFacts } from '@/lib/counts'
 import { countRows } from '@/lib/countsCore'
+import { STAFF_STATUS_COLS, nameWithStatus, type StaffStatusRow } from '@/lib/staffStatusCore'
 
 /** One paid tutor sign-up with the member it belongs to — for the Overview
  *  "Paid" card's list (never stored in the view's payload). */
@@ -66,10 +67,9 @@ export async function loadPaidSignups(): Promise<PaidSignupsPayload> {
   const rows: PaidSignup[] = members.map(({ at, by }) => ({ at, by }))
   const names: Record<string, string> = {}
   if (staffIds.length) {
-    const { data } = await admin.from('profiles').select('id, full_name, former_staff_at').in('id', staffIds)
-    for (const p of data ?? []) {
-      const n = formatName((p.full_name as string | null) ?? '') || 'Staff'
-      names[p.id as string] = p.former_staff_at ? `${n} (former staff)` : n
+    const { data } = await admin.from('profiles').select(STAFF_STATUS_COLS).in('id', staffIds)
+    for (const p of (data ?? []) as StaffStatusRow[]) {
+      names[p.id] = nameWithStatus(formatName(p.full_name ?? '') || 'Staff', p)
     }
   }
   return { rows, names }

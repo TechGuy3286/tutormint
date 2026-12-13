@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 
 import { knownCityForSegment, nearbyCities, pageCount, pageHref, pageLinkNumbers } from '../lib/crawlLinksCore'
 import { tuitionSitemapEntries } from '../lib/sitemapCore'
-import { pauseDueAtMs, tuitionPublicState, TUITION_LIVE_DAYS, PAUSED_BANNER_TEXT } from '../lib/tuitionStatus'
+import { pauseDueAtMs, tuitionPublicState, DEFAULT_PAUSE_AFTER_DAYS as D, PAUSED_BANNER_TEXT } from '../lib/tuitionStatus'
 import { validateJobPosting } from '../lib/jobPostingCore'
 import { jobPostingJsonLd } from '../lib/seo'
 import {
@@ -108,7 +108,7 @@ const base = {
   title: 'Female Home Tutor Required | Grade 5 | Johar Town | Lahore',
   description: 'A home tutor for Grade 5 Mathematics in Johar Town, Lahore. Three days a week in the evening.',
   datePosted: posted,
-  validThrough: new Date(pauseDueAtMs(posted)).toISOString(),
+  validThrough: new Date(pauseDueAtMs(posted, D)).toISOString(),
   city: 'Lahore',
   area: 'Johar Town',
   subjects: ['Mathematics'],
@@ -120,7 +120,7 @@ const base = {
 test('JobPosting: valid for an open tuition; validThrough = posted + 20 days; hiringOrganization TutorMint', () => {
   const j = jobPostingJsonLd(base) as Record<string, unknown>
   assert.deepEqual(validateJobPosting(j, Date.parse('2026-11-12T00:00:00Z')).filter((p) => p.level === 'required'), [])
-  assert.equal(j.validThrough, new Date(Date.parse(posted) + TUITION_LIVE_DAYS * DAY).toISOString())
+  assert.equal(j.validThrough, new Date(Date.parse(posted) + D * DAY).toISOString())
   const org = j.hiringOrganization as Record<string, unknown>
   assert.equal(org.name, 'TutorMint')
   assert.ok(org.logo)

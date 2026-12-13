@@ -17,6 +17,9 @@
 import pg from 'pg'
 
 import { resumeVerdict, type ResumeCandidate, type ResumeVerdict } from '../lib/autoPauseResumeCore'
+// A one-off from Oct 2026, run under the 20-day rule (PR-31: the live number is
+// now the Owner's setting; this historical script keeps the default it ran with).
+import { DEFAULT_PAUSE_AFTER_DAYS } from '../lib/tuitionStatus'
 import { citySegment } from '../lib/slugs'
 import { PRIORITY_CHANGE } from '../lib/googleIndexingCore'
 
@@ -61,7 +64,7 @@ async function main() {
       parentPhone: (r.phone_number as string | null) ?? null,
       parentPhoneVerifiedAt: r.phone_verified_at ? String(r.phone_verified_at) : null,
     }
-    const v = resumeVerdict(cand, now)
+    const v = resumeVerdict(cand, DEFAULT_PAUSE_AFTER_DAYS, now)
     counts[v]++
     if (v === 'resume') toResume.push(r)
   }

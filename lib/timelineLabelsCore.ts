@@ -118,6 +118,8 @@ export const AUDIT_LABELS: Record<string, string> = {
   'job.contact_check_override': 'Posted a blocked number (Owner, with a reason)',
   'tuition.ai_fill_failed': 'AI fill of Post a tuition failed (technical reason only)',
   'settings.otp_alerts': 'Changed who gets OTP alerts',
+  'settings.tuition_pause_days': 'Changed when open tuitions pause',
+  'job.pause_extend': 'Extended a tuition by 7 days before it pauses',
   'member.name_edit': 'Changed the name',
   'member.whatsapp_edit': 'Changed the WhatsApp number',
   'member.not_duplicate': 'Marked two accounts as not a duplicate',

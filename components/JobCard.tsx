@@ -99,6 +99,9 @@ export type JobCardData = {
    *  tuition auto-pauses at coalesce(resumed_at, created_at) + 20 days, which is
    *  the JobPosting validThrough. Absent for a never-resumed tuition. */
   resumed_at?: string | null
+  /** The Owner's Extend (PR-31): extra days while pause_extend_base is the clock base. */
+  pause_extend_days?: number | null
+  pause_extend_base?: string | null
   paused_at?: string | null
   area_landmark?: string | null
   /** Browse order key: posted time, moved forward by a Refresh (migration 141). */

@@ -23,7 +23,7 @@
 import pg from 'pg'
 
 import { citySegment } from '../lib/slugs'
-import { LIVE_FLOOR_MS, TUITION_LIVE_DAYS, pauseDueAtMs } from '../lib/tuitionStatus'
+import { LIVE_FLOOR_MS, DEFAULT_PAUSE_AFTER_DAYS as D, pauseDueAtMs } from '../lib/tuitionStatus'
 
 const SITE = 'https://www.tutormint.org'
 const DAY = 86_400_000
@@ -56,9 +56,9 @@ async function main() {
   for (const r of rows) {
     const base = (r.resumed_at ?? r.created_at).toISOString()
     const baseMs = new Date(base).getTime()
-    const due = pauseDueAtMs(base)
+    const due = pauseDueAtMs(base, D)
     if (due > baseMs + 7 * DAY) extended++
-    if (due === LIVE_FLOOR_MS && baseMs + TUITION_LIVE_DAYS * DAY < LIVE_FLOOR_MS) floored++
+    if (due === LIVE_FLOOR_MS && baseMs + D * DAY < LIVE_FLOOR_MS) floored++
     soonest = Math.min(soonest, due)
   }
 
@@ -68,8 +68,8 @@ async function main() {
   const todo = rows.map((r) => ({ ...r, url: `${SITE}/tuitions/${citySegment(r.city)}/${r.public_slug}` })).filter((r) => !waiting.has(r.url))
 
   console.log(`live tuitions: ${open} · live and indexable: ${rows.length}`)
-  console.log(`now live for ${TUITION_LIVE_DAYS} days instead of 7: ${extended}`)
-  console.log(`of those, already past ${TUITION_LIVE_DAYS} days and given until ${new Date(LIVE_FLOOR_MS).toISOString()}: ${floored}`)
+  console.log(`now live for ${D} days instead of 7: ${extended}`)
+  console.log(`of those, already past ${D} days and given until ${new Date(LIVE_FLOOR_MS).toISOString()}: ${floored}`)
   if (rows.length) console.log(`the first of them now pauses on ${new Date(soonest).toISOString().slice(0, 10)} (in ${Math.max(0, Math.round((soonest - now) / DAY))} days)`)
   console.log(`already have a URL_UPDATED notice waiting: ${rows.length - todo.length}`)
   console.log(`to queue now: ${todo.length} (newest first${todo.length ? `: ${todo[0].ref_id} … ${todo[todo.length - 1].ref_id}` : ''})`)

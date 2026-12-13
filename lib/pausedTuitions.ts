@@ -11,7 +11,8 @@ import 'server-only'
 // which is what Staff activity counts.
 
 import { createAdminClient } from '@/lib/supabase/admin'
-import { TUITION_LIVE_LABEL } from '@/lib/tuitionStatus'
+import { liveDaysLabel } from '@/lib/tuitionStatus'
+import { loadPauseAfterDays } from '@/lib/tuitionPauseSetting'
 import { pageAll, pageAllIn } from '@/lib/pageAll'
 import { formatName } from '@/lib/formatName'
 import { citySegment } from '@/lib/slugs'
@@ -25,12 +26,12 @@ import { NO_CONTACT_REASON, NO_CONTACT_SOURCE } from '@/lib/tuitionContactCore'
 
 export type PausedFilters = { city?: string; age?: 'week' | 'older' | ''; apps?: 'with' | 'without' | ''; reason?: 'no_contact' | '' }
 
-/** The pause sources this screen lists: the 20-day rule, and "No contact number". */
+/** The pause sources this screen lists: the age rule (the Owner's setting), and "No contact number". */
 export const PAUSED_SOURCES = ['auto', 'backlog', NO_CONTACT_SOURCE] as const
 
 /** The reason staff see for a paused tuition. */
-export function pauseReasonLabel(source: string | null | undefined): string {
-  return source === NO_CONTACT_SOURCE ? NO_CONTACT_REASON : `Paused after ${TUITION_LIVE_LABEL}`
+export function pauseReasonLabel(source: string | null | undefined, liveDays: number): string {
+  return source === NO_CONTACT_SOURCE ? NO_CONTACT_REASON : `Paused after ${liveDaysLabel(liveDays)}`
 }
 
 export type PausedRow = {
@@ -84,6 +85,7 @@ export async function loadPausedTuitions(filters: PausedFilters = {}, now = Date
   const posterBy = new Map(parents.map((p) => [p.id as string, p.is_team_account ? 'TutorMint team' : formatName(p.full_name as string | null) || '—']))
   const teamIds = new Set(parents.filter((p) => p.is_team_account).map((p) => p.id as string))
 
+  const liveDays = await loadPauseAfterDays()
   const all: PausedRow[] = jobs.map((j) => ({
     id: j.id as string,
     refId: (j.ref_id as string | null) ?? null,
@@ -96,7 +98,7 @@ export async function loadPausedTuitions(filters: PausedFilters = {}, now = Date
     source: j.pause_source as string,
     applications: appCount.get(j.id as string) ?? 0,
     href: j.public_slug ? `/tuitions/${citySegment(j.city as string | null)}/${j.public_slug as string}` : null,
-    reason: pauseReasonLabel(j.pause_source as string | null),
+    reason: pauseReasonLabel(j.pause_source as string | null, liveDays),
     teamPosted: teamIds.has(j.parent_id as string),
     needsNumber: noNumber.has(j.id as string),
   }))
@@ -159,7 +161,7 @@ export async function resumeTuitionsAsStaff(actor: AdminActor, ids: string[]): P
         userId: job.parent_id as string,
         kind: 'tuition_resumed',
         title: 'Your tuition is live again',
-        body: `Your tuition “${job.title as string}” is live again for ${TUITION_LIVE_LABEL}. Tutors can apply.`,
+        body: `Your tuition “${job.title as string}” is live again for ${liveDaysLabel(await loadPauseAfterDays())}. Tutors can apply.`,
         href: `/parent/dashboard/job/${(job.job_tx_id as string | null) ?? id}`,
       })
     }

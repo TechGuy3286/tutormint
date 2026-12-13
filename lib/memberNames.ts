@@ -8,6 +8,7 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { memoize } from '@/lib/memoCache'
 import { displayNameProblem } from '@/lib/memberNamesCore'
+import { STAFF_STATUS_COLS, holdsStaffRole, type StaffStatusRow } from '@/lib/staffStatusCore'
 
 export const activeStaffNames = memoize(
   async (): Promise<string[]> => {
@@ -15,11 +16,11 @@ export const activeStaffNames = memoize(
     if (!admin) return []
     const { data } = await admin
       .from('profiles')
-      .select('full_name, cnic_name, display_name')
+      .select(`${STAFF_STATUS_COLS}, cnic_name, display_name`)
       .eq('role', 'admin')
-      .is('former_staff_at', null)
     const out = new Set<string>()
-    for (const r of (data ?? []) as Record<string, string | null>[]) {
+    // PR-31: staff who hold a role now (Active or Paused) — lib/staffStatusCore.
+    for (const r of ((data ?? []) as (StaffStatusRow & Record<string, unknown>)[]).filter((p) => holdsStaffRole(p)) as unknown as Record<string, string | null>[]) {
       for (const v of [r.full_name, r.cnic_name, r.display_name]) if (v && v.trim()) out.add(v.trim())
     }
     return [...out]

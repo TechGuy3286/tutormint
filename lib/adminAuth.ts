@@ -42,6 +42,7 @@ import {
   SCREEN_ACCESS,
 } from '@/lib/adminAccessCore'
 import { METHOD_HEADER, isReadMethod } from '@/lib/requestMethod'
+import { STAFF_STATUS_COLS, isActiveStatus, type StaffStatusRow } from '@/lib/staffStatusCore'
 
 // The pure access matrix lives in lib/adminAccessCore (no server imports, so it
 // is unit-testable). Re-exported here so every existing `@/lib/adminAuth`
@@ -69,23 +70,20 @@ export async function getAdminActor(): Promise<AdminActor | null> {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('role, admin_role, email, is_suspended, staff_paused_at')
+    .select(`${STAFF_STATUS_COLS}, email`)
     .eq('id', user.id)
     .maybeSingle()
 
-  if (profile?.role !== 'admin' || !profile.admin_role) return null
-
-  // A suspended staff account keeps its admin_role -- reactivating should not
-  // mean re-deciding what they were -- but stops being an admin actor here, so
-  // the same check covers every screen and every mutation route at once.
-  if (profile.is_suspended) return null
-  // A PAUSED staff member (owner, 11 Nov 2026, migration 229) keeps their role
-  // for Resume but is no admin actor until then.
-  if (profile.staff_paused_at) return null
+  // PR-31: only an ACTIVE staff member is an admin actor (lib/staffStatusCore,
+  // the one status rule). A suspended or PAUSED account keeps its admin_role --
+  // reactivating / Resume should not mean re-deciding what they were -- but is
+  // no admin actor (owner, 11 Nov 2026, migration 229), so the same check covers
+  // every screen and every mutation route at once. Former staff hold no role.
+  if (!profile || !isActiveStatus(profile as StaffStatusRow) || !profile.admin_role) return null
 
   return {
     id: user.id,
-    email: profile.email ?? user.email ?? null,
+    email: (profile.email as string | null) ?? user.email ?? null,
     adminRole: profile.admin_role as AdminRole,
   }
 }
@@ -96,6 +94,15 @@ export async function getAdminActor(): Promise<AdminActor | null> {
  *   an admin without the right sub-role -> the role's home (adminHomeFor),
  *   with ?denied=1 so the destination can say so in words.
  */
+/** A strictly Owner-only page (PR-31, OWNER_ONLY_SCREENS): everyone else —
+ *  the Project Managers included — is sent to their home with "no access". */
+export async function requireOwnerOnly(): Promise<AdminActor> {
+  const actor = await getAdminActor()
+  if (!actor) redirect('/')
+  if (actor.adminRole !== 'owner') redirect(`${adminHomeFor(actor.adminRole)}?denied=1`)
+  return actor
+}
+
 export async function requireAdminRole(...allowed: AdminRole[]): Promise<AdminActor> {
   const actor = await getAdminActor()
   if (!actor) redirect('/')

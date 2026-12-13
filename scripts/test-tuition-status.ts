@@ -27,7 +27,7 @@ import {
   pauseCountdownLabel,
   isPauseDue,
   pauseDueAtMs,
-  TUITION_LIVE_DAYS,
+  DEFAULT_PAUSE_AFTER_DAYS as D,
   LIVE_FLOOR_MS,
 } from '../lib/tuitionStatus'
 
@@ -73,7 +73,7 @@ test('an unknown / missing status defaults to open (a real row still renders 200
 
 test('PART B — pauseCountdownLabel never shows 0 or a negative, and counts down', () => {
   const now = Date.parse('2027-01-20T00:00:00Z')
-  const at = (iso: string) => pauseCountdownLabel(iso, now)
+  const at = (iso: string) => pauseCountdownLabel(iso, D, now)
   // 20-day life (owner, 21 Oct 2026; 15 from 13 Oct, 7 from 8 Oct).
   assert.equal(at('2027-01-18T00:00:00Z'), 'pauses in 18 days') // base 2d ago → 18 days left
   assert.equal(at('2027-01-01T12:00:00Z'), 'pauses in 1 day')    // 1.5 days left → floor 1, singular
@@ -87,14 +87,14 @@ test('PART B — pauseCountdownLabel never shows 0 or a negative, and counts dow
     assert.doesNotMatch(label, /\b0\b/, `no zero in "${label}"`)
     assert.doesNotMatch(label, /-/, `no negative in "${label}"`)
   }
-  assert.equal(TUITION_LIVE_DAYS, 20)
+  assert.equal(D, 20)
 })
 
 test('PART B — a past-due-but-unswept OPEN tuition reads "pauses today" and still accepts applications', () => {
   const now = Date.parse('2027-01-22T00:00:00Z')
   const base = '2027-01-01T00:00:00Z' // 21 days in — past the 20-day line
-  assert.equal(isPauseDue(base, now), true, 'the sweep would pause it on its next run')
-  assert.equal(pauseCountdownLabel(base, now), 'pauses today', 'never "paused", never a negative')
+  assert.equal(isPauseDue(base, D, now), true, 'the sweep would pause it on its next run')
+  assert.equal(pauseCountdownLabel(base, D, now), 'pauses today', 'never "paused", never a negative')
   // It is still status="open" until the sweep runs, so it still takes applications.
   assert.equal(tuitionPublicState('open').acceptsApplications, true)
 })
@@ -102,31 +102,31 @@ test('PART B — a past-due-but-unswept OPEN tuition reads "pauses today" and st
 test('20 days: resume gives a fresh 20 days, and validThrough is the same instant', () => {
   const DAY = 86_400_000
   const posted = '2027-02-01T10:00:00Z'
-  assert.equal(pauseDueAtMs(posted), Date.parse(posted) + 20 * DAY)
+  assert.equal(pauseDueAtMs(posted, D), Date.parse(posted) + 20 * DAY)
   // Resume = a new clock base; the pause moves to resume + 15 days.
   const resumed = '2027-02-20T08:30:00Z'
-  assert.equal(pauseDueAtMs(resumed), Date.parse(resumed) + 20 * DAY)
-  assert.equal(isPauseDue(resumed, Date.parse(resumed) + 19.9 * DAY), false)
-  assert.equal(isPauseDue(resumed, Date.parse(resumed) + 20 * DAY), true)
-  // The tuition page hands JobPosting validThrough = pauseDueAtMs(clock base).
+  assert.equal(pauseDueAtMs(resumed, D), Date.parse(resumed) + 20 * DAY)
+  assert.equal(isPauseDue(resumed, D, Date.parse(resumed) + 19.9 * DAY), false)
+  assert.equal(isPauseDue(resumed, D, Date.parse(resumed) + 20 * DAY), true)
+  // The tuition page hands JobPosting validThrough = pauseDueAtMs(clock base, D).
   const page = readFileSync(join(root, 'app/(site)/tuitions/[city]/[slug]/page.tsx'), 'utf8')
-  assert.ok(page.replace(/\s+/g, '').includes('validThrough:newDate(pauseDueAtMs(job.resumed_at??job.created_at),).toISOString()'), 'validThrough = the pause instant')
+  assert.ok(page.replace(/\s+/g, '').includes('validThrough:newDate(pauseDueAtMs(job.resumed_at??job.created_at,awaitloadPauseAfterDays(),{days:job.pause_extend_days,base:job.pause_extend_base,}),).toISOString()'), 'validThrough = the pause instant')
 })
 
 test('the one-time floor: a tuition live on the day of the change is never due before it', () => {
   const DAY = 86_400_000
   // 15 days already run out on 13 Oct 2026 → live until the floor, not paused that day.
-  assert.equal(pauseDueAtMs('2026-09-20T00:00:00Z'), LIVE_FLOOR_MS)
-  assert.equal(isPauseDue('2026-09-20T00:00:00Z', Date.parse('2026-10-13T12:00:00Z')), false)
-  assert.equal(isPauseDue('2026-09-20T00:00:00Z', LIVE_FLOOR_MS), true)
+  assert.equal(pauseDueAtMs('2026-09-20T00:00:00Z', D), LIVE_FLOOR_MS)
+  assert.equal(isPauseDue('2026-09-20T00:00:00Z', D, Date.parse('2026-10-13T12:00:00Z')), false)
+  assert.equal(isPauseDue('2026-09-20T00:00:00Z', D, LIVE_FLOOR_MS), true)
   // Still inside its 15 days → its own date.
-  assert.equal(pauseDueAtMs('2026-10-10T00:00:00Z'), Date.parse('2026-10-10T00:00:00Z') + 20 * DAY)
+  assert.equal(pauseDueAtMs('2026-10-10T00:00:00Z', D), Date.parse('2026-10-10T00:00:00Z') + 20 * DAY)
 })
 
 test('no screen carries its own copy of the number', () => {
   for (const f of ['lib/hubCopy.ts', 'lib/notify/templates.ts', 'lib/pausedTuitions.ts', 'lib/tuitionPause.ts']) {
     const src = readFileSync(join(root, f), 'utf8')
-    assert.ok(src.includes('TUITION_LIVE_LABEL'), `${f} reads the label`)
+    assert.ok(src.includes('liveDaysLabel('), `${f} reads the label from the setting`)
     assert.doesNotMatch(src, /7 days — resume|after 7 days|for 7 days|another 7 days/, `${f} has no 7-day text`)
   }
 })
@@ -134,9 +134,9 @@ test('no screen carries its own copy of the number', () => {
 test('PART B — the sweep and the display share ONE expression (pauseDueAtMs)', () => {
   // Value check: isPauseDue is exactly "pauseDueAtMs <= now".
   const base = '2026-01-01T00:00:00Z'
-  const due = pauseDueAtMs(base)
-  assert.equal(isPauseDue(base, due - 1), false)
-  assert.equal(isPauseDue(base, due), true)
+  const due = pauseDueAtMs(base, D)
+  assert.equal(isPauseDue(base, D, due - 1), false)
+  assert.equal(isPauseDue(base, D, due), true)
   // Source check: the sweep imports isPauseDue from tuitionStatus, and both
   // isPauseDue and pauseCountdownLabel derive from pauseDueAtMs — one expression.
   const status = readFileSync(join(root, 'lib/tuitionStatus.ts'), 'utf8')

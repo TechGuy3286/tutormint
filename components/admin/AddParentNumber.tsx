@@ -7,7 +7,7 @@ import { Loader2, PlayCircle } from 'lucide-react'
 import { adminFetch } from '@/components/admin/adminFetch'
 import { useToast } from '@/components/ui/Toast'
 import { parseContactNumber } from '@/lib/tuitionContactCore'
-import { TUITION_LIVE_LABEL } from '@/lib/tuitionStatus'
+import { liveDaysLabel } from '@/lib/tuitionStatus'
 
 // "Add parent number" for a staff-posted tuition with no contact number (owner,
 // 12 Oct 2026). ONE control for Paused tuitions (where saving the number also
@@ -47,7 +47,7 @@ export default function AddParentNumber({
     }
     setError(null)
     setBusy(true)
-    const { ok, data } = await adminFetch<{ error?: string; resumed?: boolean; canResume?: boolean }>('/api/admin/jobs/contact-number', {
+    const { ok, data } = await adminFetch<{ error?: string; resumed?: boolean; canResume?: boolean; liveDays?: number }>('/api/admin/jobs/contact-number', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jobId, phone, resume }),
@@ -58,7 +58,7 @@ export default function AddParentNumber({
       return
     }
     if (data?.resumed) {
-      toast.success(`Number saved. The tuition is live again for ${TUITION_LIVE_LABEL}, on the same address.`)
+      toast.success(`Number saved. The tuition is live again${data.liveDays ? ` for ${liveDaysLabel(data.liveDays)}` : ''}, on the same address.`)
       router.refresh()
       return
     }

@@ -23,6 +23,14 @@ const LINE_MAX = 70
 
 export type ReportTuition = { ref: string; subject: string | null; area: string | null; fee: string | null }
 export type ReportSignup = { name: string; role: 'tutor' | 'parent'; staff: string }
+/** PR-31: one line per ACTIVE staff member; the team line counts everyone
+ *  (Active, Paused and Former), so it never drops when someone leaves. */
+export type ReportStaffLine = { name: string; posted: number; paid: number }
+export type ReportTeam = { posted: number; paid: number }
+
+export function staffLine(s: ReportStaffLine): string {
+  return clip(`${s.name}: ${s.posted} posted · ${s.paid} paid`, LINE_MAX)
+}
 
 function clip(s: string, n: number): string {
   const t = s.replace(/\s+/g, ' ').trim()
@@ -46,11 +54,20 @@ function section(heading: string, lines: string[], shown: number): string[] {
 }
 
 /** The message text. `dateLabel` e.g. "16 Oct 2026". */
-export function buildDailyReport(dateLabel: string, tuitions: ReportTuition[], signups: ReportSignup[]): string {
+export function buildDailyReport(
+  dateLabel: string,
+  tuitions: ReportTuition[],
+  signups: ReportSignup[],
+  staff: ReportStaffLine[] = [],
+  team: ReportTeam | null = null,
+): string {
   const tLines = tuitions.map(tuitionLine)
   const sLines = signups.map(signupLine)
+  const byStaff = staff.length || team
+    ? ['', 'By staff today', ...staff.map(staffLine), ...(team ? [`Team: ${team.posted} posted · ${team.paid} paid`] : [])]
+    : []
   const compose = (tCap: number, sCap: number) =>
-    [`TutorMint daily report — ${dateLabel}`, '', ...section('Tuitions posted today', tLines, tCap), '', ...section('Signed up today', sLines, sCap)].join(
+    [`TutorMint daily report — ${dateLabel}`, '', ...section('Tuitions posted today', tLines, tCap), '', ...section('Signed up today', sLines, sCap), ...byStaff].join(
       '\n',
     )
   // Everything when it fits; otherwise the first 15 of each, shrinking the

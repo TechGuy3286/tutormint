@@ -59,6 +59,27 @@ export async function refuseUnlessOwnerModeration(
 }
 
 /**
+ * STRICTLY OWNER-ONLY (PR-31): the single Owner account and nobody else — the
+ * Project Managers included (roleSatisfies admits them to every screen, so a
+ * route that must refuse them calls this). 403 + the Owner is told of the
+ * attempt (bell + email + Audit).
+ */
+export async function refuseUnlessOwner(
+  actor: { id: string; adminRole: AdminRole; email?: string | null },
+  what: string,
+  targetId?: string | null,
+): Promise<NextResponse | null> {
+  if (actor.adminRole === 'owner') return null
+  await alertOwnerBlocked({
+    actor: { id: actor.id, adminRole: actor.adminRole, email: actor.email ?? null },
+    problem: OWNER_ONLY_MODERATION,
+    what,
+    targetId,
+  })
+  return NextResponse.json({ error: OWNER_ONLY_MODERATION }, { status: 403 })
+}
+
+/**
  * OWNER-ONLY TARGETS (owner, 16 Oct 2026): setting monthly targets and the
  * target list. A 403 for anyone but the Owner, and the Owner is told of the
  * attempt (bell + email + Audit).

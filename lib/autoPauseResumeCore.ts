@@ -33,11 +33,12 @@ export type ResumeCandidate = TuitionContactFacts & {
 
 export type ResumeVerdict = 'resume' | 'not_age_pause' | 'too_old' | 'no_contact' | 'poster_unavailable'
 
-export function resumeVerdict(j: ResumeCandidate, now = Date.now()): ResumeVerdict {
+/** `days`: the Owner's pause setting (PR-31). */
+export function resumeVerdict(j: ResumeCandidate, days: number, now = Date.now()): ResumeVerdict {
   if (j.status !== 'paused') return 'not_age_pause'
   if (!(AGE_PAUSE_SOURCES as readonly string[]).includes(j.pauseSource ?? '')) return 'not_age_pause'
   if (j.selfPausedAt || j.mergedInto) return 'not_age_pause'
-  if (pauseDueAtMs(j.resumedAt ?? j.createdAt) <= now) return 'too_old'
+  if (pauseDueAtMs(j.resumedAt ?? j.createdAt, days) <= now) return 'too_old'
   if (j.posterSuspended || j.posterBanned || j.posterPausedByUser) return 'poster_unavailable'
   if (tuitionContactNumber(j) === null) return 'no_contact'
   return 'resume'

@@ -23,7 +23,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { logAdminAction } from '@/lib/auditLog'
 import type { AdminActor } from '@/lib/adminAuth'
 import { loadSupportWhatsApp } from '@/lib/applicationTemplates'
-import { TUITION_LIVE_LABEL } from '@/lib/tuitionStatus'
+import { liveDaysLabel } from '@/lib/tuitionStatus'
+import { loadPauseAfterDays } from '@/lib/tuitionPauseSetting'
 import { RETIRED_TEMPLATE_KEYS } from '@/lib/templateRetireCore'
 import { ALL_PROPOSALS as EVERY_PROPOSAL, NOT_REWRITTEN, checkWording, previewText, proposalFor, type Proposal } from '@/lib/templateProposals'
 
@@ -88,14 +89,14 @@ function emailText(r: { subject: string; text: string }): string {
   return `Subject: ${r.subject}\n\n${body}`
 }
 
-function emailSample(variant: EmailVariant, support: string) {
+function emailSample(variant: EmailVariant, support: string, liveLabel: string) {
   const input = EMAIL_SAMPLE_INPUTS[variant]
-  const fill = emailWordingFor(input, TUITION_LIVE_LABEL)
+  const fill = emailWordingFor(input, liveLabel)
   return { input, fill, values: { ...(fill?.values ?? {}), support_whatsapp: support } }
 }
 
-function renderStored(variant: EmailVariant, w: { subject: string; body: string }, support: string, button: string | null): string {
-  const { input, fill, values } = emailSample(variant, support)
+function renderStored(variant: EmailVariant, w: { subject: string; body: string }, support: string, button: string | null, liveLabel: string): string {
+  const { input, fill, values } = emailSample(variant, support, liveLabel)
   return emailText(renderWording({ ...w, button }, values, fill?.href ?? null, render(input).essential))
 }
 
@@ -107,6 +108,7 @@ async function nameOf(admin: Admin, id: string): Promise<string | null> {
 export async function loadReviewBoard(admin: Admin | null = createAdminClient()): Promise<ReviewBoard> {
   const support = await loadSupportWhatsApp(admin)
   if (!admin) return { items: [], notRewritten: NOT_REWRITTEN, support }
+  const liveLabel = liveDaysLabel(await loadPauseAfterDays())
   const waKeys = ALL_PROPOSALS.filter((p) => p.kind !== 'email').map((p) => p.key)
   const [tpl, words, reviews, hist] = await Promise.all([
     admin.from('admin_message_templates').select('key, subject, body').in('key', waKeys),
@@ -144,14 +146,14 @@ export async function loadReviewBoard(admin: Admin | null = createAdminClient())
       if (stored) {
         liveSubject = stored.subject as string
         liveBody = stored.body as string
-        livePreview = renderStored(variant, { subject: liveSubject, body: liveBody }, support, p.button ?? null)
+        livePreview = renderStored(variant, { subject: liveSubject, body: liveBody }, support, p.button ?? null, liveLabel)
       } else {
         const r = render(EMAIL_SAMPLE_INPUTS[variant])
         liveSubject = r.subject
         liveBody = emailText(r)
         livePreview = liveBody
       }
-      proposedPreview = renderStored(variant, { subject: p.subject ?? '', body: p.body }, support, p.button ?? null)
+      proposedPreview = renderStored(variant, { subject: p.subject ?? '', body: p.body }, support, p.button ?? null, liveLabel)
     } else {
       const row = tplBy.get(p.key)
       missing = !row

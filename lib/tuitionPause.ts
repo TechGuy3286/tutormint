@@ -1,7 +1,8 @@
 // lib/tuitionPause.ts
 //
-// Tuitions auto-pause TUITION_LIVE_DAYS (20) after they were posted or last
-// resumed (owner, 21 Oct 2026; 15 from 13 Oct, 7 from 8 Oct — PR27 §3).
+// Tuitions auto-pause N days after they were posted or last reopened — N is the
+// Owner's setting (lib/tuitionPauseSetting, PR-31; 20 since 21 Oct 2026), plus
+// the Owner's per-tuition Extend while that clock stands.
 //
 // A paused tuition has status 'paused' — auto-excluded from browse, search,
 // matching, the sitemap, landing pages and Apply (all of which filter
@@ -20,30 +21,29 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { notify } from '@/lib/notifications'
 import { deliverEmailBulk, type TemplateInput } from '@/lib/notify'
-import { TUITION_LIVE_DAYS, TUITION_LIVE_LABEL } from '@/lib/tuitionStatus'
+import { liveDaysLabel } from '@/lib/tuitionStatus'
+import { loadPauseAfterDays } from '@/lib/tuitionPauseSetting'
 import { enqueueIndexing, tuitionUrl } from '@/lib/googleIndexing'
 import { PRIORITY_CHANGE } from '@/lib/googleIndexingCore'
 import { pageAll } from '@/lib/pageAll'
 import { revalidatePublicTuition } from '@/lib/publicRevalidate'
 import { planPauseBatch, nextBatchAt } from '@/lib/tuitionPauseCore'
 
-export { TUITION_LIVE_DAYS }
-
-type OpenRow = { id: string; parent_id: string; title: string | null; created_at: string; resumed_at: string | null; public_slug: string | null; city: string | null }
+type OpenRow = { id: string; parent_id: string; title: string | null; created_at: string; resumed_at: string | null; public_slug: string | null; city: string | null; pause_extend_days: number | null; pause_extend_base: string | null }
 
 async function openTuitions(): Promise<(OpenRow & { clockBase: string })[]> {
   const admin = createAdminClient()
   if (!admin) return []
   const rows = (await pageAll((from, to) =>
-    admin.from('jobs').select('id, parent_id, title, created_at, resumed_at, public_slug, city').eq('status', 'open').order('id').range(from, to),
+    admin.from('jobs').select('id, parent_id, title, created_at, resumed_at, public_slug, city, pause_extend_days, pause_extend_base').eq('status', 'open').order('id').range(from, to),
   )) as OpenRow[]
-  return rows.map((r) => ({ ...r, clockBase: r.resumed_at ?? r.created_at }))
+  return rows.map((r) => ({ ...r, clockBase: r.resumed_at ?? r.created_at, ext: { days: r.pause_extend_days, base: r.pause_extend_base } }))
 }
 
 /** "Backlog: N left · next batch <date> 03:00 UTC" — for Paused tuitions. */
 export async function pauseBacklogStatus(now = new Date()): Promise<{ left: number; nextBatch: string }> {
-  const open = await openTuitions()
-  const plan = planPauseBatch(open, now.getTime(), Number.MAX_SAFE_INTEGER)
+  const [open, days] = await Promise.all([openTuitions(), loadPauseAfterDays()])
+  const plan = planPauseBatch(open, days, now.getTime(), Number.MAX_SAFE_INTEGER)
   return { left: plan.backlog.length, nextBatch: nextBatchAt(now).toISOString() }
 }
 
@@ -64,7 +64,8 @@ export async function pauseStaleTuitions(now = new Date()): Promise<{
   const empty = { paused: 0, backlogPaused: 0, backlogLeft: 0, ids: [], queuedForGoogle: 0 }
   if (!admin) return empty
 
-  const plan = planPauseBatch(await openTuitions(), now.getTime())
+  const days = await loadPauseAfterDays()
+  const plan = planPauseBatch(await openTuitions(), days, now.getTime())
   const iso = now.toISOString()
   const ids: string[] = []
   const urls: string[] = []
@@ -91,14 +92,14 @@ export async function pauseStaleTuitions(now = new Date()): Promise<{
       userId: j.parent_id,
       kind: 'tuition_paused',
       title: 'Your tuition is paused',
-      body: `Paused after ${TUITION_LIVE_LABEL} — resume to show it to tutors again.`,
+      body: `Paused after ${liveDaysLabel(days)} — resume to show it to tutors again.`,
       href: '/parent/dashboard/jobs',
     })
     // Email is best-effort: a paused tuition must not be reported as failed
     // because a mail send did not go out. Collected and sent as one bulk run
     // after the loop (owner, 16 Oct 2026): sent one by one, ten at a time, these
     // reached 22–28 requests a second and Resend refused the excess.
-    emails.push({ to: { userId: j.parent_id }, input: { id: 'tuition_paused', title, href: url } })
+    emails.push({ to: { userId: j.parent_id }, input: { id: 'tuition_paused', title, href: url, liveDays: days } })
   }
 
   // Ten at a time: each pause sends a notification and an email, and 150 of

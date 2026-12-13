@@ -24,7 +24,8 @@ import { isHiddenTuition } from '@/lib/hiddenTuitionCore'
 import { hiddenTuitionTargetFor } from '@/lib/hiddenTuition'
 import { isComplaintPaused } from '@/lib/contactWithdrawCore'
 import TuitionNotAvailable from '@/components/TuitionNotAvailable'
-import { tuitionPublicState, pauseCountdownLabel, pauseDueAtMs } from '@/lib/tuitionStatus'
+import { tuitionPublicState, pauseDueAtMs } from '@/lib/tuitionStatus'
+import { loadPauseAfterDays } from '@/lib/tuitionPauseSetting'
 import { isFixtureTuition } from '@/lib/fixtures'
 import { tuitionIndexable } from '@/lib/seo/indexable'
 import JobCard from '@/components/JobCard'
@@ -442,11 +443,14 @@ export default async function TuitionPage({ params }: { params: Params }) {
               schoolName: school?.name ?? null,
               datePosted: job.created_at,
               // validThrough = the auto-pause instant (PR89 Part C): the same
-              // clock base the sweep uses, coalesce(resumed_at, created_at) + 15
-              // days. A resumed tuition carries a later resumed_at, so its
+              // clock base the sweep uses, coalesce(resumed_at, created_at) + the
+              // Owner's setting (PR-31) + their Extend. A resumed tuition carries a later resumed_at, so its
               // validThrough moves forward with it.
               validThrough: new Date(
-                pauseDueAtMs(job.resumed_at ?? job.created_at),
+                pauseDueAtMs(job.resumed_at ?? job.created_at, await loadPauseAfterDays(), {
+                  days: job.pause_extend_days,
+                  base: job.pause_extend_base,
+                }),
               ).toISOString(),
               city: job.city,
               area: job.area,

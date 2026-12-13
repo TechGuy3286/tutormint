@@ -25,7 +25,7 @@ import { logAdminAction } from '@/lib/auditLog'
 import { advanceForwarded } from '@/lib/applicationTracking'
 import { recordForwardFollowUps } from '@/lib/applicationFollowUps'
 import type { AdminActor } from '@/lib/adminAuth'
-import { fetchTaxonomyTables, buildTaxonomy } from '@/lib/taxonomyBuild'
+import { cachedTaxonomyRows } from '@/lib/taxonomyServer'
 import { loadVerifiedBadgeOk } from '@/lib/badgeFacts'
 import { formatName } from '@/lib/formatName'
 import { normalisePkMobile } from '@/lib/phone'
@@ -220,20 +220,42 @@ export const applicantsToForwardCount = cache(async (): Promise<number> => {
   }
 })
 
-/** Everything the screen shows. */
-/** `stepwise` reads the inputs the old way (scripts/time-applications.ts). */
-export async function loadForwardBoard(opts: { stepwise?: boolean } = {}): Promise<ForwardBoard> {
-  const admin = createAdminClient()
-  if (!admin) return EMPTY
-  const { events, paid, states } = await loadStates(admin, !!opts.stepwise)
-  if (states.length === 0) return { ...EMPTY, counts: forwardCounts(states, events, paid) }
+type DetailRows = {
+  jobs: Record<string, unknown>[]
+  parents: { id: string; full_name: string | null; phone_number: string | null; whatsapp: string | null; is_team_account: boolean | null }[]
+  jobSubjects: { job_id: string; master_id: number }[]
+  contacts: { job_id: string; contact_name: string | null; contact_phone: string | null; contact_whatsapp: string | null }[]
+  tutors: { id: string; full_name: string | null; avatar_url: string | null; profile_pic_status: string | null }[]
+  tutorProfiles: { id: string; slug: string | null; city: string | null; area: string | null; gender: string | null; experience_years: number | null; show_avatar: boolean | null }[]
+  tutorSubjects: { tutor_id: string; master_id: number }[]
+  subs: { user_id: string; plan_code: string }[]
+}
 
-  const jobIds = states.map((s) => s.jobId)
-  const tutorIds = [...new Set(states.flatMap((s) => s.tutors.map((t) => t.tutorId)))]
+/** PR-31: one call (admin_forward_details); on any failure, step by step. */
+async function readDetails(admin: Admin, jobIds: string[], tutorIds: string[]): Promise<DetailRows> {
+  try {
+    const { data, error } = await admin.rpc('admin_forward_details', { p_job_ids: jobIds, p_tutor_ids: tutorIds })
+    if (error || !data) throw new Error('rpc')
+    const d = data as Record<string, unknown[]>
+    return {
+      jobs: d.jobs as DetailRows['jobs'],
+      parents: d.parents as DetailRows['parents'],
+      jobSubjects: d.job_subjects as DetailRows['jobSubjects'],
+      contacts: d.contacts as DetailRows['contacts'],
+      tutors: d.tutors as DetailRows['tutors'],
+      tutorProfiles: d.tutor_profiles as DetailRows['tutorProfiles'],
+      tutorSubjects: d.tutor_subjects as DetailRows['tutorSubjects'],
+      subs: d.subs as DetailRows['subs'],
+    }
+  } catch {
+    return readDetailsStepwise(admin, jobIds, tutorIds)
+  }
+}
 
-  // PR-30: the parents are read as soon as the tuitions arrive, beside the
-  // other reads (they waited for all of them before).
-  const [{ jobs, parents }, jobSubjects, contacts, tutors, tutorProfiles, tutorSubjects, subs, verifiedOk, tables, tpl] = await Promise.all([
+/** The PR-30 reads (the fallback, and scripts/time-applications.ts). */
+async function readDetailsStepwise(admin: Admin, jobIds: string[], tutorIds: string[]): Promise<DetailRows> {
+  // The parents are read as soon as the tuitions arrive, beside the other reads.
+  const [{ jobs, parents }, jobSubjects, contacts, tutors, tutorProfiles, tutorSubjects, subs] = await Promise.all([
     pageAllIn<Record<string, unknown>, string>(jobIds, (ids, from, to) =>
       admin.from('jobs').select('id, ref_id, title, class_level, city, area, status, pause_source, created_at, parent_id, public_slug').in('id', ids).order('id').range(from, to),
       100,
@@ -284,13 +306,34 @@ export async function loadForwardBoard(opts: { stepwise?: boolean } = {}): Promi
       100,
       READ_CONCURRENCY,
     ),
+  ])
+  return { jobs, parents, jobSubjects, contacts, tutors, tutorProfiles, tutorSubjects, subs }
+}
+
+/** Everything the screen shows. */
+/** `stepwise` reads the inputs the old way (scripts/time-applications.ts). */
+export async function loadForwardBoard(opts: { stepwise?: boolean } = {}): Promise<ForwardBoard> {
+  const admin = createAdminClient()
+  if (!admin) return EMPTY
+  const { events, paid, states } = await loadStates(admin, !!opts.stepwise)
+  if (states.length === 0) return { ...EMPTY, counts: forwardCounts(states, events, paid) }
+
+  const jobIds = states.map((s) => s.jobId)
+  const tutorIds = [...new Set(states.flatMap((s) => s.tutors.map((t) => t.tutorId)))]
+
+  // PR-31 Part D: the card details come from ONE database call
+  // (admin_forward_details, migration 254) — they were ~50 chunked requests.
+  // Same rows, same order; the step-by-step reads stay as the fallback.
+  const [details, verifiedOk, taxRows, tpl] = await Promise.all([
+    opts.stepwise ? readDetailsStepwise(admin, jobIds, tutorIds) : readDetails(admin, jobIds, tutorIds),
     loadVerifiedBadgeOk(tutorIds),
-    fetchTaxonomyTables(admin),
+    cachedTaxonomyRows(admin).catch(() => null),
     admin.from('admin_message_templates').select('body').eq('key', APPLICANTS_FORWARD_TEMPLATE_KEY).maybeSingle(),
   ])
+  const { jobs, parents, jobSubjects, contacts, tutors, tutorProfiles, tutorSubjects, subs } = details
 
   const subjectName = new Map<number, string>()
-  if (tables) for (const r of buildTaxonomy(tables).rows) subjectName.set(r.id, r.subject ?? r.level)
+  if (taxRows) for (const r of taxRows) subjectName.set(r.id, r.subject ?? r.level)
   const namesFor = (ids: number[]) => [...new Set(ids.map((id) => subjectName.get(id)).filter((n): n is string => !!n))]
 
   const jobSubjectIds = new Map<string, number[]>()

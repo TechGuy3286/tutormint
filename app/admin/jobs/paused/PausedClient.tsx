@@ -10,7 +10,7 @@ import { useToast } from '@/components/ui/Toast'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
 import { useAdminReadOnly } from '@/components/admin/ReadOnly'
 import { formatDate } from '@/lib/datetime'
-import { TUITION_LIVE_LABEL } from '@/lib/tuitionStatus'
+import { liveDaysLabel } from '@/lib/tuitionStatus'
 import type { PausedFilters, PausedRow } from '@/lib/pausedTuitions'
 import AddParentNumber from '@/components/admin/AddParentNumber'
 
@@ -19,11 +19,14 @@ export default function PausedClient({
   cities,
   filters,
   backlogLine,
+  liveDays,
 }: {
   rows: PausedRow[]
   cities: string[]
   filters: PausedFilters
   backlogLine: string
+  /** The Owner's pause setting (PR-31). */
+  liveDays: number
 }) {
   const router = useRouter()
   const toast = useToast()
@@ -45,7 +48,7 @@ export default function PausedClient({
     if (ids.length === 0) return
     const ok = await confirm({
       title: ids.length === 1 ? 'Resume this tuition?' : `Resume ${ids.length} tuitions?`,
-      body: `Each one goes back on Browse and Google Jobs for a fresh ${TUITION_LIVE_LABEL}, on the same address. The poster is told.`,
+      body: `Each one goes back on Browse and Google Jobs for a fresh ${liveDaysLabel(liveDays)}, on the same address. The poster is told.`,
       confirmLabel: ids.length === 1 ? 'Resume' : 'Resume selected',
     })
     if (!ok) return
@@ -58,7 +61,7 @@ export default function PausedClient({
     setBusy(false)
     if (r.ok) {
       const n = r.data?.resumed ?? 0
-      toast.success(`${n} tuition${n === 1 ? '' : 's'} resumed for ${TUITION_LIVE_LABEL}.${r.data?.skipped ? ` ${r.data.skipped} were already open.` : ''}`)
+      toast.success(`${n} tuition${n === 1 ? '' : 's'} resumed for ${liveDaysLabel(liveDays)}.${r.data?.skipped ? ` ${r.data.skipped} were already open.` : ''}`)
       setPicked(new Set())
       router.refresh()
     } else {

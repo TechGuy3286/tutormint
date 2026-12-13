@@ -37,6 +37,7 @@ import { loadInterestInboxFresh } from '@/lib/interestInbox'
 import { demoDetail, INBOX_HREF } from '@/lib/interestInboxCore'
 import type { FollowChip } from '@/lib/tutorFollowUpCore'
 import { pauseDueAtMs } from '@/lib/tuitionStatus'
+import { loadPauseAfterDays } from '@/lib/tuitionPauseSetting'
 import { settleByDate } from '@/lib/settlementCore'
 import type { PayproRow } from '@/lib/reconciliationCore'
 import { loadFinancePayments } from '@/lib/finance'
@@ -695,25 +696,31 @@ export async function loadOverviewList(
     }
 
     case 'todo-pausing': {
-      // A tuition pauses at pauseDueAtMs(coalesce(resumed_at, created_at)) — the
-      // one clock. "In the next 2 days" = that instant falls in (now, now + 2d].
+      // A tuition pauses at pauseDueAtMs(coalesce(resumed_at, created_at),
+      // the Owner's setting, their Extend) — the one clock (PR-31). "In the next 2 days" = that instant falls in (now, now + 2d].
       const soonMs = now.getTime() + 2 * 86_400_000
       const jobs = await pageAll((a, b) =>
         admin
           .from('jobs')
-          .select('id, ref_id, title, city, created_at, resumed_at')
+          .select('id, ref_id, title, city, created_at, resumed_at, pause_extend_days, pause_extend_base')
           .eq('status', 'open')
           .order('created_at', { ascending: true })
           .range(a, b),
       )
+      const liveDays = await loadPauseAfterDays()
+      const dueOf = (j: Record<string, unknown>) =>
+        pauseDueAtMs((j.resumed_at as string | null) ?? (j.created_at as string), liveDays, {
+          days: j.pause_extend_days as number | null,
+          base: j.pause_extend_base as string | null,
+        })
       const rows = jobs.filter((j) => {
-        const due = pauseDueAtMs((j.resumed_at as string | null) ?? (j.created_at as string))
+        const due = dueOf(j)
         return due > now.getTime() && due <= soonMs
       })
       return {
         key,
         rows: rows.map((j) => {
-          const due = pauseDueAtMs((j.resumed_at as string | null) ?? (j.created_at as string))
+          const due = dueOf(j)
           return {
             id: j.id as string,
             title: `${(j.ref_id as string | null) ?? ''} ${(j.title as string | null) ?? ''}`.trim() || 'Tuition',

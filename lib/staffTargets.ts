@@ -11,7 +11,8 @@ import 'server-only'
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { formatName } from '@/lib/formatName'
-import { formerStaffName } from '@/lib/formerStaffCore'
+import { STAFF_STATUS_COLS, nameWithStatus, type StaffStatusRow } from '@/lib/staffStatusCore'
+import { loadStaffPeople } from '@/lib/staffStatus'
 import { logAdminAction } from '@/lib/auditLog'
 import type { AdminRole } from '@/lib/adminAccessCore'
 import { ensureJoinLinks, loadCreditedAccounts, type JoinLink } from '@/lib/staffSignups'
@@ -103,6 +104,13 @@ export type TargetBoard = {
   teamReached: boolean
   cards: TargetCard[]
   noTarget: { staffId: string; name: string; paid: number; tutors: number; parents: number }[]
+  /** PR-31: Paused staff (collapsed group) and Former staff (collapsed group),
+   *  each with this month's paid and target — never a performance card. */
+  paused: GroupPerson[]
+  former: GroupPerson[]
+  /** The team's paid this month: EVERY credited paid tutor, whoever it is
+   *  credited to now (Active, Paused or Former) — lib/counts paid_credited. */
+  teamPaid: number | null
   /** "self" scope: their own paid count. */
   ownPaid: { paid: number; tutors: number; parents: number } | null
   inProgress: InProgressCounts[]
@@ -113,6 +121,8 @@ export type TargetBoard = {
   setPanel: { staffId: string; name: string; onList: boolean; target: number | null; lastMonth: number | null }[] | null
   myLink: JoinLink | null
 }
+
+export type GroupPerson = { staffId: string; name: string; paid: number; target: number | null; tutors: number; parents: number }
 
 type StaffRow = { id: string; name: string; adminRole: string | null; suspended: boolean }
 
@@ -203,7 +213,7 @@ export async function loadTargetBoard(viewer: Viewer, month: MonthKey, nowMs = D
   // referral-link accounts still feed Pending / In progress (information only).
   const DAY = 86_400_000
   const paidSpan = { start: Math.min(monthRange(month).start, nowMs - 2 * DAY), end: Math.max(monthRange(month).end, nowMs + 1) }
-  const [staff, accounts, stored, targets, lastTargets, links, countingStarts, credited] = await Promise.all([
+  const [staff, accounts, stored, targets, lastTargets, links, countingStarts, credited, people] = await Promise.all([
     loadStaff(),
     loadCreditedAccounts(),
     loadStoredList(),
@@ -212,7 +222,11 @@ export async function loadTargetBoard(viewer: Viewer, month: MonthKey, nowMs = D
     ensureJoinLinks(),
     loadCountingStart(month),
     creditedPaidByStaff(paidSpan),
+    loadStaffPeople(),
   ])
+  // PR-31: ONE status per person (lib/staffStatusCore).
+  const statusOf = new Map(people.map((p) => [p.id, p.status]))
+  const isActive = (id: string) => (statusOf.get(id) ?? 'active') === 'active'
   const paidBy = new Map<string, CreditedAccount[]>()
   for (const [staffId, rows] of credited)
     paidBy.set(staffId, rows.map((r) => ({ memberId: r.memberId as string, staffId, role: 'tutor' as const, name: '', mobile: null, at: { paid: r.at } })))
@@ -232,27 +246,42 @@ export async function loadTargetBoard(viewer: Viewer, month: MonthKey, nowMs = D
   const missing = [...new Set([...byStaff.keys(), ...paidBy.keys()])].filter((id) => !nameOf.has(id))
   if (missing.length) {
     const admin = createAdminClient()
-    const { data: gone } = admin ? await admin.from('profiles').select('id, full_name').in('id', missing) : { data: [] }
-    for (const g of gone ?? []) nameOf.set(g.id as string, formerStaffName(formatName((g.full_name as string | null) ?? '') || 'Staff', 'former'))
+    const { data: gone } = admin ? await admin.from('profiles').select(STAFF_STATUS_COLS).in('id', missing) : { data: [] }
+    for (const g of (gone ?? []) as StaffStatusRow[]) nameOf.set(g.id, nameWithStatus(formatName(g.full_name ?? '') || 'Staff', g))
   }
   const mineOf = (id: string) => byStaff.get(id) ?? []
 
-  // Cards and the team: target-list staff only.
+  // Cards: ACTIVE target-list staff only (PR-31). Paused and Former staff are
+  // folded into their own collapsed groups. The team TARGET is the whole list;
+  // the team's PAID is everyone credited this month (never drops when someone
+  // is paused or leaves).
   const listIds = [...list].filter((id) => nameOf.has(id))
+  const activeListIds = listIds.filter(isActive)
   const cardFor = (id: string): TargetCard => ({
     staffId: id,
     name: nameOf.get(id) ?? '—',
     ...cardFigures(mineOf(id), month, targets.get(id) ?? null, nowMs, countingStarts, tense === 'current', paidOf(id)),
   })
-  const allCards = sortCards(listIds.map(cardFor))
+  const allCards = sortCards(activeListIds.map(cardFor))
   const teamTarget = listIds.reduce((s, id) => s + (targets.get(id) ?? 0), 0)
-  const teamPaid = allCards.reduce((s, c) => s + c.pace.paid, 0)
+  const teamAccounts = [...paidBy.values()].flat()
+  const teamPaid = paidInMonth(teamAccounts, month).length
   const teamPace = paceFor(teamTarget > 0 ? teamTarget : null, teamPaid, month, nowMs, countingStarts)
-  const teamAccounts = [...paidBy.values()].flat().filter((a) => list.has(a.staffId))
+  const groupOf = (st: 'paused' | 'former'): GroupPerson[] =>
+    [...new Set([...listIds, ...paidBy.keys()])]
+      .filter((id) => statusOf.get(id) === st)
+      .map((id) => {
+        const paid = paidInMonth(paidOf(id), month)
+        return { staffId: id, name: nameOf.get(id) ?? '—', paid: paid.length, target: list.has(id) ? targets.get(id) ?? null : null, ...split(paid) }
+      })
+      .filter((r) => st === 'paused' || r.paid > 0)
+      .sort((a, b) => b.paid - a.paid || a.name.localeCompare(b.name))
+  const pausedGroup = groupOf('paused')
+  const formerGroup = groupOf('former')
 
   // No target: anyone else with paid sign-ups this month.
   const noTarget = [...paidBy.keys()]
-    .filter((id) => !list.has(id))
+    .filter((id) => !list.has(id) && isActive(id))
     .map((id) => {
       const paid = paidInMonth(paidOf(id), month)
       return { staffId: id, name: nameOf.get(id) ?? '—', paid: paid.length, ...split(paid) }
@@ -289,6 +318,9 @@ export async function loadTargetBoard(viewer: Viewer, month: MonthKey, nowMs = D
     teamReached: teamPace.reached,
     cards: [],
     noTarget: [],
+    paused: [],
+    former: [],
+    teamPaid: null,
     ownPaid: null,
     inProgress: [],
     statusCounts: [],
@@ -302,13 +334,16 @@ export async function loadTargetBoard(viewer: Viewer, month: MonthKey, nowMs = D
     board.team = onlyStaff ? null : teamPace
     board.cards = allCards.filter((c) => keep(c.staffId))
     board.noTarget = noTarget.filter((r) => keep(r.staffId))
+    board.paused = pausedGroup.filter((r) => keep(r.staffId))
+    board.former = formerGroup.filter((r) => keep(r.staffId))
+    board.teamPaid = onlyStaff ? null : teamPaid
     board.inProgress = allInProgress.filter((r) => keep(r.staffId))
     board.statusCounts = allStatus.filter((r) => keep(r.staffId))
     board.chart = {
       days: n,
       team: onlyStaff ? null : cumulativeByDay(teamAccounts, month, nowMs),
       teamTarget: onlyStaff || teamTarget <= 0 ? null : targetLine(teamTarget, month, countingStarts),
-      people: listIds.filter(keep).map(lineFor),
+      people: activeListIds.filter(keep).map(lineFor),
     }
   } else if (scope === 'target_self') {
     board.team = null

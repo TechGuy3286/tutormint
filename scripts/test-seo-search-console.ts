@@ -35,6 +35,7 @@ import { hubFaq, hubIntro, hubTitle, hubDescription, landingFaq } from '../lib/h
 import { browseTutorsMeta, browseTuitionsMeta } from '../lib/browseMeta'
 import { indexingKindForStatus, planDrain, INDEXING_DAILY_LIMIT, type QueuedNotice } from '../lib/googleIndexingCore'
 import { pauseDueAtMs } from '../lib/tuitionStatus'
+import { DEFAULT_PAUSE_AFTER_DAYS as D } from '../lib/tuitionStatus'
 import { tuitionPublicState } from '../lib/tuitionStatus'
 
 const BASE = 'https://www.tutormint.org'
@@ -72,7 +73,7 @@ function posting(s: Sample) {
       freeText: s.free ?? null,
     }),
     datePosted: POSTED,
-    validThrough: new Date(pauseDueAtMs(POSTED)).toISOString(),
+    validThrough: new Date(pauseDueAtMs(POSTED, D)).toISOString(),
     city: s.city,
     area: s.area,
     subjects: s.subjects,
@@ -117,9 +118,9 @@ test('JobPosting: a home tuition has every required and recommended field', () =
 
 test('JobPosting: validThrough is the 20-day pause, and moves with a resume', () => {
   const j = posting(HOME)
-  assert.equal(new Date(j.validThrough as string).getTime(), pauseDueAtMs(POSTED))
+  assert.equal(new Date(j.validThrough as string).getTime(), pauseDueAtMs(POSTED, D))
   const resumed = new Date().toISOString()
-  assert.equal(pauseDueAtMs(resumed) - new Date(resumed).getTime(), 20 * 86_400_000)
+  assert.equal(pauseDueAtMs(resumed, D) - new Date(resumed).getTime(), 20 * 86_400_000)
 })
 
 test('JobPosting: an online tuition is TELECOMMUTE for applicants in Pakistan', () => {
@@ -305,11 +306,11 @@ test('hub copy: intro, three FAQs and a title from the page data, within the lim
   const intro = hubIntro('area', 'Bahria Town, Lahore', f)
   assert.ok(intro.includes('7 open posts') && intro.includes('Grade 6–8') && intro.includes('Rs 10,000'))
   assert.ok(sentenceCount(intro) >= 2 && sentenceCount(intro) <= 4)
-  const faq = hubFaq('area', 'Bahria Town, Lahore', f)
+  const faq = hubFaq('area', 'Bahria Town, Lahore', f, D)
   assert.equal(faq.length, 3)
   assert.ok(faq[0].a.includes('7 posts are open'))
   for (const kind of ['city', 'area', 'female', 'online', 'school'] as const) {
-    assert.equal(hubFaq(kind, 'Lahore', f).length, 3)
+    assert.equal(hubFaq(kind, 'Lahore', f, D).length, 3)
     assert.ok(hubTitle(kind, 'Lahore', 7).length <= TITLE_MAX)
     assert.ok(hubDescription(kind, 'Lahore', f).length <= DESCRIPTION_MAX)
   }
@@ -317,9 +318,9 @@ test('hub copy: intro, three FAQs and a title from the page data, within the lim
   assert.equal(hubTitle('school', 'Beaconhouse School', 4, 'Beaconhouse'), 'Beaconhouse Teacher Jobs – 4 Open Vacancies | TutorMint')
   assert.ok(hubTitle('area', 'Ghazi Salahuddin Road Muhammed Ali Society, Karachi', 12).length <= TITLE_MAX)
   // No plan price and no promise of work anywhere in the hub copy.
-  const all = [intro, ...faq.flatMap((x) => [x.q, x.a]), ...landingFaq('tutors', 'O Levels Physics', 'Lahore', { count: 4, feeMin: null, feeMax: null, areas: [] }).flatMap((x) => [x.q, x.a])].join(' ')
+  const all = [intro, ...faq.flatMap((x) => [x.q, x.a]), ...landingFaq('tutors', 'O Levels Physics', 'Lahore', { count: 4, feeMin: null, feeMax: null, areas: [] }, D).flatMap((x) => [x.q, x.a])].join(' ')
   assert.ok(!/Rs 199|Rs 499|Rs 999|guarantee/i.test(all))
-  assert.equal(landingFaq('tuitions', 'Grade 5 English', 'Karachi', { count: 3, feeMin: 5000, feeMax: 9000, areas: ['Clifton'] }).length, 3)
+  assert.equal(landingFaq('tuitions', 'Grade 5 English', 'Karachi', { count: 3, feeMin: 5000, feeMax: 9000, areas: ['Clifton'] }, D).length, 3)
 })
 
 // --- 4. School hubs ---------------------------------------------------------

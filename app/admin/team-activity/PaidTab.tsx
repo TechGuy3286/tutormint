@@ -3,7 +3,7 @@ import Link from 'next/link'
 import JoinLinkCard from '@/components/admin/JoinLinkCard'
 import { formatDateTime } from '@/lib/datetime'
 import { loadClaims, pendingClaimCount } from '@/lib/staffSignups'
-import { loadTargetBoard, type StatusCounts, type TargetCard } from '@/lib/staffTargets'
+import { loadTargetBoard, type GroupPerson, type StatusCounts, type TargetCard } from '@/lib/staffTargets'
 import { loadCreditTracker, type TrackerCard } from '@/lib/conversionCredit'
 import TrackerBlock, { trackerHref } from './TrackerBlock'
 import { maskMobile } from '@/lib/smsHealthCore'
@@ -147,6 +147,11 @@ export default async function PaidTab({ actor, month }: { actor: AdminActor; mon
           </ul>
         </details>
       )}
+
+      {/* PR-31: Paused, then Former staff — collapsed, never performance cards.
+          Their paid tutors still count in the team figures above. */}
+      {everyone && board.paused.length > 0 && <GroupDetails title="Paused" note="Staff who are paused now. Their paid tutors this month still count in the team total." rows={board.paused} month={month} />}
+      {everyone && board.former.length > 0 && <GroupDetails title="Former staff" note="Staff who have left. Their paid tutors this month still count in the team total." rows={board.former} month={month} />}
 
       {/* e) pending and signed up */}
       {board.statusCounts.length > 0 && (
@@ -356,4 +361,31 @@ function ClaimPill({ status }: { status: 'pending' | 'approved' | 'rejected' }) 
 function ChangeText({ value }: { value: Change }) {
   const cls = !value || value.direction === 'same' ? 'text-gray-500' : value.direction === 'up' ? 'font-bold text-tm-green-deep' : 'font-bold text-tm-red'
   return <span className={cls}>{changeLabel(value)}</span>
+}
+
+/** PR-31: a collapsed group of Paused or Former staff — name, paid this month,
+ *  target (when they had one); no performance card. */
+function GroupDetails({ title, note, rows, month }: { title: string; note: string; rows: GroupPerson[]; month: MonthKey }) {
+  return (
+    <details className="rounded-2xl border border-gray-200 bg-white p-4" data-staff-group={title}>
+      <summary className="min-h-[44px] cursor-pointer text-sm font-black text-tm-navy">
+        {title} ({rows.length}) · {rows.reduce((s, r) => s + r.paid, 0)} paid
+      </summary>
+      <p className="mt-1 text-[11px] text-gray-600">{note}</p>
+      <ul className="mt-2 divide-y divide-gray-100 text-xs">
+        {rows.map((r) => (
+          <li key={r.staffId} className="flex items-baseline justify-between gap-2 py-2">
+            <span className="font-bold text-slate-800">
+              {r.name}
+              {r.target != null && <span className="font-normal text-gray-600"> · target {r.target}</span>}
+            </span>
+            <span className="text-right">
+              <span className="block text-base font-black tabular-nums text-tm-navy">{r.paid}</span>
+              <SplitLine staffId={r.staffId} tutors={r.tutors} parents={r.parents} month={month} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
 }

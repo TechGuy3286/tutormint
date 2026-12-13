@@ -38,6 +38,20 @@ async function rows(): Promise<TaxonomyRow[]> {
   return built.rows
 }
 
+/** The built taxonomy rows, from the same 10-minute per-server cache (PR-31:
+ *  Admin → Applications read the five taxonomy tables on every load). The
+ *  caller's client is used to fetch on a miss (a service-role client works
+ *  outside a request, e.g. in scripts). */
+export async function cachedTaxonomyRows(client?: Parameters<typeof fetchTaxonomyTables>[0]): Promise<TaxonomyRow[]> {
+  if (cache && Date.now() - cache.at < TTL_MS) return cache.rows
+  if (!client) return rows()
+  const tables = await fetchTaxonomyTables(client)
+  if (!tables) throw new Error('taxonomy fetch failed')
+  const built = buildTaxonomy(tables)
+  cache = { at: Date.now(), rows: built.rows }
+  return built.rows
+}
+
 /** "Grade 1 — Mathematics" labels for saved master ids (legacy included). */
 export async function labelsForMasterIdsServer(ids: number[]): Promise<string[]> {
   if (ids.length === 0) return []

@@ -72,12 +72,12 @@ test('former staff are one row, and count in the Team total', () => {
   assert.equal(t.repeats, 3)
 })
 
-test('the loader reads all-time posts, former staff, and never shows an email as a name', () => {
+test('the loader reads all-time posts, groups by the shared staff status, and never shows an email as a name', () => {
   const src = read('lib/tuitionPosting.ts')
-  assert.ok(src.includes("not('former_staff_at', 'is', null)"))
+  assert.ok(src.includes('loadStaffPeople(admin)'), 'PR-31: Active / Paused / Former from lib/staffStatus')
   assert.ok(!src.includes(".gte('created_at'"), 'all time needs every post')
-  assert.ok(src.includes('total: totalRow(sorted, formerSorted)'))
+  assert.ok(src.includes('total: totalRow(sorted, formerSorted, pausedSorted)'))
   assert.ok(!/formatName\(rawName\) \|\| email/.test(src))
   const page = read('app/admin/team-activity/page.tsx')
-  assert.ok(page.includes('<FormerStaffRows'))
+  assert.ok(page.includes('<GroupRows label="Former staff"'))
 })

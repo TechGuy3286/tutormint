@@ -16,6 +16,7 @@ import { formatName } from '@/lib/formatName'
 import { handOverToOwner } from '@/lib/staffHandover'
 import { releaseFormerStaffClaims } from '@/lib/activeStaff'
 import { canRestore, restoreRoleFor, UNTOUCHABLE_ROLES, type StaffAccount } from '@/lib/formerStaffCore'
+import { isFormerStatus, type StaffStatusRow } from '@/lib/staffStatusCore'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
 
@@ -98,7 +99,9 @@ export async function makeFormerStaff(actor: AdminActor, userId: string, reason:
   const now = opts.at ?? new Date().toISOString()
 
   // 1. Admin access off; the account stays as an ordinary member.
-  const patch: Record<string, unknown> = { former_staff_at: (p.former_staff_at as string | null) ?? now, former_staff_role: fromRole, former_staff_by: actor.id }
+  // PR-31: a person who left before and was granted a role again gets a NEW
+  // leave date; an already-Former account keeps its first one.
+  const patch: Record<string, unknown> = { former_staff_at: isFormerStatus(p as StaffStatusRow) ? ((p.former_staff_at as string | null) ?? now) : now, former_staff_role: fromRole, former_staff_by: actor.id }
   if (p.role === 'admin') Object.assign(patch, { role: 'parent', admin_role: null, is_suspended: false, suspension_reason: null, suspended_at: null, suspended_by: null })
   // A paused member who is then removed is simply former staff (owner, 11 Nov 2026).
   Object.assign(patch, { staff_paused_at: null, staff_paused_by: null, staff_paused_reason: null, staff_pause_handover: null })
@@ -156,7 +159,9 @@ export async function restoreStaffAccess(actor: AdminActor, userId: string): Pro
   const role = restoreRoleFor(p.former_staff_role as string | null)
   const { data: updated, error } = await admin
     .from('profiles')
-    .update({ role: 'admin', admin_role: role, former_staff_at: null, former_staff_by: null })
+    // PR-31: the leave date is kept — it is the card's history line ("Left …
+    // · Rejoined …"); the role makes them Active (lib/staffStatusCore).
+    .update({ role: 'admin', admin_role: role })
     .eq('id', userId)
     .select('id')
   if (error || !updated?.length) return { ok: false, status: 400, error: 'That did not save. Please try again.' }

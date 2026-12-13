@@ -25,7 +25,8 @@ import { logActivity } from '@/lib/activityLog'
 import type { AdminActor } from '@/lib/adminAuth'
 import { formatName } from '@/lib/formatName'
 import { deletedUserLine } from '@/lib/deletedUserCore'
-import { formerStaffName } from '@/lib/formerStaffCore'
+import { nameWithStatus, type StaffStatusRow } from '@/lib/staffStatusCore'
+import { loadStaffPeople, loadStatusRows, type StaffPerson } from '@/lib/staffStatus'
 import { loadActiveStaff } from '@/lib/activeStaff'
 import { isHiddenTuition, NO_LONGER_AVAILABLE_STAFF } from '@/lib/hiddenTuitionCore'
 import { maskMobile } from '@/lib/smsHealthCore'
@@ -299,8 +300,9 @@ export async function loadApplicationBoard(opts: { stepwise?: boolean } = {}): P
   // whole-site read took 8–10 s on its own). Every rule is unchanged
   // (countedApps, toItem, buildBoardRows); if the call fails the board is read
   // the old way, step by step.
-  const [bundle, staff] = await Promise.all([opts.stepwise ? Promise.resolve(null) : readBoardBundle(admin), loadStaffOptions(admin)])
-  if (!bundle) return loadApplicationBoardSteps(admin, staff, await loadSocialEligibleTutors(admin).catch(() => new Map()))
+  // PR-31: every staff status from the one helper, read beside the board.
+  const [bundle, staff, people] = await Promise.all([opts.stepwise ? Promise.resolve(null) : readBoardBundle(admin), loadStaffOptions(admin), loadStaffPeople(admin)])
+  if (!bundle) return loadApplicationBoardSteps(admin, staff, await loadSocialEligibleTutors(admin).catch(() => new Map()), people)
 
   const live = bundle.apps.filter((a) => !a.withdrawn_at && a.job_id)
   const pre = countedApps(live, bundle.tutors, bundle.erasing)
@@ -310,7 +312,9 @@ export async function loadApplicationBoard(opts: { stepwise?: boolean } = {}): P
   const staffName = new Map(staff.map((s) => [s.id, s.name]))
   // An owner who is no longer on the team still shows by name.
   const missing = new Set([...owners.values()].filter((v): v is string => !!v && !staffName.has(v)))
-  for (const p of bundle.owner_names) if (missing.has(p.id)) staffName.set(p.id, formerStaffName(formatName(p.full_name) || 'Staff', p.former_staff_at ?? 'former'))
+  // Paused / Former owners by the shared status (lib/staffStatusCore).
+  const personBy = new Map(people.map((p) => [p.id, p]))
+  for (const p of bundle.owner_names) if (missing.has(p.id)) staffName.set(p.id, nameWithStatus(formatName(p.full_name) || 'Staff', personBy.get(p.id) ?? null))
   const rows = buildBoardRows({
     counted,
     owners,
@@ -335,7 +339,7 @@ type BoardBundle = {
   tutor_profiles: { id: string; slug: string | null; avatar_url: string | null; gender: string | null }[]
   erasing: string[]
   owners: { job_id: string; staff_id: string | null }[]
-  owner_names: { id: string; full_name: string | null; former_staff_at: string | null }[]
+  owner_names: { id: string; full_name: string | null }[]
   jobs: (BoardJob & { created_at: string; status: string | null; parent_id: string | null })[]
   views: { application_id: string; seen_at: string }[]
   follow_ups: FuRow[]
@@ -404,7 +408,7 @@ function buildBoardRows(p: {
 }
 
 /** The board read step by step (PR-29's path) — the fallback. */
-async function loadApplicationBoardSteps(admin: Admin, staff: StaffOption[], eligible: Map<string, unknown>): Promise<ApplicationBoard> {
+async function loadApplicationBoardSteps(admin: Admin, staff: StaffOption[], eligible: Map<string, unknown>, staffPeople: StaffPerson[] | null = null): Promise<ApplicationBoard> {
   const { counted, owners, jobCreated, hiddenJobs } = await loadCounted(admin)
   const tutorIds = [...new Set(counted.map((a) => a.tutor_id))]
   const jobIds = [...new Set(counted.map((a) => a.job_id))]
@@ -426,10 +430,11 @@ async function loadApplicationBoardSteps(admin: Admin, staff: StaffOption[], eli
   // An owner who is no longer on the team still shows by name.
   const missingOwners = [...new Set([...owners.values()].filter((v): v is string => !!v && !staffName.has(v)))]
   if (missingOwners.length) {
-    const extra = await pageAllIn<{ id: string; full_name: string | null; former_staff_at: string | null }, string>(missingOwners, (ids, from, to) =>
-      admin.from('profiles').select('id, full_name, former_staff_at').in('id', ids).order('id').range(from, to),
+    const statusRows = staffPeople ? new Map(staffPeople.map((p) => [p.id, p as StaffStatusRow])) : await loadStatusRows(missingOwners, admin)
+    const extra = await pageAllIn<{ id: string; full_name: string | null }, string>(missingOwners, (ids, from, to) =>
+      admin.from('profiles').select('id, full_name').in('id', ids).order('id').range(from, to),
     )
-    for (const p of extra) staffName.set(p.id, formerStaffName(formatName(p.full_name) || 'Staff', p.former_staff_at ?? 'former'))
+    for (const p of extra) staffName.set(p.id, nameWithStatus(formatName(p.full_name) || 'Staff', statusRows.get(p.id) ?? null))
   }
   const rows = buildBoardRows({
     counted,

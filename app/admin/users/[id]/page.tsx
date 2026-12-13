@@ -78,6 +78,7 @@ import { statusImageFacts } from '@/lib/social/statusImage'
 import { maskEmailDisplay, maskPhoneDisplay } from '@/lib/contactMaskCore'
 import RestoreStaffCard from '@/components/admin/RestoreStaffCard'
 import { canRestore as canRestoreStaff } from '@/lib/formerStaffCore'
+import { STAFF_STATUS_EXTRA_COLS, isFormerStatus, leftAt, type StaffStatusRow } from '@/lib/staffStatusCore'
 import { postedAsParent } from '@/lib/convertAccountCore'
 import { loadErasure, loadPendingErasure } from '@/lib/accountErase'
 import { eraseFailedLine, pkDate } from '@/lib/accountEraseCore'
@@ -130,7 +131,7 @@ export default async function AdminMemberPage({
   const { data: profile } = await admin
     .from('profiles')
     .select(
-      'id, full_name, email, phone_number, whatsapp, avatar_url, role, admin_role, city, profile_completion, cnic_verified_at, address_verified_at, verification_state, is_suspended, suspension_reason, suspended_at, suspended_by, is_banned, banned_reason, paused_by_user_at, phone_verified_via, phone_verified_at, created_at, utm_source, utm_medium, utm_campaign, utm_content, linked_account_id, former_staff_at, former_staff_role, merged_into, merged_at, erased_at, avatar_pending_url, name_rereview_at, name_rereview_from, cnic_name, display_name, cnic_name_mismatch_at',
+      `id, full_name, email, phone_number, whatsapp, avatar_url, role, admin_role, city, profile_completion, cnic_verified_at, address_verified_at, verification_state, is_suspended, suspension_reason, suspended_at, suspended_by, is_banned, banned_reason, paused_by_user_at, phone_verified_via, phone_verified_at, created_at, utm_source, utm_medium, utm_campaign, utm_content, linked_account_id, ${STAFF_STATUS_EXTRA_COLS}, merged_into, merged_at, erased_at, avatar_pending_url, name_rereview_at, name_rereview_from, cnic_name, display_name, cnic_name_mismatch_at`,
     )
     .eq('id', id)
     .maybeSingle()
@@ -811,10 +812,10 @@ export default async function AdminMemberPage({
 
       {/* Former staff (owner, 24 Oct 2026): the Owner's "Restore staff access".
           Everyone else sees only the label. */}
-      {profile.former_staff_at && (
+      {isFormerStatus(profile as StaffStatusRow) && (
         <RestoreStaffCard
           memberId={id}
-          formerAt={profile.former_staff_at as string}
+          formerAt={leftAt(profile as StaffStatusRow) as string}
           formerRole={(profile.former_staff_role as string | null) ?? null}
           canRestore={canApprove(actor.adminRole) && canRestoreStaff(profile as never)}
         />

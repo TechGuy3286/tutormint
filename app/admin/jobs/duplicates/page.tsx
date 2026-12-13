@@ -1,6 +1,7 @@
 import { requireAdminRole, SCREEN_ACCESS, roleMayWrite } from '@/lib/adminAuth'
 import { recentRepeats } from '@/lib/duplicates'
 import DuplicatesClient from './DuplicatesClient'
+import { loadPauseAfterDays } from '@/lib/tuitionPauseSetting'
 
 // Admin → Tuitions → Duplicates (owner, 6 Oct 2026, item 16): every open or
 // paused tuition posted this week that repeats an OLDER open/paused tuition
@@ -23,6 +24,7 @@ export default async function DuplicatesPage({ searchParams }: { searchParams: P
       pairs={pairs}
       days={days}
       canMerge={roleMayWrite(actor.adminRole, SCREEN_ACCESS.duplicatesMerge)}
+      liveDays={await loadPauseAfterDays()}
     />
   )
 }

@@ -98,7 +98,7 @@ test('makeFormerStaff records the left date (backfill date allowed) and deactiva
   const s = read('lib/formerStaff.ts')
   assert.match(s, /opts: \{ at\?: string \} = \{\}/)
   assert.match(s, /const now = opts\.at \?\? new Date\(\)\.toISOString\(\)/)
-  assert.match(s, /former_staff_at: \(p\.former_staff_at as string \| null\) \?\? now/)
+  assert.match(s, /former_staff_at: isFormerStatus\(p as StaffStatusRow\) \? \(\(p\.former_staff_at as string \| null\) \?\? now\) : now/)
   assert.match(s, /staff_join_links'\)\.update\(\{ deactivated_at: now \}\)/)
   assert.match(s, /action: 'staff\.former'/)
   assert.match(s, /targetRole === 'owner'/, 'the Owner is never changed')

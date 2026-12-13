@@ -38,7 +38,8 @@ import { composeLink, composeLinkPath } from '@/lib/composeLinks'
 import { siteLink } from '@/lib/waLinkCore'
 import { POST_TUITION_PUBLIC_PATH } from '@/lib/postTuitionPage'
 import { NEXT_STEP_TEMPLATE } from '@/lib/mySignupsCore'
-import { TUITION_LIVE_LABEL } from '@/lib/tuitionStatus'
+import { DEFAULT_PAUSE_AFTER_DAYS, liveDaysLabel } from '@/lib/tuitionStatus'
+const TUITION_LIVE_LABEL = liveDaysLabel(DEFAULT_PAUSE_AFTER_DAYS)
 import { approveAllPending, decideTemplate, restoreTemplate } from '@/lib/templateReview'
 import { fakeSupabase } from './fakeSupabase'
 

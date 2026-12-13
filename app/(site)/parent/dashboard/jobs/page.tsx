@@ -7,6 +7,7 @@ import FeaturedTag from '@/components/badges/FeaturedTag'
 import { getSessionUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { pauseCountdownLabel } from '@/lib/tuitionStatus'
+import { loadPauseAfterDays } from '@/lib/tuitionPauseSetting'
 
 // The parent's tuitions, in full.
 //
@@ -28,9 +29,11 @@ export default async function ParentJobsPage() {
 
   const { data: jobs } = await supabase
     .from('jobs')
-    .select('id, job_tx_id, title, city, status, is_featured, created_at, resumed_at')
+    .select('id, job_tx_id, title, city, status, is_featured, created_at, resumed_at, pause_extend_days, pause_extend_base')
     .eq('parent_id', userId)
     .order('created_at', { ascending: false })
+
+  const liveDays = await loadPauseAfterDays()
 
   // Posting needs a verified MOBILE only (owner, 8 Oct 2026).
   const verified = !!session?.profile?.phone_verified_at
@@ -114,6 +117,9 @@ export default async function ParentJobsPage() {
                         {j.status === 'open'
                           ? `${n} interested tutor${n === 1 ? '' : 's'} · ${pauseCountdownLabel(
                               (j.resumed_at as string | null) ?? (j.created_at as string),
+                              liveDays,
+                              undefined,
+                              { days: j.pause_extend_days as number | null, base: j.pause_extend_base as string | null },
                             )}`
                           : j.status === 'hired'
                             ? 'Hired'

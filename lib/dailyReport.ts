@@ -14,14 +14,15 @@ import 'server-only'
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { pageAll } from '@/lib/pageAll'
-import { formatName } from '@/lib/formatName'
 import { formatDate } from '@/lib/datetime'
 import { budgetLabel } from '@/lib/feeBands'
 import { labelsForMasterIdsServer } from '@/lib/taxonomyServer'
 import { pkDayStartMs } from '@/lib/overviewItemsCore'
 import { loadCreditedAccounts } from '@/lib/staffSignups'
 import { seesEveryone, signedUpIn } from '@/lib/staffSignupsCore'
-import { buildDailyReport, whatsappReportLink, type ReportSignup, type ReportTuition } from '@/lib/dailyReportCore'
+import { buildDailyReport, whatsappReportLink, type ReportSignup, type ReportStaffLine, type ReportTeam, type ReportTuition } from '@/lib/dailyReportCore'
+import { loadStaffPeople } from '@/lib/staffStatus'
+import { nameWithStatus } from '@/lib/staffStatusCore'
 
 function subjectsOf(labels: string[]): string | null {
   const names = [...new Set(labels.map((l) => (l.includes(' — ') ? l.split(' — ').pop()! : l).trim()).filter(Boolean))]
@@ -38,22 +39,23 @@ export async function loadDailyReport(
   const admin = createAdminClient()
   const tuitions: ReportTuition[] = []
   const signups: ReportSignup[] = []
+  const staffLines: ReportStaffLine[] = []
+  let team: ReportTeam | null = null
 
   if (admin) {
-    const [{ data: staff }, accounts] = await Promise.all([
-      admin.from('profiles').select('id, full_name, email').eq('role', 'admin'),
-      loadCreditedAccounts(),
-    ])
-    const staffRows = staff ?? []
-    const nameOf = new Map(staffRows.map((s) => [s.id as string, formatName((s.full_name as string | null) ?? '') || (s.email as string | null) || '—']))
+    // PR-31: everyone who is or was staff, each with ONE status
+    // (lib/staffStatusCore). Per-person lines: Active only; the team line:
+    // everyone (Active, Paused and Former).
+    const [people, accounts] = await Promise.all([loadStaffPeople(admin), loadCreditedAccounts()])
+    const nameOf = new Map(people.map((p) => [p.id, nameWithStatus(p.name, p)]))
 
     // Tuitions posted today (by staff).
-    const ids = staffRows.map((s) => s.id as string)
+    const ids = people.map((p) => p.id)
     const posts = ids.length
       ? await pageAll((from, to) =>
           admin
             .from('admin_audit_log')
-            .select('id, target_id, created_at')
+            .select('id, actor_id, target_id, created_at')
             .eq('action', 'job.post')
             .in('actor_id', ids)
             .gte('created_at', new Date(dayStart).toISOString())
@@ -94,8 +96,24 @@ export async function loadDailyReport(
       (a, b) => Date.parse(a.at.paid ?? '') - Date.parse(b.at.paid ?? ''),
     )
     for (const a of paid) signups.push({ name: a.name, role: a.role, staff: nameOf.get(a.staffId) ?? '—' })
+
+    // By staff today: posted (job.post by actor) and paid (credited) — the
+    // whole team only for viewers who see everyone.
+    const postedBy = new Map<string, number>()
+    for (const p of posts) postedBy.set(p.actor_id as string, (postedBy.get(p.actor_id as string) ?? 0) + 1)
+    const paidBy = new Map<string, number>()
+    for (const a of paid) paidBy.set(a.staffId, (paidBy.get(a.staffId) ?? 0) + 1)
+    const everyone = seesEveryone(viewer.adminRole)
+    for (const p of people) {
+      if (p.status !== 'active' || (!everyone && p.id !== viewer.id)) continue
+      const posted = postedBy.get(p.id) ?? 0
+      const paidN = paidBy.get(p.id) ?? 0
+      if (posted || paidN) staffLines.push({ name: p.name, posted, paid: paidN })
+    }
+    staffLines.sort((a, b) => b.posted + b.paid - (a.posted + a.paid) || a.name.localeCompare(b.name))
+    if (everyone) team = { posted: posts.length, paid: paid.length }
   }
 
-  const text = buildDailyReport(formatDate(new Date(nowMs)), tuitions, signups)
+  const text = buildDailyReport(formatDate(new Date(nowMs)), tuitions, signups, staffLines, team)
   return { text, href: whatsappReportLink(text) }
 }

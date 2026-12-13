@@ -85,7 +85,7 @@ test('resume: open again → JobPosting, same URL, fresh validThrough', () => {
   assert.equal(s.indexable, true)
   const page = read('app/(site)/tuitions/[city]/[slug]/page.tsx')
   assert.match(page, /state\.emitJobPosting && !repeatOf/)
-  assert.match(page, /pauseDueAtMs\(job\.resumed_at \?\? job\.created_at\)/, 'validThrough from the resume clock')
+  assert.match(page, /pauseDueAtMs\(job\.resumed_at \?\? job\.created_at, await loadPauseAfterDays\(\)/, 'validThrough from the resume clock')
   assert.match(page, /tuitionPublicState\(job\.status, job\.paused_at \?\? null\)/)
   assert.match(page, /pausedAt: job\.paused_at \?\? null/, 'metadata robots reads the same rule')
   // Apply and the contact line are hidden while not open.

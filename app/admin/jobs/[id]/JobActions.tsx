@@ -6,7 +6,7 @@ import { Loader2 } from 'lucide-react'
 import { adminFetch } from '@/components/admin/adminFetch'
 import { useToast } from '@/components/ui/Toast'
 import { useAdminReadOnly } from '@/components/admin/ReadOnly'
-import { TUITION_LIVE_LABEL } from '@/lib/tuitionStatus'
+import { liveDaysLabel } from '@/lib/tuitionStatus'
 
 // Close, pause/resume, un-feature.
 //
@@ -24,10 +24,13 @@ export default function JobActions({
   jobId,
   status,
   isFeatured,
+  liveDays,
 }: {
   jobId: string
   status: string
   isFeatured: boolean
+  /** The Owner's pause setting (PR-31). */
+  liveDays: number
 }) {
   const router = useRouter()
   const [reason, setReason] = useState('')
@@ -167,7 +170,7 @@ export default function JobActions({
         </p>
         <p>
           <span className="font-bold text-gray-700">Refresh</span> — moves the tuition to the top of
-          Browse with a fresh {TUITION_LIVE_LABEL} on the same address, and tells Google. At most once every 3 days.
+          Browse with a fresh {liveDaysLabel(liveDays)} on the same address, and tells Google. At most once every 3 days.
         </p>
         <p>Nothing is ever deleted. The post, its applications and its chats always stay.</p>
       </div>
