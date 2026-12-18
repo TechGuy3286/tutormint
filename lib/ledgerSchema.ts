@@ -23,5 +23,6 @@ export const SettingsBody = z.object({
   splitOn: z.boolean(),
   aleePct: z.number().int(),
   mohsinPct: z.number().int(),
-  deductOwed: z.boolean(),
+  deductDue: z.boolean(),
 })
+export const CloseYearBody = z.object({ year: z.number({ message: 'Choose the year to close.' }).int('Choose the year to close.') })

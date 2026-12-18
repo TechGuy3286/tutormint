@@ -350,6 +350,7 @@ const ROUTES: Record<string, 'edit' | 'view' | 'owner' | 'self' | 'mixed' | 'ret
   'users/second-role': 'view',
   // PR-32: the Partners' ledger — STRICTLY the single Owner (gateLedger → refuseUnlessOwner).
   'ledger/categories': 'owner',
+  'ledger/close-year': 'owner', // PR-33
   'ledger/entries': 'owner',
   'ledger/entries/[id]': 'owner',
   'ledger/entries/[id]/receipt': 'owner',

@@ -9,7 +9,7 @@ import { parseBody } from '@/lib/validate'
 
 // POST /api/admin/ledger/settings — the profit-split setting (PR-32 Part D):
 // "Split profit after expenses" (off), Alee % / Mohsin % (50 / 50, total 100),
-// "Deduct amounts owed from the partner's profit share" (off). STRICTLY the
+// "Deduct amount due from the partner's profit share" (off). STRICTLY the
 // single Owner. Audited ledger.settings (old → new).
 
 export const runtime = 'nodejs'

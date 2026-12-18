@@ -1,6 +1,8 @@
 // npm run test:pr32 — PR-32 (owner, 18 Dec 2026): the Owner-only Partners'
 // ledger (entries, totals, lock, profit split, CSV), its access in the nav,
 // page, routes, Audit and database, and the Tuition postings title fix.
+// Updated for PR-33: 2026 is open until the Owner closes it (closed years), and
+// "due" wording replaces the PR-32 wording.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -9,7 +11,7 @@ import { join } from 'node:path'
 import {
   DEFAULT_CATEGORIES,
   DEFAULT_SETTINGS,
-  LEDGER_OPEN_FROM,
+  dueLine,
   entryChanges,
   entryDateLabel,
   entryProblem,
@@ -17,7 +19,6 @@ import {
   ledgerFileName,
   ledgerTotals,
   monthGroups,
-  owedLine,
   parsePeriod,
   pct,
   periodQuery,
@@ -30,7 +31,7 @@ import {
 import { countedRevenueBetween, type FinancePayment } from '../lib/financeCore'
 import { OWNER_ONLY_SCREENS, SCREEN_ACCESS, screenOpenFor, type AdminRole } from '../lib/adminAccessCore'
 import { adminTrail, NAV_GROUPS } from '../lib/adminNav'
-import { CLOSING_2026, checkLedger, seedEntriesFromSql } from './ledgerCheckCore'
+import { checkLedger, seedEntriesFromSql } from './ledgerCheckCore'
 
 const root = join(__dirname, '..')
 const read = (p: string) => readFileSync(join(root, p), 'utf8')
@@ -51,6 +52,7 @@ const e = (x: Partial<LedgerEntry>): LedgerEntry => ({
   detail: 'x',
   note: null,
   hasReceipt: false,
+  imported: false,
   voidedAt: null,
   voidReason: null,
   createdAt: '2027-01-05T00:00:00Z',
@@ -59,21 +61,21 @@ const e = (x: Partial<LedgerEntry>): LedgerEntry => ({
 
 // ------------------------------------------------------------------ Part E: the 2026 history
 
-test('E: the migration carries 33 entries, month-only on the 1st, and gives the Owner’s 2026 closing figures', () => {
-  assert.equal(seed.length, CLOSING_2026.entries)
+test('E: migration 255 carries 33 entries, month-only on the 1st, and gives the PR-32 2026 figures', () => {
+  assert.equal(seed.length, 33)
   for (const r of seed) {
-    assert.ok(r.date < LEDGER_OPEN_FROM, r.detail)
+    assert.ok(r.date < '2027-01-01', r.detail)
     if (r.monthOnly) assert.match(r.date, /-01$/)
-    assert.equal(entryProblem({ ...r, date: '2027-01-02' }, CATS), null, `shape of ${r.detail}`)
+    assert.equal(entryProblem({ ...r, date: '2027-01-02' }, CATS, []), null, `shape of ${r.detail}`)
   }
   assert.equal(seed.filter((r) => r.monthOnly).length, 10)
-  const chk = checkLedger(seed, '2026-12-18')
+  const chk = checkLedger(seed, '2026-12-18', { figures2026: false })
   assert.equal(chk.failed, 0, chk.lines.join('\n'))
   const y = ledgerTotals(seed, parsePeriod({ p: 'year', y: '2026' }, '2026-12-18'))
   assert.equal(y.spending, 280_259)
   assert.deepEqual(y.investment, { alee: 29_000, mohsin: 251_259 })
   assert.deepEqual(y.share, { alee: '10.3%', mohsin: '89.7%' })
-  assert.equal(owedLine(y.owed), 'Mohsin owes Alee Rs 32,000')
+  assert.equal(dueLine(y.due), 'Due to Alee from Mohsin: Rs 32,000')
   assert.equal(y.transfersNet, 0)
   assert.equal(y.byCategory.find((c) => c.category === 'CapCut')?.share, '<1%')
   // Personal amounts and transfers sit in their own section.
@@ -81,13 +83,12 @@ test('E: the migration carries 33 entries, month-only on the 1st, and gives the 
   assert.ok(y.business.every((b) => ['expense', 'contribution', 'contribution_returned'].includes(b.kind)))
 })
 
-test('E: the migration locks 2026 and never deletes (database triggers), and is re-runnable', () => {
+test('E: migration 255 locked 2026 and never deletes (database triggers), and is re-runnable', () => {
   assert.match(SQL, /new\.entry_date < date '2027-01-01'/)
   assert.match(SQL, /old\.entry_date < date '2027-01-01' or new\.entry_date < date '2027-01-01'/)
   assert.match(SQL, /never deleted/)
   assert.match(SQL, /on conflict \(seed_key\) do nothing/)
   assert.doesNotMatch(SQL, /\bbegin;|\bcommit;/i)
-  assert.equal(LEDGER_OPEN_FROM, '2027-01-01')
 })
 
 test('E: the month table and balances carry 2026 into 2027', () => {
@@ -96,29 +97,31 @@ test('E: the month table and balances carry 2026 into 2027', () => {
   assert.equal(jan.investment.mohsin, 256_259) // carried forward + this month
   assert.equal(jan.investment.alee, 29_000)
   assert.deepEqual(jan.periodInvestment, { alee: 0, mohsin: 5000 })
-  assert.equal(owedLine(jan.owed), 'Mohsin owes Alee Rs 32,000')
-  assert.equal(jan.periodOwedNet, 0)
+  assert.equal(dueLine(jan.due), 'Due to Alee from Mohsin: Rs 32,000')
+  assert.equal(jan.periodDueNet, 0)
 })
 
 // ------------------------------------------------------------------ Part B: entries
 
-test('B: entry rules — amounts positive whole rupees, 2026 refused, each type its shape', () => {
+test('B: entry rules — amounts positive whole rupees, closed years refused, each type its shape', () => {
   const ok: EntryInput = { date: '2027-01-02', amount: 500, kind: 'expense', category: 'Vercel', paidBy: 'company', forParty: null, detail: 'Vercel', note: null }
-  assert.equal(entryProblem(ok, CATS), null)
-  assert.match(entryProblem({ ...ok, date: '2026-12-31' }, CATS) ?? '', /locked/)
-  assert.ok(entryProblem({ ...ok, amount: 0 }, CATS))
-  assert.ok(entryProblem({ ...ok, amount: -5 }, CATS))
-  assert.ok(entryProblem({ ...ok, amount: 10.5 }, CATS))
-  assert.ok(entryProblem({ ...ok, category: null }, CATS), 'expense needs a category')
-  assert.ok(entryProblem({ ...ok, category: 'Made up' }, CATS))
-  assert.equal(entryProblem({ ...ok, kind: 'contribution', category: null, paidBy: 'mohsin' }, CATS), null)
-  assert.ok(entryProblem({ ...ok, kind: 'contribution', category: null, paidBy: 'company' }, CATS))
-  assert.equal(entryProblem({ ...ok, kind: 'contribution_returned', category: null, paidBy: 'company', forParty: 'alee' }, CATS), null)
-  assert.equal(entryProblem({ ...ok, kind: 'personal', category: null, paidBy: 'alee', forParty: 'mohsin' }, CATS), null)
-  assert.ok(entryProblem({ ...ok, kind: 'personal', category: null, paidBy: 'alee', forParty: 'alee' }, CATS))
-  assert.equal(entryProblem({ ...ok, kind: 'repayment', category: null, paidBy: 'mohsin', forParty: 'alee' }, CATS), null)
-  assert.equal(entryProblem({ ...ok, kind: 'transfer', category: null, paidBy: 'alee', forParty: 'company' }, CATS), null)
-  assert.ok(entryProblem({ ...ok, kind: 'transfer', category: null, paidBy: 'alee', forParty: 'mohsin' }, CATS))
+  assert.equal(entryProblem(ok, CATS, []), null)
+  assert.equal(entryProblem({ ...ok, date: '2026-12-31' }, CATS, []), null, '2026 is open until the Owner closes it (PR-33)')
+  assert.match(entryProblem({ ...ok, date: '2026-12-31' }, CATS, [2026]) ?? '', /2026 is closed/)
+  assert.match(entryProblem({ ...ok, date: '2025-06-01' }, CATS, []) ?? '', /2025 is closed/)
+  assert.ok(entryProblem({ ...ok, amount: 0 }, CATS, []))
+  assert.ok(entryProblem({ ...ok, amount: -5 }, CATS, []))
+  assert.ok(entryProblem({ ...ok, amount: 10.5 }, CATS, []))
+  assert.ok(entryProblem({ ...ok, category: null }, CATS, []), 'expense needs a category')
+  assert.ok(entryProblem({ ...ok, category: 'Made up' }, CATS, []))
+  assert.equal(entryProblem({ ...ok, kind: 'contribution', category: null, paidBy: 'mohsin' }, CATS, []), null)
+  assert.ok(entryProblem({ ...ok, kind: 'contribution', category: null, paidBy: 'company' }, CATS, []))
+  assert.equal(entryProblem({ ...ok, kind: 'contribution_returned', category: null, paidBy: 'company', forParty: 'alee' }, CATS, []), null)
+  assert.equal(entryProblem({ ...ok, kind: 'personal', category: null, paidBy: 'alee', forParty: 'mohsin' }, CATS, []), null)
+  assert.ok(entryProblem({ ...ok, kind: 'personal', category: null, paidBy: 'alee', forParty: 'alee' }, CATS, []))
+  assert.equal(entryProblem({ ...ok, kind: 'repayment', category: null, paidBy: 'mohsin', forParty: 'alee' }, CATS, []), null)
+  assert.equal(entryProblem({ ...ok, kind: 'transfer', category: null, paidBy: 'alee', forParty: 'company' }, CATS, []), null)
+  assert.ok(entryProblem({ ...ok, kind: 'transfer', category: null, paidBy: 'alee', forParty: 'mohsin' }, CATS, []))
   assert.deepEqual(DEFAULT_CATEGORIES, ['Claude', 'Staff salaries', 'Vercel', 'Supabase', 'Company setup', 'Development', 'SMS & phone', 'Domain', 'Equipment', 'CapCut', 'Email (Resend)', 'Other'])
   for (const c of DEFAULT_CATEGORIES) assert.ok(SQL.includes(`('${c.replace(/'/g, "''")}',`), c)
 })
@@ -129,7 +132,7 @@ test('B: the Audit line carries old → new for changed fields only', () => {
   assert.deepEqual(entryChanges(a, a), {})
 })
 
-test('B: a voided entry stays listed and leaves every total; repayments lower what is owed', () => {
+test('B: a voided entry stays listed and leaves every total; repayments lower the amount due', () => {
   const list = [
     e({ amount: 1000, paidBy: 'alee' }),
     e({ amount: 9999, paidBy: 'alee', voidedAt: '2027-01-06T00:00:00Z', voidReason: 'typed twice' }),
@@ -140,13 +143,13 @@ test('B: a voided entry stays listed and leaves every total; repayments lower wh
   const t = ledgerTotals(list, parsePeriod({ p: 'month', m: '2027-01' }, '2027-01-10'))
   assert.equal(t.spending, 1000)
   assert.equal(t.voided.length, 1)
-  assert.equal(owedLine(t.owed), 'Mohsin owes Alee Rs 2,000')
+  assert.equal(dueLine(t.due), 'Due to Alee from Mohsin: Rs 2,000')
   assert.equal(t.transfersNet, -400)
   assert.equal(t.investment.alee, 1000) // a transfer is never investment
-  assert.equal(checkLedger(list, '2027-01-10', { closing2026: false }).failed, 0)
+  assert.equal(checkLedger(list, '2027-01-10', { figures2026: false }).failed, 0)
   const reverse = ledgerTotals([e({ kind: 'personal', category: null, paidBy: 'mohsin', forParty: 'alee', amount: 50 })], parsePeriod({}, '2027-01-10'))
-  assert.equal(owedLine(reverse.owed), 'Alee owes Mohsin Rs 50')
-  assert.equal(owedLine(ledgerTotals([], parsePeriod({}, '2027-01-10')).owed), 'Nothing owed')
+  assert.equal(dueLine(reverse.due), 'Due to Mohsin from Alee: Rs 50')
+  assert.equal(dueLine(ledgerTotals([], parsePeriod({}, '2027-01-10')).due), 'Nothing due')
 })
 
 // ------------------------------------------------------------------ Part C: periods and words
@@ -188,7 +191,7 @@ test('C: CSV — same columns, sections, no formula injection, voided in their o
   const csv = ledgerCsv(t)
   const lines = csv.replace(/^﻿/, '').trim().split('\r\n')
   assert.equal(lines[0], 'Section,Date,Detail,Type,Category,Paid by,For,Amount (Rs),Note,Receipt,Status,Void reason')
-  assert.equal(lines.length, 1 + 33 + 1)
+  assert.equal(lines.length, 1 + 7 + 33 + 1) // header, PR-33 summary rows, entries, voided
   assert.ok(lines.some((l) => l.startsWith('Business,2026-08 (month only),Domain + hosting,Business expense,Domain,Rai Mohsin Raza,,5000')))
   assert.ok(lines.some((l) => l.startsWith('Personal & transfers,2026-09-17,Faysal Bank initial deposit,Transfer,,Alee Sabeer,Company account,15000')))
   assert.ok(lines.some((l) => l.startsWith(`Voided,2026-12-31,"'=HYPERLINK(""x"")"`)))
@@ -196,23 +199,23 @@ test('C: CSV — same columns, sections, no formula injection, voided in their o
 
 // ------------------------------------------------------------------ Part D: profit split
 
-test('D: the split is off by default; a loss pays no share; deduct-owed lowers the debtor’s share', () => {
-  assert.deepEqual(DEFAULT_SETTINGS, { splitOn: false, aleePct: 50, mohsinPct: 50, deductOwed: false })
+test('D: the split is off by default; a loss pays no share; deduct-due lowers the share of the partner it is due from', () => {
+  assert.deepEqual(DEFAULT_SETTINGS, { splitOn: false, aleePct: 50, mohsinPct: 50, deductDue: false })
   assert.equal(settingsProblem({ ...DEFAULT_SETTINGS, aleePct: 60 }), 'The two shares must add up to 100.')
   assert.equal(settingsProblem({ ...DEFAULT_SETTINGS, aleePct: 60, mohsinPct: 40 }), null)
-  const owed = { debtor: 'mohsin' as const, creditor: 'alee' as const, amount: 32_000 }
-  const loss = profitSplit({ earned: 10_000, expenses: 25_000, settings: { ...DEFAULT_SETTINGS, splitOn: true }, owed })
+  const due = { from: 'mohsin' as const, to: 'alee' as const, amount: 32_000 }
+  const loss = profitSplit({ earned: 10_000, expenses: 25_000, settings: { ...DEFAULT_SETTINGS, splitOn: true }, due })
   assert.equal(loss.loss, true)
   assert.equal(loss.profit, -15_000)
   assert.deepEqual([loss.shares.alee.share, loss.shares.mohsin.share], [0, 0])
-  const win = profitSplit({ earned: 101_001, expenses: 1_000, settings: { splitOn: true, aleePct: 50, mohsinPct: 50, deductOwed: true }, owed })
+  const win = profitSplit({ earned: 101_001, expenses: 1_000, settings: { splitOn: true, aleePct: 50, mohsinPct: 50, deductDue: true }, due })
   assert.equal(win.profit, 100_001)
   assert.equal(win.shares.alee.share + win.shares.mohsin.share, 100_001)
-  assert.equal(win.shares.mohsin.owedDeducted, 32_000)
-  assert.equal(win.shares.mohsin.afterOwed, win.shares.mohsin.share - 32_000)
-  assert.equal(win.shares.alee.owedDeducted, 0)
-  const small = profitSplit({ earned: 21_000, expenses: 1_000, settings: { splitOn: true, aleePct: 50, mohsinPct: 50, deductOwed: true }, owed })
-  assert.deepEqual([small.shares.mohsin.share, small.shares.mohsin.afterOwed], [10_000, 0])
+  assert.equal(win.shares.mohsin.dueDeducted, 32_000)
+  assert.equal(win.shares.mohsin.afterDue, win.shares.mohsin.share - 32_000)
+  assert.equal(win.shares.alee.dueDeducted, 0)
+  const small = profitSplit({ earned: 21_000, expenses: 1_000, settings: { splitOn: true, aleePct: 50, mohsinPct: 50, deductDue: true }, due })
+  assert.deepEqual([small.shares.mohsin.share, small.shares.mohsin.afterDue], [10_000, 0])
 })
 
 test('D: money earned is the Finance counted rule (approved, never refunded, by approval day in PKT)', () => {

@@ -1,14 +1,17 @@
 /**
- * scripts/test-ledger-pdf.mts — renders the real Partners' ledger PDF (PR-32).
+ * scripts/test-ledger-pdf.mts — renders the real Partners' ledger PDF (PR-32, PR-33).
  *   npm run test:ledgerpdf
  *
  * An .mts file (ES modules): @react-pdf/renderer cannot be loaded from
  * CommonJS, so this file imports react-pdf itself and hands it to
  * lib/ledgerPdfDocument.tsx (as scripts/test-cv-pdf.mts does for the CV).
  *
- * Uses the migration's own 2026 rows (no database). Checks: every page is A4;
- * the year 2026 and December 2026 render; a long year flows onto more pages;
- * the profit section and the voided appendix render; nothing throws.
+ * Uses the migrations' own imported rows (no database). Checks: every page is
+ * A4; the year 2026 and December 2026 render with the PR-33 figures (business
+ * spending, then due / investment / total per partner) and none of the PR-32
+ * debt wording; a
+ * long year flows onto more pages; the profit section and the voided appendix
+ * render; nothing throws.
  */
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://proj.supabase.co'
 
@@ -20,14 +23,17 @@ const R = await import('@react-pdf/renderer')
 const { buildLedgerPdf } = await import('../lib/ledgerPdfDocument.tsx')
 const { ledgerTotals, parsePeriod, profitSplit, DEFAULT_SETTINGS } = await import('../lib/ledgerCore.ts')
 const { seedEntriesFromSql } = await import('./ledgerCheckCore.ts')
+const { treeText, OWE_WORD } = await import('./ledgerPdfText.ts')
 
-const seed = seedEntriesFromSql(readFileSync('supabase/migrations/255_pr32_partners_ledger.sql', 'utf8'))
+const seed = seedEntriesFromSql(
+  readFileSync('supabase/migrations/255_pr32_partners_ledger.sql', 'utf8') + readFileSync('supabase/migrations/256_pr33_ledger_close_year.sql', 'utf8'),
+)
 const pages = (pdf: Buffer) => (pdf.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) ?? []).length
 const A4 = /\/MediaBox\s*\[\s*0 0 595\.2\d* 841\.8\d*\s*\]/g
 
 async function render(entries: typeof seed, sp: Record<string, string>, split = false) {
   const totals = ledgerTotals(entries, parsePeriod(sp, '2026-12-18'))
-  const s = split ? profitSplit({ earned: 300_000, expenses: totals.spending, settings: { ...DEFAULT_SETTINGS, splitOn: true, deductOwed: true }, owed: totals.owed }) : null
+  const s = split ? profitSplit({ earned: 300_000, expenses: totals.spending, settings: { ...DEFAULT_SETTINGS, splitOn: true, deductDue: true }, due: totals.due }) : null
   return Buffer.from(await R.renderToBuffer(buildLedgerPdf(R, { totals, split: s, preparedDay: '2026-12-18' })))
 }
 
@@ -38,6 +44,20 @@ test('2026 and December 2026 render as A4 pages', async () => {
     assert.ok(n >= 1, `${JSON.stringify(sp)} pages`)
     assert.equal((pdf.toString('latin1').match(A4) ?? []).length, n, 'every page A4')
   }
+})
+
+test('PR-33: the summary draws spending, then due / investment / total per partner; none of the old debt wording', async () => {
+  assert.equal(seed.length, 37)
+  const year = ledgerTotals(seed, parsePeriod({ p: 'year', y: '2026' }, '2026-12-18'))
+  const split = profitSplit({ earned: 300_000, expenses: year.spending, settings: { ...DEFAULT_SETTINGS, splitOn: true, deductDue: true }, due: year.due })
+  const text = treeText(buildLedgerPdf(R, { totals: year, split, preparedDay: '2026-12-18' }))
+  for (const w of ['Rs 283,059', 'Due to Alee', 'Rs 40,750', "Alee's investment in TutorMint", 'Rs 9,000', 'Share 3.2%', "Total of Alee's money (due + investment)", 'Rs 49,750', 'Due to Mohsin', 'Rs 0', "Mohsin's investment in TutorMint", 'Rs 274,059', 'Share 96.8%', "Total of Mohsin's money (due + investment)", 'Due to Alee from Mohsin: Rs 40,750']) {
+    assert.ok(text.some((x) => x.includes(w)), w)
+  }
+  assert.deepEqual(text.filter((x) => OWE_WORD.test(x)), [])
+  const dec = treeText(buildLedgerPdf(R, { totals: ledgerTotals(seed, parsePeriod({ p: 'month', m: '2026-12' }, '2026-12-18')), split: null, preparedDay: '2026-12-18' }))
+  assert.ok(dec.includes('Rs 68,687'))
+  assert.deepEqual(dec.filter((x) => OWE_WORD.test(x)), [])
 })
 
 test('the profit section, the voided appendix and a long list flow onto more pages', async () => {

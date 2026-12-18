@@ -17,12 +17,13 @@ import { BRAND, NEUTRAL } from "@/lib/brand";
 import { registerCvFonts } from "@/lib/cv/pdfDocument";
 import {
   KIND_LABEL,
+  PARTNERS,
   PARTY_SHORT,
   dayLabel,
+  dueLine,
   entryDateLabel,
   monthGroups,
   monthLabel,
-  owedLine,
   rs,
   type LedgerEntry,
   type LedgerTotals,
@@ -264,7 +265,7 @@ export function buildLedgerPdf(
     );
   }
 
-  const owed = owedLine(t.owed);
+  const due = dueLine(t.due);
 
   return (
     <Document
@@ -324,7 +325,7 @@ export function buildLedgerPdf(
             </View>
           </View>
 
-          {/* Summary cards */}
+          {/* Summary: business spending, then one row of three per partner (PR-33). */}
           <View style={{ flexDirection: "row", gap: 6, marginTop: 12 }}>
             <Card
               label="Total business spending"
@@ -332,32 +333,36 @@ export function buildLedgerPdf(
               sub={t.period.label}
               tone={BRAND.red}
             />
-            <Card
-              label="Alee — investment"
-              value={rs(t.investment.alee)}
-              sub={`Share ${t.share.alee}`}
-              tone={BRAND.navy}
-            />
-            <Card
-              label="Mohsin — investment"
-              value={rs(t.investment.mohsin)}
-              sub={`Share ${t.share.mohsin}`}
-              tone={BRAND.navy}
-            />
-            <Card
-              label="Amount owed"
-              value={t.owed ? rs(t.owed.amount) : "Rs 0"}
-              sub={owed}
-              tone={BRAND.red}
-            />
           </View>
+          {PARTNERS.map((p) => (
+            <View key={p} style={{ flexDirection: "row", gap: 6, marginTop: 6 }}>
+              <Card
+                label={`Due to ${PARTY_SHORT[p]}`}
+                value={rs(t.dueTo[p])}
+                sub="Personal amounts minus repayments"
+                tone={BRAND.red}
+              />
+              <Card
+                label={`${PARTY_SHORT[p]}'s investment in TutorMint`}
+                value={rs(t.investment[p])}
+                sub={`Share ${t.share[p]}`}
+                tone={BRAND.navy}
+              />
+              <Card
+                label={`Total of ${PARTY_SHORT[p]}'s money (due + investment)`}
+                value={rs(t.partnerTotal[p])}
+                sub={`${rs(t.dueTo[p])} + ${rs(t.investment[p])}`}
+                tone={BRAND.navy}
+              />
+            </View>
+          ))}
           <Text style={{ ...s.note, marginTop: 5 }}>
-            Investment and amount owed are cumulative from the first entry to{" "}
-            {dayLabel(t.period.to)}. Spending is this period only.
+            {due}. Due, investment and totals are cumulative from the first
+            entry to {dayLabel(t.period.to)}. Spending is this period only.
           </Text>
 
           {/* Spending by category */}
-          <Text style={s.h2}>Spending by category</Text>
+          <Text style={s.h2} minPresenceAhead={60}>Spending by category</Text>
           {t.byCategory.length === 0 ? (
             <Text style={s.note}>No business spending in this period.</Text>
           ) : (
@@ -376,7 +381,7 @@ export function buildLedgerPdf(
           )}
 
           {/* Business entries */}
-          <Text style={s.h2}>Business entries</Text>
+          <Text style={s.h2} minPresenceAhead={60}>Business entries</Text>
           {t.business.length === 0 ? (
             <Text style={s.note}>No business entries in this period.</Text>
           ) : (
@@ -388,7 +393,7 @@ export function buildLedgerPdf(
           )}
 
           {/* Personal amounts, repayments and transfers */}
-          <Text style={s.h2}>Personal amounts, repayments and transfers</Text>
+          <Text style={s.h2} minPresenceAhead={60}>Personal amounts, repayments and transfers</Text>
           <Text style={s.note}>
             Kept apart from the business entries: none of these is business
             spending.
@@ -417,14 +422,14 @@ export function buildLedgerPdf(
             />
           )}
           <Text style={{ ...s.note, marginTop: 5 }}>
-            Owed at {dayLabel(t.period.to)}: {owed}. Transfers net this period:{" "}
+            At {dayLabel(t.period.to)}: {due}. Transfers net this period:{" "}
             {rs(t.transfersNet)}.
           </Text>
 
           {/* Profit split — only when the Owner's switch is on */}
           {split ? (
             <View wrap={false}>
-              <Text style={s.h2}>Profit after expenses</Text>
+              <Text style={s.h2} minPresenceAhead={60}>Profit after expenses</Text>
               <Table
                 cols={[
                   { label: "Line", w: "70%" },
@@ -465,12 +470,12 @@ export function buildLedgerPdf(
                           kind: (i % 2 ? "zebra" : "plain") as
                             "zebra" | "plain",
                         },
-                        ...(split.deductOwed && split.shares[p].owedDeducted > 0
+                        ...(split.deductDue && split.shares[p].dueDeducted > 0
                           ? [
                               {
                                 cells: [
-                                  `${PARTY_SHORT[p]}'s share after what is owed (${rs(split.shares[p].owedDeducted)} deducted)`,
-                                  rs(split.shares[p].afterOwed),
+                                  `${PARTY_SHORT[p]}'s share after the amount due (${rs(split.shares[p].dueDeducted)} deducted)`,
+                                  rs(split.shares[p].afterDue),
                                 ],
                                 kind: "plain" as const,
                               },
@@ -485,7 +490,7 @@ export function buildLedgerPdf(
           {/* Voided — appendix */}
           {t.voided.length > 0 ? (
             <View>
-              <Text style={s.h2}>
+              <Text style={s.h2} minPresenceAhead={60}>
                 Appendix — voided entries (not in any total)
               </Text>
               <Table

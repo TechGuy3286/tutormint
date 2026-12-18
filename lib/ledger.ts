@@ -17,9 +17,11 @@ import type { AdminActor } from '@/lib/adminAuth'
 import { RECEIPT_TYPES, receiptFileProblem } from '@/lib/payments/receiptCore'
 import {
   DEFAULT_SETTINGS,
+  LOCK_TEXT,
+  closeYearProblem,
   entryChanges,
+  entryLock,
   entryProblem,
-  isLocked,
   settingsProblem,
   type EntryInput,
   type LedgerEntry,
@@ -42,12 +44,13 @@ type Row = {
   detail: string
   note: string | null
   receipt_path: string | null
+  seed_key: string | null
   voided_at: string | null
   void_reason: string | null
   created_at: string
 }
 
-const COLS = 'id, entry_date, month_only, amount_pkr, kind, category, paid_by, for_party, detail, note, receipt_path, voided_at, void_reason, created_at'
+const COLS = 'id, entry_date, month_only, amount_pkr, kind, category, paid_by, for_party, detail, note, receipt_path, seed_key, voided_at, void_reason, created_at'
 
 const toEntry = (r: Row): LedgerEntry => ({
   id: r.id,
@@ -61,6 +64,7 @@ const toEntry = (r: Row): LedgerEntry => ({
   detail: r.detail,
   note: r.note,
   hasReceipt: !!r.receipt_path,
+  imported: !!r.seed_key,
   voidedAt: r.voided_at,
   voidReason: r.void_reason,
   createdAt: r.created_at,
@@ -77,23 +81,28 @@ const toInput = (e: LedgerEntry): EntryInput => ({
   note: e.note,
 })
 
-export type LedgerData = { entries: LedgerEntry[]; categories: string[]; settings: LedgerSettings }
+export type LedgerData = { entries: LedgerEntry[]; categories: string[]; settings: LedgerSettings; closedYears: number[] }
 
-/** Every entry (voided ones too — they stay on record), the categories, the setting. */
+/** Every entry (voided ones too — they stay on record), the categories, the
+ *  setting and the years the Owner has closed (PR-33). */
 export async function loadLedger(): Promise<LedgerData> {
   const admin = createAdminClient()
-  if (!admin) return { entries: [], categories: [], settings: DEFAULT_SETTINGS }
-  const [rows, { data: cats }, { data: s }] = await Promise.all([
+  if (!admin) return { entries: [], categories: [], settings: DEFAULT_SETTINGS, closedYears: [] }
+  const [rows, { data: cats }, { data: s }, { data: closed, error: closedErr }] = await Promise.all([
     pageAll<Row>((f, t) => admin.from('partner_ledger_entries').select(COLS).order('entry_date').order('created_at').order('seed_key', { nullsFirst: false }).order('id').range(f, t)),
     admin.from('partner_ledger_categories').select('name, sort').order('sort').order('name'),
-    admin.from('partner_ledger_settings').select('split_on, alee_pct, mohsin_pct, deduct_owed').eq('id', true).maybeSingle(),
+    admin.from('partner_ledger_settings').select('split_on, alee_pct, mohsin_pct, deduct_due').eq('id', true).maybeSingle(),
+    admin.from('partner_ledger_closed_years').select('year').order('year'),
   ])
+  // A closed-years read that fails must never open a year: refuse every write.
+  if (closedErr) throw new Error('ledger closed years unreadable')
   return {
     entries: rows.map(toEntry),
     categories: (cats ?? []).map((c) => c.name as string),
     settings: s
-      ? { splitOn: !!s.split_on, aleePct: Number(s.alee_pct), mohsinPct: Number(s.mohsin_pct), deductOwed: !!s.deduct_owed }
+      ? { splitOn: !!s.split_on, aleePct: Number(s.alee_pct), mohsinPct: Number(s.mohsin_pct), deductDue: !!s.deduct_due }
       : DEFAULT_SETTINGS,
+    closedYears: (closed ?? []).map((c) => Number(c.year)),
   }
 }
 
@@ -106,7 +115,9 @@ async function loadEntry(id: string): Promise<(LedgerEntry & { receiptPath: stri
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; status: number; error: string }
 const NOT_WORKING = 'That did not save. Please try again.'
-const LOCKED = 'Entries before 1 January 2027 are locked. They can be viewed and downloaded, never changed or voided.'
+const CLOSED_TEXT = LOCK_TEXT.closed
+/** The database's own refusal (migration 256), in the same plain words. */
+const dbLockText = (msg: string | undefined) => (msg?.includes('Imported') ? LOCK_TEXT.imported : msg?.includes('locked') || msg?.includes('closed') ? CLOSED_TEXT : NOT_WORKING)
 
 const audit = (actor: AdminActor, action: string, targetId: string, detail: Record<string, unknown>) =>
   logAdminAction({ actorId: actor.id, actorRole: actor.adminRole, actorEmail: actor.email, action, targetType: 'ledger_entry', targetId, detail })
@@ -122,8 +133,8 @@ export async function createEntry(actor: AdminActor, raw: EntryInput): Promise<R
   const admin = createAdminClient()
   if (!admin) return { ok: false, status: 503, error: NOT_WORKING }
   const input = cleanInput(raw)
-  const { categories } = await loadLedger()
-  const problem = entryProblem(input, new Set(categories))
+  const { categories, closedYears } = await loadLedger()
+  const problem = entryProblem(input, new Set(categories), closedYears)
   if (problem) return { ok: false, status: 400, error: problem }
   const { data, error } = await admin
     .from('partner_ledger_entries')
@@ -141,7 +152,7 @@ export async function createEntry(actor: AdminActor, raw: EntryInput): Promise<R
     })
     .select('id')
     .single()
-  if (error || !data) return { ok: false, status: 400, error: error?.message?.includes('locked') ? LOCKED : NOT_WORKING }
+  if (error || !data) return { ok: false, status: 400, error: dbLockText(error?.message) }
   await audit(actor, 'ledger.add', data.id as string, { entry: auditFields(input) })
   return { ok: true, id: data.id as string }
 }
@@ -151,11 +162,12 @@ export async function updateEntry(actor: AdminActor, id: string, raw: EntryInput
   if (!admin) return { ok: false, status: 503, error: NOT_WORKING }
   const before = await loadEntry(id)
   if (!before) return { ok: false, status: 404, error: 'That entry was not found.' }
-  if (isLocked(before.date)) return { ok: false, status: 403, error: LOCKED }
+  const { categories, closedYears } = await loadLedger()
+  const lock = entryLock(before, closedYears)
+  if (lock) return { ok: false, status: 403, error: LOCK_TEXT[lock] }
   if (before.voidedAt) return { ok: false, status: 409, error: 'A voided entry cannot be changed.' }
   const input = cleanInput(raw)
-  const { categories } = await loadLedger()
-  const problem = entryProblem(input, new Set(categories))
+  const problem = entryProblem(input, new Set(categories), closedYears)
   if (problem) return { ok: false, status: 400, error: problem }
   const changes = entryChanges(toInput(before), input)
   if (Object.keys(changes).length === 0) return { ok: true }
@@ -174,7 +186,7 @@ export async function updateEntry(actor: AdminActor, id: string, raw: EntryInput
       updated_by: actor.id,
     })
     .eq('id', id)
-  if (error) return { ok: false, status: 400, error: error.message.includes('locked') ? LOCKED : NOT_WORKING }
+  if (error) return { ok: false, status: 400, error: dbLockText(error.message) }
   await audit(actor, 'ledger.edit', id, { changes })
   return { ok: true }
 }
@@ -186,13 +198,14 @@ export async function voidEntry(actor: AdminActor, id: string, reason: string): 
   if (r.length < 3 || r.length > 600) return { ok: false, status: 400, error: 'Write why this entry is voided (3 to 600 characters).' }
   const before = await loadEntry(id)
   if (!before) return { ok: false, status: 404, error: 'That entry was not found.' }
-  if (isLocked(before.date)) return { ok: false, status: 403, error: LOCKED }
+  const lock = entryLock(before, (await loadLedger()).closedYears)
+  if (lock) return { ok: false, status: 403, error: LOCK_TEXT[lock] }
   if (before.voidedAt) return { ok: false, status: 409, error: 'This entry is already voided.' }
   const { error } = await admin
     .from('partner_ledger_entries')
     .update({ voided_at: new Date().toISOString(), voided_by: actor.id, void_reason: r, updated_by: actor.id })
     .eq('id', id)
-  if (error) return { ok: false, status: 400, error: error.message.includes('locked') ? LOCKED : NOT_WORKING }
+  if (error) return { ok: false, status: 400, error: dbLockText(error.message) }
   await audit(actor, 'ledger.void', id, { entry: auditFields(toInput(before)), reason: r })
   return { ok: true }
 }
@@ -218,10 +231,10 @@ export async function saveSettings(actor: AdminActor, next: LedgerSettings): Pro
   const { settings: before } = await loadLedger()
   const { error } = await admin
     .from('partner_ledger_settings')
-    .upsert({ id: true, split_on: next.splitOn, alee_pct: next.aleePct, mohsin_pct: next.mohsinPct, deduct_owed: next.deductOwed, updated_at: new Date().toISOString(), updated_by: actor.id })
+    .upsert({ id: true, split_on: next.splitOn, alee_pct: next.aleePct, mohsin_pct: next.mohsinPct, deduct_due: next.deductDue, updated_at: new Date().toISOString(), updated_by: actor.id })
   if (error) return { ok: false, status: 400, error: NOT_WORKING }
   const changes: Record<string, { from: unknown; to: unknown }> = {}
-  for (const k of ['splitOn', 'aleePct', 'mohsinPct', 'deductOwed'] as const) if (before[k] !== next[k]) changes[k] = { from: before[k], to: next[k] }
+  for (const k of ['splitOn', 'aleePct', 'mohsinPct', 'deductDue'] as const) if (before[k] !== next[k]) changes[k] = { from: before[k], to: next[k] }
   if (Object.keys(changes).length) {
     await logAdminAction({ actorId: actor.id, actorRole: actor.adminRole, actorEmail: actor.email, action: 'ledger.settings', targetType: 'ledger_settings', targetId: 'partner_ledger_settings', detail: { changes } })
   }
@@ -237,7 +250,8 @@ export async function attachReceipt(actor: AdminActor, id: string, file: File): 
   if (problem) return { ok: false, status: 400, error: 'The receipt must be a JPG, PNG or WebP image, or a PDF, up to 4 MB.' }
   const before = await loadEntry(id)
   if (!before) return { ok: false, status: 404, error: 'That entry was not found.' }
-  if (isLocked(before.date)) return { ok: false, status: 403, error: LOCKED }
+  const lock = entryLock(before, (await loadLedger()).closedYears)
+  if (lock) return { ok: false, status: 403, error: LOCK_TEXT[lock] }
   if (before.voidedAt) return { ok: false, status: 409, error: 'A voided entry cannot be changed.' }
   const path = `${id}/${Date.now()}-${crypto.randomUUID()}.${RECEIPT_TYPES[file.type]}`
   const { error: upErr } = await admin.storage.from(LEDGER_BUCKET).upload(path, new Uint8Array(await file.arrayBuffer()), { contentType: file.type, upsert: false })
@@ -256,4 +270,29 @@ export async function readReceipt(id: string): Promise<{ body: Blob; type: strin
   if (!data?.receipt_path) return null
   const { data: blob } = await admin.storage.from(LEDGER_BUCKET).download(data.receipt_path as string)
   return blob ? { body: blob, type: (data.receipt_type as string | null) ?? 'application/octet-stream' } : null
+}
+
+/** "Close <year>" (PR-33): locks the whole year — form, API and database
+ *  (migration 256 refuses any later insert, change or void dated in it). Only
+ *  the next year in order, once it has begun; never reopened. Audited
+ *  ledger.close_year. */
+export async function closeYear(actor: AdminActor, year: number, todayDay: string): Promise<Result> {
+  const admin = createAdminClient()
+  if (!admin) return { ok: false, status: 503, error: NOT_WORKING }
+  const { closedYears, entries } = await loadLedger()
+  const problem = closeYearProblem(year, closedYears, todayDay)
+  if (problem) return { ok: false, status: 409, error: problem }
+  const { error } = await admin.from('partner_ledger_closed_years').insert({ year, closed_by: actor.id })
+  if (error) return { ok: false, status: 409, error: error.message.includes('order') ? `Years close in order. Reload the page and try again.` : NOT_WORKING }
+  const inYear = entries.filter((e) => e.date.startsWith(`${year}-`))
+  await logAdminAction({
+    actorId: actor.id,
+    actorRole: actor.adminRole,
+    actorEmail: actor.email,
+    action: 'ledger.close_year',
+    targetType: 'ledger_year',
+    targetId: String(year),
+    detail: { year, entries: inYear.length, voided: inYear.filter((e) => e.voidedAt).length },
+  })
+  return { ok: true }
 }

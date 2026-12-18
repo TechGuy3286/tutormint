@@ -399,6 +399,7 @@ const OWNER_ONLY_TABLES: Record<string, string> = {
   partner_ledger_entries: "the Partners' ledger entries (PR-32) — amounts, partners, notes, receipt paths; Owner only",
   partner_ledger_categories: "the Partners' ledger expense categories (PR-32) — Owner only",
   partner_ledger_settings: "the Partners' ledger profit-split setting (PR-32) — Owner only",
+  partner_ledger_closed_years: "the Partners' ledger closed years (PR-33) — Owner only, never reopened",
 }
 
 function checkOwnerOnlyTables() {

@@ -14,13 +14,19 @@
 //     contributions − contributions returned to them, CUMULATIVE from the first
 //     entry to the end of the chosen period; share % = their investment over
 //     both partners' investment;
-//   • owed = personal amounts − repayments, per partner, netted to one figure,
-//     cumulative to the end of the period;
+//   • due = personal amounts − repayments, per partner, netted to one figure,
+//     cumulative to the end of the period ("Due to Alee from Mohsin"); a
+//     partner's total = what is due to them + their investment (PR-33);
 //   • transfers (company account ↔ a partner) count in neither investment nor
 //     expenses;
-//   • everything dated before 1 Jan 2027 is locked (also in the database).
+//   • closed years (PR-33): a year is open until the Owner closes it ("Close
+//     2026", never reopened); every year before LEDGER_FIRST_OPEN_YEAR is
+//     closed. Nothing dated in a closed year is added, changed or voided, and an
+//     IMPORTED entry (the Owner's history loaded by a migration) is never
+//     changed or voided, whatever its year — also in the database (migration 256).
 
-export const LEDGER_OPEN_FROM = '2027-01-01'
+/** Every year before this one is closed by rule. */
+export const LEDGER_FIRST_OPEN_YEAR = 2026
 
 export type Partner = 'alee' | 'mohsin'
 export type Party = Partner | 'company'
@@ -66,13 +72,15 @@ export type LedgerEntry = {
   detail: string
   note: string | null
   hasReceipt: boolean
+  /** Loaded by a migration (seed_key) — locked for good (PR-33). */
+  imported: boolean
   voidedAt: string | null
   voidReason: string | null
   createdAt: string
 }
 
-export type LedgerSettings = { splitOn: boolean; aleePct: number; mohsinPct: number; deductOwed: boolean }
-export const DEFAULT_SETTINGS: LedgerSettings = { splitOn: false, aleePct: 50, mohsinPct: 50, deductOwed: false }
+export type LedgerSettings = { splitOn: boolean; aleePct: number; mohsinPct: number; deductDue: boolean }
+export const DEFAULT_SETTINGS: LedgerSettings = { splitOn: false, aleePct: 50, mohsinPct: 50, deductDue: false }
 
 // ------------------------------------------------------------------ words
 
@@ -127,7 +135,49 @@ export function partiesLine(e: Pick<LedgerEntry, 'kind' | 'paidBy' | 'forParty'>
   }
 }
 
-export const isLocked = (date: string): boolean => date < LEDGER_OPEN_FROM
+// ------------------------------------------------------------------ closed years
+
+export const yearOf = (day: string): number => Number(day.slice(0, 4))
+
+/** Closed: before LEDGER_FIRST_OPEN_YEAR, or closed by the Owner. */
+export function yearClosed(year: number, closedYears: readonly number[]): boolean {
+  return year < LEDGER_FIRST_OPEN_YEAR || closedYears.includes(year)
+}
+
+/** The year the "Close <year>" button offers: the one after the last closed. */
+export function nextYearToClose(closedYears: readonly number[]): number {
+  return Math.max(LEDGER_FIRST_OPEN_YEAR - 1, ...closedYears) + 1
+}
+
+/** A year can be closed only once it has begun (and only the next in order). */
+export function closeYearProblem(year: number, closedYears: readonly number[], todayDay: string): string | null {
+  const next = nextYearToClose(closedYears)
+  if (year !== next) return `Years close in order: the next year to close is ${next}.`
+  if (yearOf(todayDay) < year) return `${year} can be closed once it has begun.`
+  return null
+}
+
+export const CLOSE_YEAR_WARNING = (year: number) =>
+  `After closing, no ${year} entry can be added, changed or voided. This cannot be undone.`
+
+/** First day of the first open year (the date field's minimum). */
+export function firstOpenDay(closedYears: readonly number[]): string {
+  return `${nextYearToClose(closedYears)}-01-01`
+}
+
+export type LockReason = 'imported' | 'closed'
+
+/** Why an entry can no longer be changed or voided; null when it can. */
+export function entryLock(e: Pick<LedgerEntry, 'date' | 'imported'>, closedYears: readonly number[]): LockReason | null {
+  if (e.imported) return 'imported'
+  if (yearClosed(yearOf(e.date), closedYears)) return 'closed'
+  return null
+}
+
+export const LOCK_TEXT: Record<LockReason, string> = {
+  imported: 'Imported entries are locked. They can be viewed and downloaded, never changed or voided.',
+  closed: 'Entries dated in a closed year are locked. They can be viewed and downloaded, never changed or voided.',
+}
 
 // ------------------------------------------------------------------ validation
 
@@ -152,9 +202,11 @@ export function validDay(s: string): boolean {
 
 /** Why an entry cannot be saved, in plain words; null when it is fine. The
  *  database checks the same shape (partner_ledger_kind_shape) and the lock. */
-export function entryProblem(e: EntryInput, categories: ReadonlySet<string>): string | null {
+export function entryProblem(e: EntryInput, categories: ReadonlySet<string>, closedYears: readonly number[]): string | null {
   if (!validDay(e.date)) return 'Choose a date.'
-  if (isLocked(e.date)) return 'Entries before 1 January 2027 are locked. New entries start on 1 January 2027.'
+  if (yearClosed(yearOf(e.date), closedYears)) {
+    return `${yearOf(e.date)} is closed: no entry dated in it can be added or changed. Choose a date from ${dayLabel(firstOpenDay(closedYears))}.`
+  }
   if (!Number.isInteger(e.amount) || e.amount <= 0) return 'Enter the amount in whole rupees, more than 0.'
   if (e.amount > MAX_ENTRY_PKR) return 'That amount is too large. Check the number.'
   if (!LEDGER_KINDS.includes(e.kind)) return 'Choose the type of entry.'
@@ -286,26 +338,33 @@ export function investmentOf(entries: LedgerEntry[], p: Partner): number {
   )
 }
 
-/** Owed, netted: > 0 Mohsin owes Alee, < 0 Alee owes Mohsin. */
-export function owedNet(entries: LedgerEntry[]): number {
+/** Due, netted: > 0 due to Alee from Mohsin, < 0 due to Mohsin from Alee. */
+export function dueNet(entries: LedgerEntry[]): number {
   let n = 0
   for (const e of entries) {
-    if (e.kind === 'personal') n += e.paidBy === 'alee' ? e.amount : -e.amount // paid for the other: the other owes
-    else if (e.kind === 'repayment') n += e.paidBy === 'mohsin' ? -e.amount : e.amount // repaying lowers what the payer owes
+    if (e.kind === 'personal') n += e.paidBy === 'alee' ? e.amount : -e.amount // paid for the other: now due from the other
+    else if (e.kind === 'repayment') n += e.paidBy === 'mohsin' ? -e.amount : e.amount // a repayment reduces what is due from the payer
   }
   return n
 }
 
-export type Owed = { debtor: Partner; creditor: Partner; amount: number } | null
+/** from = the partner the amount is due from, to = the partner it is due to. */
+export type Due = { from: Partner; to: Partner; amount: number } | null
 
-export function owedOf(net: number): Owed {
-  if (net > 0) return { debtor: 'mohsin', creditor: 'alee', amount: net }
-  if (net < 0) return { debtor: 'alee', creditor: 'mohsin', amount: -net }
+export function dueOf(net: number): Due {
+  if (net > 0) return { from: 'mohsin', to: 'alee', amount: net }
+  if (net < 0) return { from: 'alee', to: 'mohsin', amount: -net }
   return null
 }
 
-export function owedLine(o: Owed): string {
-  return o ? `${PARTY_SHORT[o.debtor]} owes ${PARTY_SHORT[o.creditor]} ${rs(o.amount)}` : 'Nothing owed'
+/** "Due to Alee from Mohsin: Rs 40,750" · "Nothing due". */
+export function dueLine(d: Due): string {
+  return d ? `Due to ${PARTY_SHORT[d.to]} from ${PARTY_SHORT[d.from]}: ${rs(d.amount)}` : 'Nothing due'
+}
+
+/** What is due to each partner (0 for the side that has nothing due to it). */
+export function dueTo(d: Due): Record<Partner, number> {
+  return { alee: d && d.to === 'alee' ? d.amount : 0, mohsin: d && d.to === 'mohsin' ? d.amount : 0 }
 }
 
 /** Transfers, net: money into the company account − money out of it. */
@@ -327,9 +386,13 @@ export type LedgerTotals = {
   share: Record<Partner, string>
   /** Investment added inside the period. */
   periodInvestment: Record<Partner, number>
-  owed: Owed
-  /** Owed change inside the period (> 0 towards "Mohsin owes Alee"). */
-  periodOwedNet: number
+  due: Due
+  /** Cumulative: what is due to each partner (personal amounts − repayments, netted). */
+  dueTo: Record<Partner, number>
+  /** Cumulative: due to the partner + their investment (PR-33 "Total of …'s money"). */
+  partnerTotal: Record<Partner, number>
+  /** Due change inside the period (> 0 towards "Due to Alee from Mohsin"). */
+  periodDueNet: number
   transfersNet: number
   /** One row per month of the period. */
   months: MonthRow[]
@@ -355,6 +418,8 @@ export function ledgerTotals(entries: LedgerEntry[], period: LedgerPeriod): Ledg
 
   const investment = { alee: investmentOf(upTo, 'alee'), mohsin: investmentOf(upTo, 'mohsin') }
   const investmentTotal = investment.alee + investment.mohsin
+  const due = dueOf(dueNet(upTo))
+  const dueToP = dueTo(due)
 
   const months = monthsIn(period.from, period.to).map((month) => {
     const rows = expenses.filter((e) => e.date.slice(0, 7) === month)
@@ -371,8 +436,10 @@ export function ledgerTotals(entries: LedgerEntry[], period: LedgerPeriod): Ledg
     investmentTotal,
     share: { alee: pct(investment.alee, investmentTotal), mohsin: pct(investment.mohsin, investmentTotal) },
     periodInvestment: { alee: investmentOf(inP, 'alee'), mohsin: investmentOf(inP, 'mohsin') },
-    owed: owedOf(owedNet(upTo)),
-    periodOwedNet: owedNet(inP),
+    due,
+    dueTo: dueToP,
+    partnerTotal: { alee: dueToP.alee + investment.alee, mohsin: dueToP.mohsin + investment.mohsin },
+    periodDueNet: dueNet(inP),
     transfersNet: transfersNet(inP),
     months,
     monthCategories: byCategory.map((c) => c.category),
@@ -397,7 +464,7 @@ export function monthGroups(list: LedgerEntry[]): { month: string; entries: Ledg
 
 // ------------------------------------------------------------------ profit split
 
-export type PartnerShare = { share: number; owedDeducted: number; afterOwed: number }
+export type PartnerShare = { share: number; dueDeducted: number; afterDue: number }
 export type ProfitSplit = {
   earned: number
   expenses: number
@@ -407,12 +474,12 @@ export type ProfitSplit = {
   pct: Record<Partner, number>
   /** 0 each on a loss — no share is paid out from a loss. */
   shares: Record<Partner, PartnerShare>
-  deductOwed: boolean
+  deductDue: boolean
 }
 
 /** The profit-split section (shown only when the Owner's switch is on). The
  *  money earned comes from lib/counts revenueFor (the Finance counted rule). */
-export function profitSplit(input: { earned: number; expenses: number; settings: LedgerSettings; owed: Owed }): ProfitSplit {
+export function profitSplit(input: { earned: number; expenses: number; settings: LedgerSettings; due: Due }): ProfitSplit {
   const profit = input.earned - input.expenses
   const loss = profit < 0
   const pctOf = { alee: input.settings.aleePct, mohsin: input.settings.mohsinPct }
@@ -420,11 +487,11 @@ export function profitSplit(input: { earned: number; expenses: number; settings:
   base.mohsin = loss ? 0 : profit - base.alee // the two shares always add up to the profit
   const shares = {} as Record<Partner, PartnerShare>
   for (const p of PARTNERS) {
-    const owes = input.settings.deductOwed && input.owed && input.owed.debtor === p ? input.owed.amount : 0
-    const ded = Math.min(base[p], owes)
-    shares[p] = { share: base[p], owedDeducted: ded, afterOwed: base[p] - ded }
+    const dueFromP = input.settings.deductDue && input.due && input.due.from === p ? input.due.amount : 0
+    const ded = Math.min(base[p], dueFromP)
+    shares[p] = { share: base[p], dueDeducted: ded, afterDue: base[p] - ded }
   }
-  return { earned: input.earned, expenses: input.expenses, profit, loss, pct: pctOf, shares, deductOwed: input.settings.deductOwed }
+  return { earned: input.earned, expenses: input.expenses, profit, loss, pct: pctOf, shares, deductDue: input.settings.deductDue }
 }
 
 export function settingsProblem(s: LedgerSettings): string | null {
@@ -460,6 +527,15 @@ export function ledgerCsv(t: LedgerTotals): string {
     e.voidedAt ? 'Voided' : 'Counted',
     e.voidReason ?? '',
   ]
-  const lines = [CSV_HEAD, ...t.business.map((e) => row('Business', e)), ...t.side.map((e) => row('Personal & transfers', e)), ...t.voided.map((e) => row('Voided', e))]
+  const sumRow = (detail: string, amount: number, note = '') => ['Summary', t.period.to, detail, '', '', '', '', amount, note, '', '', '']
+  const summary = [
+    sumRow(`Business spending (${t.period.label})`, t.spending),
+    ...PARTNERS.flatMap((p) => [
+      sumRow(`Due to ${PARTY_NAME[p]}`, t.dueTo[p], `Cumulative to ${t.period.to}`),
+      sumRow(`${PARTY_NAME[p]}'s investment in TutorMint`, t.investment[p], `Share ${t.share[p]}; cumulative to ${t.period.to}`),
+      sumRow(`Total of ${PARTY_NAME[p]}'s money (due + investment)`, t.partnerTotal[p], `Cumulative to ${t.period.to}`),
+    ]),
+  ]
+  const lines = [CSV_HEAD, ...summary, ...t.business.map((e) => row('Business', e)), ...t.side.map((e) => row('Personal & transfers', e)), ...t.voided.map((e) => row('Voided', e))]
   return '﻿' + lines.map((l) => l.map(cell).join(',')).join('\r\n') + '\r\n'
 }

@@ -127,6 +127,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   'ledger.receipt': "Attached a receipt to a Partners' ledger entry",
   'ledger.category_add': "Added a Partners' ledger expense category",
   'ledger.settings': "Changed the Partners' ledger profit split setting",
+  'ledger.close_year': "Closed a year of the Partners' ledger (no reopen)",
   'ledger.dry_run': "Partners' ledger set-up check (nothing changed)",
   'member.name_edit': 'Changed the name',
   'member.whatsapp_edit': 'Changed the WhatsApp number',

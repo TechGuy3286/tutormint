@@ -31,14 +31,16 @@ export type LedgerReport = {
   split: ProfitSplit | null
   /** Every entry's date range on record (for the period picker). */
   firstDay: string | null
+  /** The years the Owner has closed (PR-33); every year before 2026 is closed by rule. */
+  closedYears: number[]
 }
 
 export async function buildLedgerReport(period: LedgerPeriod): Promise<LedgerReport> {
-  const { entries, categories, settings } = await loadLedger()
+  const { entries, categories, settings, closedYears } = await loadLedger()
   const totals = ledgerTotals(entries, period)
   const split = settings.splitOn
-    ? profitSplit({ earned: Math.round(await revenueFor(period.from, period.to)), expenses: totals.spending, settings, owed: totals.owed })
+    ? profitSplit({ earned: Math.round(await revenueFor(period.from, period.to)), expenses: totals.spending, settings, due: totals.due })
     : null
   const firstDay = entries.length ? entries.map((e) => e.date).sort()[0] : null
-  return { totals, settings, categories, split, firstDay }
+  return { totals, settings, categories, split, firstDay, closedYears }
 }

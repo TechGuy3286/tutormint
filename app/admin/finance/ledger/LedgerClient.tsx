@@ -1,8 +1,8 @@
 'use client'
 
 // Partners' ledger (PR-32) — the browser half: the period picker, Add / Edit
-// entry, Void (with a reason), receipt upload, the profit-split setting and
-// "Add a category". STRICTLY the single Owner: the page is never served to
+// entry, Void (with a reason), receipt upload, the profit-split setting,
+// "Add a category" and (PR-33) "Close <year>". STRICTLY the single Owner: the page is never served to
 // anyone else, and every route refuses anyone else (403) as well.
 //
 // The rules are lib/ledgerCore's (entryProblem, settingsProblem) — the same
@@ -10,17 +10,19 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { FileText, Pencil, Plus, Upload, XCircle } from 'lucide-react'
+import { FileText, Lock, Pencil, Plus, Upload, XCircle } from 'lucide-react'
 
 import { adminFetch } from '@/components/admin/adminFetch'
 import { useToast } from '@/components/ui/Toast'
+import { useConfirm } from '@/components/ui/ConfirmDialog'
 import { RECEIPT_ACCEPT } from '@/lib/payments/receiptCore'
 import {
+  CLOSE_YEAR_WARNING,
   KIND_LABEL,
   LEDGER_KINDS,
-  LEDGER_OPEN_FROM,
   PARTY_NAME,
   entryProblem,
+  firstOpenDay,
   periodQuery,
   settingsProblem,
   type EntryInput,
@@ -147,7 +149,7 @@ const PAID_BY: Record<LedgerKind, Party[]> = {
 
 const FOR_LABEL: Partial<Record<LedgerKind, string>> = {
   contribution_returned: 'Returned to',
-  personal: 'Paid for (now owes it)',
+  personal: 'Paid for (the amount is now due from them)',
   repayment: 'Repaid to',
   transfer: 'To',
 }
@@ -166,7 +168,7 @@ function shape(kind: LedgerKind, paidBy: Party, forParty: Party | null): { paidB
   return { paidBy: pb, forParty: opts.length === 0 ? null : forParty && opts.includes(forParty) ? forParty : opts[0] }
 }
 
-function EntryForm({ initial, categories, onDone, id }: { initial: EntryInput; categories: string[]; onDone: () => void; id?: string }) {
+function EntryForm({ initial, categories, closedYears, onDone, id }: { initial: EntryInput; categories: string[]; closedYears: number[]; onDone: () => void; id?: string }) {
   const router = useRouter()
   const toast = useToast()
   const [v, setV] = useState<EntryInput>(initial)
@@ -176,7 +178,7 @@ function EntryForm({ initial, categories, onDone, id }: { initial: EntryInput; c
   const [error, setError] = useState<string | null>(null)
 
   const entry: EntryInput = { ...v, amount: /^\d+$/.test(amount.replace(/,/g, '')) ? Number(amount.replace(/,/g, '')) : NaN }
-  const problem = entryProblem(entry, new Set(categories))
+  const problem = entryProblem(entry, new Set(categories), closedYears)
 
   const setKind = (kind: LedgerKind) => setV((x) => ({ ...x, kind, category: kind === 'expense' ? x.category : null, ...shape(kind, x.paidBy, x.forParty) }))
   const setPaidBy = (paidBy: Party) => setV((x) => ({ ...x, ...shape(x.kind, paidBy, x.forParty) }))
@@ -216,7 +218,7 @@ function EntryForm({ initial, categories, onDone, id }: { initial: EntryInput; c
     <div className="grid grid-cols-1 gap-3 rounded-xl border border-gray-200 bg-tm-bg p-3 sm:grid-cols-2" data-ledger-form="">
       <label className={label}>
         <span>Date</span>
-        <input type="date" min={LEDGER_OPEN_FROM} className={input} value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} />
+        <input type="date" min={firstOpenDay(closedYears)} className={input} value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} />
       </label>
       <label className={label}>
         <span>Amount (Rs, whole rupees)</span>
@@ -296,29 +298,59 @@ function EntryForm({ initial, categories, onDone, id }: { initial: EntryInput; c
   )
 }
 
-export function AddEntry({ categories, canAdd }: { categories: string[]; canAdd: boolean }) {
+/** Always shown at the top of the page (PR-33); the date field refuses closed years. */
+export function AddEntry({ categories, closedYears, defaultDay }: { categories: string[]; closedYears: number[]; defaultDay: string }) {
   const [open, setOpen] = useState(false)
-  if (!canAdd) {
-    return <p className="text-[11px] text-gray-600">New entries can be added from 1 January 2027. 2026 is locked.</p>
-  }
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className={`${btn} bg-tm-navy text-white`}>
-        <Plus aria-hidden size={14} /> Add entry
-      </button>
+      <div data-ledger-add="">
+        <button type="button" onClick={() => setOpen(true)} className={`${btn} bg-tm-navy text-white`}>
+          <Plus aria-hidden size={14} /> Add entry
+        </button>
+      </div>
     )
   }
-  const blank: EntryInput = { date: '', amount: 0, kind: 'expense', category: null, paidBy: 'alee', forParty: null, detail: '', note: null }
+  const blank: EntryInput = { date: defaultDay, amount: 0, kind: 'expense', category: null, paidBy: 'alee', forParty: null, detail: '', note: null }
   return (
-    <div className="w-full">
-      <EntryForm initial={blank} categories={categories} onDone={() => setOpen(false)} />
+    <div className="w-full" data-ledger-add="">
+      <EntryForm initial={blank} categories={categories} closedYears={closedYears} onDone={() => setOpen(false)} />
+    </div>
+  )
+}
+
+/** "Close <year>" (PR-33): asks first, then locks the whole year for good. No reopen. */
+export function CloseYear({ year, blocked }: { year: number; blocked: string | null }) {
+  const router = useRouter()
+  const toast = useToast()
+  const confirm = useConfirm()
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    const yes = await confirm({ title: `Close ${year}?`, body: CLOSE_YEAR_WARNING(year), confirmLabel: `Close ${year}` })
+    if (!yes) return
+    setBusy(true)
+    const { ok, data } = await adminFetch<{ error?: string }>('/api/admin/ledger/close-year', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ year }),
+    })
+    setBusy(false)
+    if (!ok) return toast.error(data?.error ?? 'That did not save. Please try again.')
+    toast.success(`${year} is closed.`)
+    router.refresh()
+  }
+  return (
+    <div className="space-y-1" data-ledger-close-year={year}>
+      <button type="button" disabled={busy || !!blocked} onClick={() => void run()} className={`${btn} border border-tm-red bg-white text-tm-red disabled:opacity-60`}>
+        <Lock aria-hidden size={14} /> {busy ? 'Closing…' : `Close ${year}`}
+      </button>
+      {blocked && <p className="text-[11px] text-gray-600">{blocked}</p>}
     </div>
   )
 }
 
 // ------------------------------------------------------------------ row actions
 
-export function EntryActions({ entry, categories }: { entry: LedgerEntry; categories: string[]; today: string }) {
+export function EntryActions({ entry, categories, closedYears }: { entry: LedgerEntry; categories: string[]; closedYears: number[] }) {
   const router = useRouter()
   const toast = useToast()
   const [mode, setMode] = useState<'none' | 'edit' | 'void'>('none')
@@ -385,6 +417,7 @@ export function EntryActions({ entry, categories }: { entry: LedgerEntry; catego
           <EntryForm
             id={entry.id}
             categories={categories}
+            closedYears={closedYears}
             initial={{ date: entry.date, amount: entry.amount, kind: entry.kind, category: entry.category, paidBy: entry.paidBy, forParty: entry.forParty, detail: entry.detail, note: entry.note }}
             onDone={() => setMode('none')}
           />
@@ -443,8 +476,8 @@ export function SplitSettings({ initial }: { initial: LedgerSettings }) {
         {pctInput('mohsinPct', 'Mohsin')}
       </div>
       <label className="flex min-h-[44px] items-center gap-2 text-xs font-bold text-slate-700">
-        <input type="checkbox" className="h-5 w-5" checked={s.deductOwed} onChange={(e) => setS({ ...s, deductOwed: e.target.checked })} />
-        Deduct amounts owed from the partner&apos;s profit share
+        <input type="checkbox" className="h-5 w-5" checked={s.deductDue} onChange={(e) => setS({ ...s, deductDue: e.target.checked })} />
+        Deduct amount due from the partner&apos;s profit share
       </label>
       {problem && <p className="text-xs font-bold text-tm-red">{problem}</p>}
       <button type="button" disabled={busy || !changed || !!problem} onClick={() => void save()} className={`${btn} bg-tm-navy text-white disabled:opacity-60`}>

@@ -5,19 +5,23 @@ import { pkDayKey } from '@/lib/datetime'
 import { buildLedgerReport } from '@/lib/ledgerReport'
 import {
   KIND_LABEL,
-  LEDGER_OPEN_FROM,
+  LOCK_TEXT,
+  PARTNERS,
   PARTY_SHORT,
+  closeYearProblem,
+  dueLine,
   entryDateLabel,
-  isLocked,
+  entryLock,
+  firstOpenDay,
   monthLabel,
-  owedLine,
+  nextYearToClose,
   parsePeriod,
   partiesLine,
   periodQuery,
   rs,
   type LedgerEntry,
 } from '@/lib/ledgerCore'
-import { AddEntry, CategoryAdder, EntryActions, PeriodPicker, SplitSettings } from './LedgerClient'
+import { AddEntry, CategoryAdder, CloseYear, EntryActions, PeriodPicker, SplitSettings } from './LedgerClient'
 
 // Admin → Marketplace → Finance → Partners' ledger (PR-32). STRICTLY the single
 // Owner: every other role — the Project Managers included — never sees the
@@ -25,8 +29,9 @@ import { AddEntry, CategoryAdder, EntryActions, PeriodPicker, SplitSettings } fr
 // database lets nobody else read the tables (migration 255).
 //
 // Every figure comes from lib/ledgerCore (one helper; `npm run check:ledger`
-// recomputes each from the raw entries). Entries dated before 1 Jan 2027 are
-// locked: view and download only.
+// recomputes each from the raw entries). Closed years and imported entries are
+// locked: view and download only (PR-33 — a year is open until the Owner
+// presses "Close <year>").
 
 export const dynamic = 'force-dynamic'
 
@@ -42,20 +47,22 @@ export default async function PartnersLedgerPage({
   await requireOwnerOnly()
   const today = pkDayKey(new Date())
   const period = parsePeriod(await searchParams, today)
-  const { totals: t, settings, categories, split, firstDay } = await buildLedgerReport(period)
+  const { totals: t, settings, categories, split, firstDay, closedYears } = await buildLedgerReport(period)
   const q = periodQuery(period)
-  const canAdd = today >= LEDGER_OPEN_FROM
+  const minDay = firstOpenDay(closedYears)
+  const defaultDay = today >= minDay ? today : minDay
+  const toClose = nextYearToClose(closedYears)
 
-  const periodOwed = t.periodOwedNet
-  const periodOwedText = periodOwed === 0 ? 'No change this period' : periodOwed > 0 ? `+${rs(periodOwed)} towards Mohsin owing Alee` : `+${rs(-periodOwed)} towards Alee owing Mohsin`
+  const periodDue = t.periodDueNet
+  const periodDueText = periodDue === 0 ? 'No change this period' : periodDue > 0 ? `+${rs(periodDue)} due to Alee this period` : `+${rs(-periodDue)} due to Mohsin this period`
 
   return (
     <div className="mx-auto max-w-5xl space-y-5" data-partners-ledger="">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-2xl space-y-1">
           <p className="text-xs text-gray-600">
-            Business spending, what each partner has put in, and what one partner owes the other. Only you can see this
-            page. Entries before 1 January 2027 are locked: they can be viewed and downloaded, never changed.
+            Business spending, what each partner has put in, and the amount due between the partners. Only you can see
+            this page. Imported entries and closed years are locked: they can be viewed and downloaded, never changed.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -74,33 +81,48 @@ export default async function PartnersLedgerPage({
         </div>
       </header>
 
+      {/* Always at the top, whatever period is chosen (PR-33). */}
+      <AddEntry categories={categories} closedYears={closedYears} defaultDay={defaultDay} />
+
       <PeriodPicker period={period} today={today} firstDay={firstDay} />
 
-      {/* Summary cards */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Summary">
+      {/* Summary: business spending, then one row of three cards per partner (PR-33). */}
+      <section className="space-y-3" aria-label="Summary">
         <div className={card}>
           <p className="text-[11px] font-bold text-gray-600">Business spending · {period.label}</p>
           <p className="text-xl font-black text-tm-navy" data-ledger-spending="">{rs(t.spending)}</p>
           <p className="text-[11px] text-gray-600">{t.business.filter((e) => e.kind === 'expense').length} expenses this period</p>
         </div>
-        {(['alee', 'mohsin'] as const).map((p) => (
-          <div key={p} className={card}>
-            <p className="text-[11px] font-bold text-gray-600">{PARTY_SHORT[p]} · investment</p>
-            <p className="text-xl font-black text-tm-navy" data-ledger-investment={p}>{rs(t.investment[p])}</p>
-            <p className="text-[11px] text-gray-600">
-              Share {t.share[p]} · {t.periodInvestment[p] === 0 ? 'no change this period' : `${t.periodInvestment[p] > 0 ? '+' : ''}${rs(t.periodInvestment[p])} this period`}
-            </p>
+        {PARTNERS.map((p) => (
+          <div key={p} className="space-y-2" data-ledger-partner={p}>
+            <h2 className="text-xs font-black text-tm-navy">{PARTY_SHORT[p]}</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className={card}>
+                <p className="text-[11px] font-bold text-gray-600">Due to {PARTY_SHORT[p]}</p>
+                <p className="text-xl font-black text-tm-navy" data-ledger-due={p}>{rs(t.dueTo[p])}</p>
+                <p className="text-[11px] text-gray-600">Personal amounts minus repayments</p>
+              </div>
+              <div className={card}>
+                <p className="text-[11px] font-bold text-gray-600">{PARTY_SHORT[p]}&apos;s investment in TutorMint</p>
+                <p className="text-xl font-black text-tm-navy" data-ledger-investment={p}>{rs(t.investment[p])}</p>
+                <p className="text-[11px] text-gray-600">
+                  Share {t.share[p]} · {t.periodInvestment[p] === 0 ? 'no change this period' : `${t.periodInvestment[p] > 0 ? '+' : ''}${rs(t.periodInvestment[p])} this period`}
+                </p>
+              </div>
+              <div className={card}>
+                <p className="text-[11px] font-bold text-gray-600">Total of {PARTY_SHORT[p]}&apos;s money (due + investment)</p>
+                <p className="text-xl font-black text-tm-navy" data-ledger-total={p}>{rs(t.partnerTotal[p])}</p>
+                <p className="text-[11px] text-gray-600">
+                  {rs(t.dueTo[p])} + {rs(t.investment[p])}
+                </p>
+              </div>
+            </div>
           </div>
         ))}
-        <div className={card}>
-          <p className="text-[11px] font-bold text-gray-600">Amount owed</p>
-          <p className="text-xl font-black text-tm-red" data-ledger-owed="">{owedLine(t.owed)}</p>
-          <p className="text-[11px] text-gray-600">{periodOwedText}</p>
-        </div>
       </section>
-      <p className="-mt-2 text-[11px] text-gray-600">
-        Investment and amount owed count every entry from the first one up to {monthOrDay(period.to)}. Spending is this period only.
-        Transfers this period, net: {rs(t.transfersNet)}.
+      <p className="-mt-2 text-[11px] text-gray-600" data-ledger-due-line="">
+        {dueLine(t.due)} · {periodDueText}. Due, investment and totals count every entry from the first one up to {monthOrDay(period.to)}.
+        Spending is this period only. Transfers this period, net: {rs(t.transfersNet)}.
       </p>
 
       {/* Profit split (Owner's switch) */}
@@ -128,8 +150,8 @@ export default async function PartnersLedgerPage({
               {(['alee', 'mohsin'] as const).map((p) => (
                 <li key={p}>
                   <span className="font-bold">{PARTY_SHORT[p]}</span> ({split.pct[p]}%): {rs(split.shares[p].share)}
-                  {split.deductOwed && split.shares[p].owedDeducted > 0 && (
-                    <> · after what {PARTY_SHORT[p]} owes ({rs(split.shares[p].owedDeducted)} deducted): <span className="font-bold">{rs(split.shares[p].afterOwed)}</span></>
+                  {split.deductDue && split.shares[p].dueDeducted > 0 && (
+                    <> · after the amount due from {PARTY_SHORT[p]} ({rs(split.shares[p].dueDeducted)} deducted): <span className="font-bold">{rs(split.shares[p].afterDue)}</span></>
                   )}
                 </li>
               ))}
@@ -143,7 +165,7 @@ export default async function PartnersLedgerPage({
       <section className={card} aria-label="Spending by category">
         <h2 className="text-sm font-black text-tm-navy">Spending by category</h2>
         {t.byCategory.length === 0 ? (
-          <p className="text-xs text-gray-600">No business spending in this period. Choose another period above{canAdd ? ' or add an entry below' : ''}.</p>
+          <p className="text-xs text-gray-600">No business spending in this period. Choose another period above, or press Add entry.</p>
         ) : (
           <ul className="space-y-2">
             {t.byCategory.map((c) => (
@@ -200,18 +222,15 @@ export default async function PartnersLedgerPage({
 
       {/* Entries */}
       <section className={card} aria-label="Business entries">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-black text-tm-navy">Business entries · {period.label}</h2>
-          <AddEntry categories={categories} canAdd={canAdd} />
-        </div>
-        <EntryTable entries={t.business} categories={categories} today={today} />
-        {t.business.length === 0 && <p className="text-xs text-gray-600">No business entries in this period. Choose another period above.</p>}
+        <h2 className="text-sm font-black text-tm-navy">Business entries · {period.label}</h2>
+        <EntryTable entries={t.business} categories={categories} closedYears={closedYears} />
+        {t.business.length === 0 && <p className="text-xs text-gray-600">No business entries in this period. Choose another period above, or press Add entry.</p>}
       </section>
 
       <section className={card} aria-label="Personal amounts, repayments and transfers">
         <h2 className="text-sm font-black text-tm-navy">Personal amounts, repayments and transfers</h2>
         <p className="text-[11px] text-gray-600">Kept apart so the business totals stay clean. None of these is business spending.</p>
-        <EntryTable entries={t.side} categories={categories} today={today} />
+        <EntryTable entries={t.side} categories={categories} closedYears={closedYears} />
         {t.side.length === 0 && <p className="text-xs text-gray-600">None in this period.</p>}
       </section>
 
@@ -231,6 +250,16 @@ export default async function PartnersLedgerPage({
         </section>
       )}
 
+      {/* Year closing (PR-33) */}
+      <section className={card} aria-label="Close a year">
+        <h2 className="text-sm font-black text-tm-navy">Close a year</h2>
+        <p className="text-[11px] text-gray-600">
+          {closedYears.length ? `Closed: ${closedYears.join(', ')} (and every year before 2026). ` : 'Every year before 2026 is closed. '}
+          A year stays open until you close it. Closing locks every entry dated in it for good.
+        </p>
+        <CloseYear year={toClose} blocked={closeYearProblem(toClose, closedYears, today)} />
+      </section>
+
       {/* Owner settings */}
       <section className={card} aria-label="Settings">
         <h2 className="text-sm font-black text-tm-navy">Settings</h2>
@@ -246,7 +275,7 @@ function monthOrDay(day: string): string {
   return `${d} ${monthLabel(`${y}-${String(m).padStart(2, '0')}`)}`
 }
 
-function EntryTable({ entries, categories, today }: { entries: LedgerEntry[]; categories: string[]; today: string }) {
+function EntryTable({ entries, categories, closedYears }: { entries: LedgerEntry[]; categories: string[]; closedYears: number[] }) {
   if (entries.length === 0) return null
   return (
     <div className="overflow-x-auto">
@@ -265,7 +294,9 @@ function EntryTable({ entries, categories, today }: { entries: LedgerEntry[]; ca
           </tr>
         </thead>
         <tbody>
-          {entries.map((e) => (
+          {entries.map((e) => {
+            const lock = entryLock(e, closedYears)
+            return (
             <tr key={e.id} className="border-b border-gray-100 align-top even:bg-tm-bg" data-ledger-entry={e.id}>
               <td className={`${td} whitespace-nowrap`}>
                 {entryDateLabel(e)}
@@ -280,19 +311,20 @@ function EntryTable({ entries, categories, today }: { entries: LedgerEntry[]; ca
               <td className={td}>{partiesLine(e)}</td>
               <td className={`${td} whitespace-nowrap text-right font-bold`}>{rs(e.amount)}</td>
               <td className={`${td} whitespace-nowrap`}>
-                {isLocked(e.date) ? (
+                {lock ? (
                   <span className="inline-flex items-center gap-2">
                     {e.hasReceipt && <ReceiptLink id={e.id} />}
-                    <span className="inline-flex items-center gap-1 text-[11px] text-gray-600" title="2026 entries are locked">
-                      <Lock aria-hidden size={12} /> Locked
+                    <span className="inline-flex items-center gap-1 text-[11px] text-gray-600" title={LOCK_TEXT[lock]}>
+                      <Lock aria-hidden size={12} /> {lock === 'imported' ? 'Locked (imported)' : 'Locked (year closed)'}
                     </span>
                   </span>
                 ) : (
-                  <EntryActions entry={e} categories={categories} today={today} />
+                  <EntryActions entry={e} categories={categories} closedYears={closedYears} />
                 )}
               </td>
             </tr>
-          ))}
+            )
+          })}
         </tbody>
       </table>
     </div>
