@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server'
 import type { checkAdminRole, AdminActor } from '@/lib/adminAuth'
 import { refuseUnlessOwner } from '@/lib/ownerGuard'
 import { revenueFor } from '@/lib/counts'
-import { loadLedger } from '@/lib/ledger'
+import { loadLedger, type LedgerCategory } from '@/lib/ledger'
 import { ledgerTotals, profitSplit, type LedgerPeriod, type LedgerSettings, type LedgerTotals, type ProfitSplit } from '@/lib/ledgerCore'
 
 // Partners' ledger (PR-32): the Owner gate every ledger route calls, and the
@@ -33,14 +33,16 @@ export type LedgerReport = {
   firstDay: string | null
   /** The years the Owner has closed (PR-33); every year before 2026 is closed by rule. */
   closedYears: number[]
+  /** Every category with its "Counts as infrastructure" tick (PR-34). */
+  categoryRows: LedgerCategory[]
 }
 
 export async function buildLedgerReport(period: LedgerPeriod): Promise<LedgerReport> {
-  const { entries, categories, settings, closedYears } = await loadLedger()
-  const totals = ledgerTotals(entries, period)
+  const { entries, categories, categoryRows, infraCategories, settings, closedYears } = await loadLedger()
+  const totals = ledgerTotals(entries, period, { infraCategories })
   const split = settings.splitOn
     ? profitSplit({ earned: Math.round(await revenueFor(period.from, period.to)), expenses: totals.spending, settings, due: totals.due })
     : null
   const firstDay = entries.length ? entries.map((e) => e.date).sort()[0] : null
-  return { totals, settings, categories, split, firstDay, closedYears }
+  return { totals, settings, categories, split, firstDay, closedYears, categoryRows }
 }

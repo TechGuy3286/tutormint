@@ -19,6 +19,7 @@ import {
   DEFAULT_SETTINGS,
   LOCK_TEXT,
   closeYearProblem,
+  countsAsInfra,
   entryChanges,
   entryLock,
   entryProblem,
@@ -81,24 +82,43 @@ const toInput = (e: LedgerEntry): EntryInput => ({
   note: e.note,
 })
 
-export type LedgerData = { entries: LedgerEntry[]; categories: string[]; settings: LedgerSettings; closedYears: number[] }
+/** A category and its "Counts as infrastructure" tick (PR-34). */
+export type LedgerCategory = { name: string; infrastructure: boolean }
 
-/** Every entry (voided ones too — they stay on record), the categories, the
- *  setting and the years the Owner has closed (PR-33). */
+export type LedgerData = {
+  entries: LedgerEntry[]
+  categories: string[]
+  /** Every category with its tick: the Owner's stored choice, else the code default (PR-34). */
+  categoryRows: LedgerCategory[]
+  /** The ticked ones — what "Monthly infrastructure" counts. */
+  infraCategories: string[]
+  settings: LedgerSettings
+  closedYears: number[]
+}
+
+/** Every entry (voided ones too — they stay on record), the categories with
+ *  their infrastructure tick, the setting and the years the Owner has closed
+ *  (PR-33). */
 export async function loadLedger(): Promise<LedgerData> {
   const admin = createAdminClient()
-  if (!admin) return { entries: [], categories: [], settings: DEFAULT_SETTINGS, closedYears: [] }
+  if (!admin) return { entries: [], categories: [], categoryRows: [], infraCategories: [], settings: DEFAULT_SETTINGS, closedYears: [] }
   const [rows, { data: cats }, { data: s }, { data: closed, error: closedErr }] = await Promise.all([
     pageAll<Row>((f, t) => admin.from('partner_ledger_entries').select(COLS).order('entry_date').order('created_at').order('seed_key', { nullsFirst: false }).order('id').range(f, t)),
-    admin.from('partner_ledger_categories').select('name, sort').order('sort').order('name'),
+    admin.from('partner_ledger_categories').select('name, sort, infrastructure').order('sort').order('name'),
     admin.from('partner_ledger_settings').select('split_on, alee_pct, mohsin_pct, deduct_due').eq('id', true).maybeSingle(),
     admin.from('partner_ledger_closed_years').select('year').order('year'),
   ])
   // A closed-years read that fails must never open a year: refuse every write.
   if (closedErr) throw new Error('ledger closed years unreadable')
+  const categoryRows: LedgerCategory[] = (cats ?? []).map((c) => ({
+    name: c.name as string,
+    infrastructure: countsAsInfra(c.name as string, (c as { infrastructure?: boolean | null }).infrastructure),
+  }))
   return {
     entries: rows.map(toEntry),
-    categories: (cats ?? []).map((c) => c.name as string),
+    categories: categoryRows.map((c) => c.name),
+    categoryRows,
+    infraCategories: categoryRows.filter((c) => c.infrastructure).map((c) => c.name),
     settings: s
       ? { splitOn: !!s.split_on, aleePct: Number(s.alee_pct), mohsinPct: Number(s.mohsin_pct), deductDue: !!s.deduct_due }
       : DEFAULT_SETTINGS,
@@ -220,6 +240,33 @@ export async function addCategory(actor: AdminActor, name: string): Promise<Resu
   const { error } = await admin.from('partner_ledger_categories').insert({ name: n, sort: 500, created_by: actor.id })
   if (error) return { ok: false, status: 400, error: NOT_WORKING }
   await logAdminAction({ actorId: actor.id, actorRole: actor.adminRole, actorEmail: actor.email, action: 'ledger.category_add', targetType: 'ledger_category', targetId: n, detail: { name: n } })
+  return { ok: true }
+}
+
+/** "Counts as infrastructure" (PR-34): the Owner ticks or unticks one
+ *  category. Stored true/false (NULL was the code default); audited
+ *  ledger.category_infrastructure, from → to. No entry is touched. */
+export async function setCategoryInfra(actor: AdminActor, name: string, on: boolean): Promise<Result> {
+  const admin = createAdminClient()
+  if (!admin) return { ok: false, status: 503, error: NOT_WORKING }
+  const { categoryRows } = await loadLedger()
+  const row = categoryRows.find((c) => c.name === name)
+  if (!row) return { ok: false, status: 404, error: 'That category was not found.' }
+  if (row.infrastructure === on) return { ok: true }
+  const { error } = await admin
+    .from('partner_ledger_categories')
+    .update({ infrastructure: on, infrastructure_updated_at: new Date().toISOString(), infrastructure_updated_by: actor.id })
+    .eq('name', name)
+  if (error) return { ok: false, status: 400, error: NOT_WORKING }
+  await logAdminAction({
+    actorId: actor.id,
+    actorRole: actor.adminRole,
+    actorEmail: actor.email,
+    action: 'ledger.category_infrastructure',
+    targetType: 'ledger_category',
+    targetId: name,
+    detail: { category: name, changes: { infrastructure: { from: row.infrastructure, to: on } } },
+  })
   return { ok: true }
 }
 

@@ -134,7 +134,8 @@ test('D: the CSV carries the summary rows — spending, then due / investment / 
     "Summary,2026-12-31,Rai Mohsin Raza's investment in TutorMint,,,,,274059,Share 96.8%; cumulative to 2026-12-31,,,",
     "Summary,2026-12-31,Total of Rai Mohsin Raza's money (due + investment),,,,,274059,Cumulative to 2026-12-31,,,",
   ])
-  assert.equal(csv.length, 1 + 7 + 37)
+  // PR-34 adds four summary rows after these (infrastructure + salaries, each with its 3-month average).
+  assert.equal(csv.length, 1 + 7 + 4 + 37)
 })
 
 test('D: the page shows business spending first, then a row of three cards per partner, share under investment', () => {

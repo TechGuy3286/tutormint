@@ -126,6 +126,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   'ledger.void': "Voided a Partners' ledger entry (with a reason)",
   'ledger.receipt': "Attached a receipt to a Partners' ledger entry",
   'ledger.category_add': "Added a Partners' ledger expense category",
+  'ledger.category_infrastructure': "Changed whether a Partners' ledger category counts as infrastructure",
   'ledger.settings': "Changed the Partners' ledger profit split setting",
   'ledger.close_year': "Closed a year of the Partners' ledger (no reopen)",
   'ledger.dry_run': "Partners' ledger set-up check (nothing changed)",

@@ -67,3 +67,52 @@ test('the profit section, the voided appendix and a long list flow onto more pag
   const pdf = await render(many, { p: 'range', from: '2026-01-01', to: '2027-12-31' }, true)
   assert.ok(pages(pdf) >= 3)
 })
+
+test('PR-34: December 2026 draws Monthly infrastructure and Monthly salaries with their 3-month averages, in the theme colours', async () => {
+  const { LEDGER_THEME, LEDGER_DUE_RED } = await import('../lib/ledgerTheme.ts')
+  const dec = ledgerTotals(seed, parsePeriod({ p: 'month', m: '2026-12' }, '2026-12-18'))
+  const doc = buildLedgerPdf(R, { totals: dec, split: null, preparedDay: '2026-12-18' })
+  const text = treeText(doc)
+  for (const w of [
+    'Business spending · December 2026',
+    'Rs 68,687',
+    'Monthly infrastructure · December 2026',
+    'Rs 26,687',
+    'Avg last 3 months: Rs 21,936',
+    'Monthly salaries · December 2026',
+    'Rs 20,000',
+    'Avg last 3 months: Rs 15,000',
+    'Rs 40,750',
+    'Rs 49,750',
+    'Rs 274,059',
+  ]) {
+    assert.ok(text.some((x) => x.includes(w)), w)
+  }
+  // Order: spending, infrastructure, salaries, then Alee's three, then Mohsin's.
+  const at = (w: string) => text.findIndex((x) => x.includes(w))
+  assert.ok(at('Business spending ·') < at('Monthly infrastructure ·'))
+  assert.ok(at('Monthly infrastructure ·') < at('Monthly salaries ·'))
+  assert.ok(at('Monthly salaries ·') < at('Due to Alee'))
+  assert.ok(at('Due to Alee') < at('Due to Mohsin'))
+  // The colours are the theme's literal values (the same the page's classes resolve to).
+  const json = JSON.stringify(doc, (_k, v) => (typeof v === 'function' ? undefined : v))
+  const styles = JSON.stringify(
+    (function walk(n: unknown, out: unknown[] = []): unknown[] {
+      if (!n || typeof n !== 'object') return out
+      if (Array.isArray(n)) {
+        for (const x of n) walk(x, out)
+        return out
+      }
+      const el = n as { type?: unknown; props?: Record<string, unknown> }
+      if (typeof el.type === 'function') return walk((el.type as (p: unknown) => unknown)(el.props ?? {}), out)
+      if (el.props?.style) out.push(el.props.style)
+      return walk(el.props?.children, out)
+    })(doc),
+  )
+  assert.ok(json.length > 0)
+  for (const t of Object.values(LEDGER_THEME)) assert.ok(styles.includes(t.bg), `${t.token} ground drawn`)
+  assert.ok(styles.includes(LEDGER_DUE_RED), 'the Due to Alee figure (above 0) is red')
+  assert.ok(styles.includes('"borderWidth":2'), 'the Total cards carry the bold border')
+  const pdf = await render(seed, { p: 'month', m: '2026-12' })
+  assert.ok(pages(pdf) >= 1)
+})

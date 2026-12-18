@@ -191,7 +191,7 @@ test('C: CSV — same columns, sections, no formula injection, voided in their o
   const csv = ledgerCsv(t)
   const lines = csv.replace(/^﻿/, '').trim().split('\r\n')
   assert.equal(lines[0], 'Section,Date,Detail,Type,Category,Paid by,For,Amount (Rs),Note,Receipt,Status,Void reason')
-  assert.equal(lines.length, 1 + 7 + 33 + 1) // header, PR-33 summary rows, entries, voided
+  assert.equal(lines.length, 1 + 7 + 4 + 33 + 1) // header, PR-33 summary rows, PR-34 infrastructure/salaries rows, entries, voided
   assert.ok(lines.some((l) => l.startsWith('Business,2026-08 (month only),Domain + hosting,Business expense,Domain,Rai Mohsin Raza,,5000')))
   assert.ok(lines.some((l) => l.startsWith('Personal & transfers,2026-09-17,Faysal Bank initial deposit,Transfer,,Alee Sabeer,Company account,15000')))
   assert.ok(lines.some((l) => l.startsWith(`Voided,2026-12-31,"'=HYPERLINK(""x"")"`)))

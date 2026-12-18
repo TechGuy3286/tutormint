@@ -8,11 +8,14 @@ import {
   LOCK_TEXT,
   PARTNERS,
   PARTY_SHORT,
+  SALARY_CATEGORY,
   closeYearProblem,
   dueLine,
   entryDateLabel,
   entryLock,
   firstOpenDay,
+  focusLines,
+  focusTitle,
   monthLabel,
   nextYearToClose,
   parsePeriod,
@@ -21,7 +24,8 @@ import {
   rs,
   type LedgerEntry,
 } from '@/lib/ledgerCore'
-import { AddEntry, CategoryAdder, CloseYear, EntryActions, PeriodPicker, SplitSettings } from './LedgerClient'
+import { LEDGER_DUE_RED_CLASS, LEDGER_MUTED_CLASS, LEDGER_THEME } from '@/lib/ledgerTheme'
+import { AddEntry, CategoryAdder, CloseYear, EntryActions, FocusCard, InfraCategories, PeriodPicker, SplitSettings } from './LedgerClient'
 
 // Admin → Marketplace → Finance → Partners' ledger (PR-32). STRICTLY the single
 // Owner: every other role — the Project Managers included — never sees the
@@ -36,6 +40,8 @@ import { AddEntry, CategoryAdder, CloseYear, EntryActions, PeriodPicker, SplitSe
 export const dynamic = 'force-dynamic'
 
 const card = 'space-y-3 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5'
+// PR-34 summary cards: a tinted ground (lib/ledgerTheme), no border except the Total cards'.
+const tile = 'min-w-0 space-y-1 rounded-2xl p-4 sm:p-5'
 const th = 'p-2 text-left text-[11px] font-bold text-gray-600'
 const td = 'p-2 text-xs text-slate-700'
 
@@ -47,7 +53,7 @@ export default async function PartnersLedgerPage({
   await requireOwnerOnly()
   const today = pkDayKey(new Date())
   const period = parsePeriod(await searchParams, today)
-  const { totals: t, settings, categories, split, firstDay, closedYears } = await buildLedgerReport(period)
+  const { totals: t, settings, categories, split, firstDay, closedYears, categoryRows } = await buildLedgerReport(period)
   const q = periodQuery(period)
   const minDay = firstOpenDay(closedYears)
   const defaultDay = today >= minDay ? today : minDay
@@ -86,39 +92,78 @@ export default async function PartnersLedgerPage({
 
       <PeriodPicker period={period} today={today} firstDay={firstDay} />
 
-      {/* Summary: business spending, then one row of three cards per partner (PR-33). */}
+      {/* Summary (PR-34): row 1 business spending, Monthly infrastructure,
+          Monthly salaries; then one row of three cards per partner (PR-33).
+          Colours: lib/ledgerTheme (the PDF reads the same values). */}
       <section className="space-y-3" aria-label="Summary">
-        <div className={card}>
-          <p className="text-[11px] font-bold text-gray-600">Business spending · {period.label}</p>
-          <p className="text-xl font-black text-tm-navy" data-ledger-spending="">{rs(t.spending)}</p>
-          <p className="text-[11px] text-gray-600">{t.business.filter((e) => e.kind === 'expense').length} expenses this period</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" data-ledger-row="business">
+          <div className={`${tile} ${LEDGER_THEME.spending.cardClass}`}>
+            <p className={`text-[11px] font-bold ${LEDGER_MUTED_CLASS}`}>Business spending · {period.label}</p>
+            <p className={`text-xl font-black ${LEDGER_THEME.spending.inkClass}`} data-ledger-spending="">{rs(t.spending)}</p>
+            <p className={`text-[11px] ${LEDGER_MUTED_CLASS}`}>{t.business.filter((e) => e.kind === 'expense').length} expenses this period</p>
+          </div>
+          <FocusCard
+            tone="infra"
+            testId="infra"
+            title={focusTitle('Monthly infrastructure', period)}
+            value={rs(t.infra.total)}
+            lines={focusLines(t.infra)}
+            breakdown={{
+              heading: `Infrastructure by category · ${period.label}`,
+              note: `Categories ticked "Counts as infrastructure": ${t.infraCategories.join(', ') || 'none'}.`,
+              cols: ['Category', 'Amount', 'Share'],
+              right: [1, 2],
+              rows: t.infra.byCategory.map((c) => [c.category, rs(c.amount), c.share]),
+              foot: t.infra.total > 0 ? ['Total', rs(t.infra.total), '100%'] : null,
+              empty: 'No infrastructure spending in this period.',
+            }}
+          />
+          <FocusCard
+            tone="salaries"
+            testId="salaries"
+            title={focusTitle('Monthly salaries', period)}
+            value={rs(t.salaries.total)}
+            lines={focusLines(t.salaries)}
+            breakdown={{
+              heading: `Salaries · ${period.label}`,
+              note: `Business expenses in ${SALARY_CATEGORY}.`,
+              cols: ['Date', 'Staff / detail', 'Amount'],
+              right: [2],
+              rows: t.salaries.entries.map((e) => [entryDateLabel(e), e.detail, rs(e.amount)]),
+              foot: t.salaries.total > 0 ? ['', 'Total', rs(t.salaries.total)] : null,
+              empty: 'No salary entries in this period.',
+            }}
+          />
         </div>
-        {PARTNERS.map((p) => (
-          <div key={p} className="space-y-2" data-ledger-partner={p}>
-            <h2 className="text-xs font-black text-tm-navy">{PARTY_SHORT[p]}</h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className={card}>
-                <p className="text-[11px] font-bold text-gray-600">Due to {PARTY_SHORT[p]}</p>
-                <p className="text-xl font-black text-tm-navy" data-ledger-due={p}>{rs(t.dueTo[p])}</p>
-                <p className="text-[11px] text-gray-600">Personal amounts minus repayments</p>
-              </div>
-              <div className={card}>
-                <p className="text-[11px] font-bold text-gray-600">{PARTY_SHORT[p]}&apos;s investment in TutorMint</p>
-                <p className="text-xl font-black text-tm-navy" data-ledger-investment={p}>{rs(t.investment[p])}</p>
-                <p className="text-[11px] text-gray-600">
-                  Share {t.share[p]} · {t.periodInvestment[p] === 0 ? 'no change this period' : `${t.periodInvestment[p] > 0 ? '+' : ''}${rs(t.periodInvestment[p])} this period`}
-                </p>
-              </div>
-              <div className={card}>
-                <p className="text-[11px] font-bold text-gray-600">Total of {PARTY_SHORT[p]}&apos;s money (due + investment)</p>
-                <p className="text-xl font-black text-tm-navy" data-ledger-total={p}>{rs(t.partnerTotal[p])}</p>
-                <p className="text-[11px] text-gray-600">
-                  {rs(t.dueTo[p])} + {rs(t.investment[p])}
-                </p>
+        {PARTNERS.map((p) => {
+          const tone = LEDGER_THEME[p]
+          return (
+            <div key={p} className="space-y-2" data-ledger-partner={p}>
+              <h2 className={`text-xs font-black ${tone.inkClass}`}>{PARTY_SHORT[p]}</h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className={`${tile} ${tone.cardClass}`}>
+                  <p className={`text-[11px] font-bold ${LEDGER_MUTED_CLASS}`}>Due to {PARTY_SHORT[p]}</p>
+                  <p className={`text-xl font-black ${t.dueTo[p] > 0 ? LEDGER_DUE_RED_CLASS : tone.inkClass}`} data-ledger-due={p}>{rs(t.dueTo[p])}</p>
+                  <p className={`text-[11px] ${LEDGER_MUTED_CLASS}`}>Personal amounts minus repayments</p>
+                </div>
+                <div className={`${tile} ${tone.cardClass}`}>
+                  <p className={`text-[11px] font-bold ${LEDGER_MUTED_CLASS}`}>{PARTY_SHORT[p]}&apos;s investment in TutorMint</p>
+                  <p className={`text-xl font-black ${tone.inkClass}`} data-ledger-investment={p}>{rs(t.investment[p])}</p>
+                  <p className={`text-[11px] ${LEDGER_MUTED_CLASS}`}>
+                    Share {t.share[p]} · {t.periodInvestment[p] === 0 ? 'no change this period' : `${t.periodInvestment[p] > 0 ? '+' : ''}${rs(t.periodInvestment[p])} this period`}
+                  </p>
+                </div>
+                <div className={`${tile} border-2 ${tone.cardClass} ${tone.totalBorderClass}`} data-ledger-total-card={p}>
+                  <p className={`text-[11px] font-bold ${LEDGER_MUTED_CLASS}`}>Total of {PARTY_SHORT[p]}&apos;s money (due + investment)</p>
+                  <p className={`text-xl font-black ${tone.inkClass}`} data-ledger-total={p}>{rs(t.partnerTotal[p])}</p>
+                  <p className={`text-[11px] ${LEDGER_MUTED_CLASS}`}>
+                    {rs(t.dueTo[p])} + {rs(t.investment[p])}
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </section>
       <p className="-mt-2 text-[11px] text-gray-600" data-ledger-due-line="">
         {dueLine(t.due)} · {periodDueText}. Due, investment and totals count every entry from the first one up to {monthOrDay(period.to)}.
@@ -265,6 +310,7 @@ export default async function PartnersLedgerPage({
         <h2 className="text-sm font-black text-tm-navy">Settings</h2>
         <SplitSettings initial={settings} />
         <CategoryAdder categories={categories} />
+        <InfraCategories rows={categoryRows} />
       </section>
     </div>
   )

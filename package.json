@@ -311,6 +311,7 @@
     "test:pr31": "tsx --conditions=react-server --test scripts/test-pr31.ts",
     "test:pr32": "tsx --conditions=react-server --test scripts/test-pr32.ts",
     "test:pr33": "tsx --conditions=react-server --test scripts/test-pr33.ts",
+    "test:pr34": "tsx --conditions=react-server --test scripts/test-pr34.ts",
     "test:ledgerpdf": "tsx --test scripts/test-ledger-pdf.mts"
   },
   "dependencies": {

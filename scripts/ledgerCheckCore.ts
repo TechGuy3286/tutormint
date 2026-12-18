@@ -12,7 +12,7 @@
 // (PR-33) over the IMPORTED entries: 2026 stays open until the Owner closes it,
 // so entries added on the page later must not break the check.
 
-import { ledgerTotals, parsePeriod, type LedgerEntry, type LedgerKind, type Party } from '../lib/ledgerCore'
+import { DEFAULT_INFRA_CATEGORIES, ledgerTotals, parsePeriod, type LedgerEntry, type LedgerKind, type Party } from '../lib/ledgerCore'
 
 /** The Owner's 2026 figures after PR-33 (the 33 PR-32 entries + 4 December
  *  entries, all imported). */
@@ -40,6 +40,31 @@ export const LEDGER_2026 = {
   ] as [string, number][],
 } as const
 
+/** PR-34: Monthly infrastructure and Monthly salaries over the imported
+ *  entries, with the default infrastructure ticks. avg3 = (the month + the two
+ *  before, a month with no spending = 0) ÷ 3, rounded down. */
+export const LEDGER_PR34 = {
+  infra: {
+    '2026-12': 26_687, // Claude 8,390 + Supabase 9,597 + Vercel 8,700
+    '2026-11': 37_897, // Claude 14,010 + Supabase 9,800 + Vercel 13,087 + CapCut 1,000
+    '2026-10': 1_225, // SMS & phone
+  } as Record<string, number>,
+  infraDecByCategory: [
+    ['Supabase', 9_597],
+    ['Vercel', 8_700],
+    ['Claude', 8_390],
+  ] as [string, number][],
+  infraNovByCategory: [
+    ['Claude', 14_010],
+    ['Vercel', 13_087],
+    ['Supabase', 9_800],
+    ['CapCut', 1_000],
+  ] as [string, number][],
+  infraAvg3Dec: 21_936, // 65,809 / 3
+  salaries: { '2026-12': 20_000, '2026-11': 25_000, '2026-10': 0 } as Record<string, number>,
+  salariesAvg3Dec: 15_000,
+} as const
+
 type Plain = {
   spending: number
   byCategory: Record<string, number>
@@ -50,11 +75,13 @@ type Plain = {
   business: number
   side: number
   voided: number
+  infra: number
+  salaries: number
 }
 
 /** Plain, independent arithmetic over the raw entries. */
-function plain(entries: LedgerEntry[], from: string, to: string): Plain {
-  const p: Plain = { spending: 0, byCategory: {}, invAlee: 0, invMohsin: 0, dueToAleeNet: 0, transfersNet: 0, business: 0, side: 0, voided: 0 }
+function plain(entries: LedgerEntry[], from: string, to: string, infra: readonly string[]): Plain {
+  const p: Plain = { spending: 0, byCategory: {}, invAlee: 0, invMohsin: 0, dueToAleeNet: 0, transfersNet: 0, business: 0, side: 0, voided: 0, infra: 0, salaries: 0 }
   for (const e of entries) {
     const inside = e.date >= from && e.date <= to
     if (e.voidedAt) {
@@ -65,6 +92,8 @@ function plain(entries: LedgerEntry[], from: string, to: string): Plain {
       if (e.kind === 'expense') {
         p.spending += e.amount
         p.byCategory[e.category as string] = (p.byCategory[e.category as string] ?? 0) + e.amount
+        if (infra.includes(e.category as string)) p.infra += e.amount
+        if (e.category === 'Staff salaries') p.salaries += e.amount
       }
       if (e.kind === 'transfer') {
         if (e.forParty === 'company') p.transfersNet += e.amount
@@ -99,13 +128,36 @@ function periodsFor(entries: LedgerEntry[], today: string) {
   return out
 }
 
-export function checkLedger(entries: LedgerEntry[], today: string, opts: { figures2026?: boolean } = {}): { lines: string[]; failed: number } {
+/** PR-34, plain: expenses in these categories over the three calendar months
+ *  ending with `to`'s month, ÷ 3 rounded down. */
+function plainAvg3(entries: LedgerEntry[], to: string, cats: (c: string) => boolean): number {
+  let [y, m] = to.slice(0, 7).split('-').map(Number)
+  const months: string[] = []
+  for (let i = 0; i < 3; i++) {
+    months.push(`${y}-${String(m).padStart(2, '0')}`)
+    m--
+    if (m === 0) {
+      m = 12
+      y--
+    }
+  }
+  let total = 0
+  for (const e of entries) if (!e.voidedAt && e.kind === 'expense' && cats(e.category as string) && months.includes(e.date.slice(0, 7))) total += e.amount
+  return Math.floor(total / 3)
+}
+
+export function checkLedger(
+  entries: LedgerEntry[],
+  today: string,
+  opts: { figures2026?: boolean; infraCategories?: readonly string[] } = {},
+): { lines: string[]; failed: number } {
+  const infraCats = opts.infraCategories ?? DEFAULT_INFRA_CATEGORIES
   const lines: string[] = []
   let failed = 0
   let compared = 0
   for (const period of periodsFor(entries, today)) {
-    const t = ledgerTotals(entries, period)
-    const p = plain(entries, period.from, period.to)
+    const t = ledgerTotals(entries, period, { infraCategories: infraCats })
+    const p = plain(entries, period.from, period.to, infraCats)
     const lib = {
       spending: t.spending,
       byCategory: Object.fromEntries(t.byCategory.map((c) => [c.category, c.amount])),
@@ -132,14 +184,21 @@ export function checkLedger(entries: LedgerEntry[], today: string, opts: { figur
       (['spending', 'invAlee', 'invMohsin', 'dueToAleeNet', 'transfersNet', 'business', 'side', 'voided'] as const).every((k) => lib[k] === p[k]) &&
       monthsTotal === p.spending &&
       monthCells === p.spending &&
-      t.investmentTotal === p.invAlee + p.invMohsin
+      t.investmentTotal === p.invAlee + p.invMohsin &&
+      // PR-34: the two focus cards and their 3-month averages.
+      t.infra.total === p.infra &&
+      t.salaries.total === p.salaries &&
+      t.infra.byCategory.reduce((s, c) => s + c.amount, 0) === p.infra &&
+      t.salaries.entries.reduce((s, e) => s + e.amount, 0) === p.salaries &&
+      t.infra.avg3 === plainAvg3(entries, period.to, (c) => infraCats.includes(c)) &&
+      t.salaries.avg3 === plainAvg3(entries, period.to, (c) => c === 'Staff salaries')
     compared++
     if (!same) {
       failed++
-      lines.push(`✗ ${period.label}: lib ${JSON.stringify({ ...lib, dueTo: t.dueTo, total: t.partnerTotal })} ≠ recomputed ${JSON.stringify(p)} (month table ${monthsTotal})`)
+      lines.push(`✗ ${period.label}: lib ${JSON.stringify({ ...lib, dueTo: t.dueTo, total: t.partnerTotal, infra: t.infra.total, infraAvg3: t.infra.avg3, salaries: t.salaries.total, salariesAvg3: t.salaries.avg3 })} ≠ recomputed ${JSON.stringify(p)} (month table ${monthsTotal})`)
     }
   }
-  lines.push(`Recomputed ${compared} periods from ${entries.length} raw entries: ${failed ? `${failed} MISMATCH` : 'every total MATCHES (each partner total = due + investment)'}`)
+  lines.push(`Recomputed ${compared} periods from ${entries.length} raw entries: ${failed ? `${failed} MISMATCH` : 'every total MATCHES (each partner total = due + investment; infrastructure and salaries with their 3-month averages)'}`)
 
   if (opts.figures2026 === false) return { lines, failed }
   // The Owner's 2026 figures (PR-33), over the imported entries.
@@ -162,16 +221,39 @@ export function checkLedger(entries: LedgerEntry[], today: string, opts: { figur
     ['Transfers net', y.transfersNet, c.transfersNet],
     ['By category', JSON.stringify(y.byCategory.map((r) => [r.category, r.amount])), JSON.stringify(c.byCategory)],
   ]
+  // PR-34 (Part E): Monthly infrastructure and Monthly salaries over the
+  // imported entries with the default ticks — the Owner's later ticks or page
+  // entries never break these.
+  const r = LEDGER_PR34
+  const mon = (m: string) => ledgerTotals(imported, parsePeriod({ p: 'month', m }, today))
+  const [oct, nov] = [mon('2026-10'), mon('2026-11')]
+  checks.push(
+    ['Monthly infrastructure December 2026', dec.infra.total, r.infra['2026-12']],
+    ['Monthly infrastructure November 2026', nov.infra.total, r.infra['2026-11']],
+    ['Monthly infrastructure October 2026', oct.infra.total, r.infra['2026-10']],
+    ['Infrastructure December by category', JSON.stringify(dec.infra.byCategory.map((x) => [x.category, x.amount])), JSON.stringify(r.infraDecByCategory)],
+    ['Infrastructure November by category', JSON.stringify(nov.infra.byCategory.map((x) => [x.category, x.amount])), JSON.stringify(r.infraNovByCategory)],
+    ['Infrastructure avg last 3 months (Dec)', dec.infra.avg3, r.infraAvg3Dec],
+    ['Monthly salaries December 2026', dec.salaries.total, r.salaries['2026-12']],
+    ['Monthly salaries November 2026', nov.salaries.total, r.salaries['2026-11']],
+    ['Monthly salaries October 2026', oct.salaries.total, r.salaries['2026-10']],
+    ['Salaries avg last 3 months (Dec)', dec.salaries.avg3, r.salariesAvg3Dec],
+    ['December spending = infrastructure + salaries + Equipment 22,000', dec.spending, dec.infra.total + dec.salaries.total + 22_000],
+  )
   for (const [name, got, want] of checks) {
     const ok = got === want
     if (!ok) failed++
     lines.push(`${ok ? '✓' : '✗'} 2026 ${name}: ${typeof got === 'string' && got.startsWith('[') ? (ok ? 'as expected' : got) : String(got)}${ok ? '' : ` (expected ${String(want)})`}`)
   }
   // Every entry on record (entries added on the page count here, not above).
-  const all = ledgerTotals(entries, parsePeriod({ p: 'year', y: '2026' }, today))
+  const all = ledgerTotals(entries, parsePeriod({ p: 'year', y: '2026' }, today), { infraCategories: infraCats })
   const added = entries.filter((e) => !e.imported && e.date.startsWith('2026-')).length
   lines.push(
     `  2026 with every entry on record (${added} added on the page): spending ${all.spending} · Alee ${all.investment.alee} (${all.share.alee}) due ${all.dueTo.alee} total ${all.partnerTotal.alee} · Mohsin ${all.investment.mohsin} (${all.share.mohsin}) due ${all.dueTo.mohsin} total ${all.partnerTotal.mohsin}`,
+  )
+  const decAll = ledgerTotals(entries, parsePeriod({ p: 'month', m: '2026-12' }, today), { infraCategories: infraCats })
+  lines.push(
+    `  December 2026 with every entry and the stored ticks (${infraCats.join(', ')}): infrastructure ${decAll.infra.total} (avg 3 months ${decAll.infra.avg3}) · salaries ${decAll.salaries.total} (avg 3 months ${decAll.salaries.avg3})`,
   )
   return { lines, failed }
 }

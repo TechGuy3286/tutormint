@@ -56,6 +56,19 @@ export const DEFAULT_CATEGORIES = [
   'SMS & phone', 'Domain', 'Equipment', 'CapCut', 'Email (Resend)', 'Other',
 ] as const
 
+/** PR-34: categories that count as "Monthly infrastructure" unless the Owner
+ *  changes the tick in the ledger settings (stored per category; a category
+ *  never ticked or unticked by the Owner follows this list). */
+export const DEFAULT_INFRA_CATEGORIES: readonly string[] = ['Claude', 'Vercel', 'Supabase', 'SMS & phone', 'Domain', 'CapCut', 'Email (Resend)']
+
+/** PR-34: the "Monthly salaries" card reads this one category. */
+export const SALARY_CATEGORY = 'Staff salaries'
+
+/** Ticked or not: the Owner's stored choice, else the default list. */
+export function countsAsInfra(name: string, stored: boolean | null | undefined): boolean {
+  return stored ?? DEFAULT_INFRA_CATEGORIES.includes(name)
+}
+
 export const MAX_ENTRY_PKR = 100_000_000
 
 export type LedgerEntry = {
@@ -305,6 +318,13 @@ export function ledgerFileName(p: LedgerPeriod, ext: 'pdf' | 'csv'): string {
   return `TutorMint-Ledger-${p.fileKey}.${ext}`
 }
 
+/** YYYY-MM moved by n months (n may be negative). */
+export function shiftMonth(ym: string, n: number): string {
+  const [y, m] = ym.split('-').map(Number)
+  const i = y * 12 + (m - 1) + n
+  return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`
+}
+
 /** Every YYYY-MM from `from`'s month to `to`'s month. */
 export function monthsIn(from: string, to: string): string[] {
   const out: string[] = []
@@ -375,6 +395,66 @@ export function transfersNet(entries: LedgerEntry[]): number {
 export type CategoryRow = { category: string; amount: number; share: string }
 export type MonthRow = { month: string; byCategory: Record<string, number>; total: number }
 
+/** PR-34: a "Monthly infrastructure" / "Monthly salaries" figure. */
+export type FocusFigure = {
+  /** The period's business expenses in the card's categories. */
+  total: number
+  /** Calendar months the period touches (1 for a day or a month). */
+  months: number
+  /** More than one month: total ÷ months, rounded down; else null. */
+  perMonthAvg: number | null
+  /** The period's last month and the two before it, months with no spending
+   *  counted as 0: (sum) ÷ 3, rounded down to whole rupees. */
+  avg3: number
+  /** The three months avg3 covers, oldest first (YYYY-MM). */
+  avg3Months: [string, string, string]
+  /** The period's amounts by category, biggest first (the breakdown). */
+  byCategory: CategoryRow[]
+  /** The period's entries in the card's categories, by date (the breakdown). */
+  entries: LedgerEntry[]
+}
+
+/** The card's title: "Monthly infrastructure · December 2026" for a month,
+ *  else the period's own label. */
+export function focusTitle(name: string, period: LedgerPeriod): string {
+  return `${name} · ${period.label}`
+}
+
+/** "Avg last 3 months: Rs 21,936" */
+export const avg3Line = (f: FocusFigure) => `Avg last 3 months: ${rs(f.avg3)}`
+
+/** The small lines under a focus card's figure (page and PDF): for a period
+ *  longer than a month the per-month average first, then the 3-month line. */
+export function focusLines(f: FocusFigure): string[] {
+  return [...(f.perMonthAvg !== null ? [`${rs(f.perMonthAvg)} a month on average (${f.months} months)`] : []), avg3Line(f)]
+}
+
+/** "Oct 2026 – Dec 2026" — the three months the average covers. */
+export const avg3Span = (f: FocusFigure) => `${monthLabel(f.avg3Months[0], false)} – ${monthLabel(f.avg3Months[2], false)}`
+
+function focusFigure(live: LedgerEntry[], period: LedgerPeriod, inCard: (category: string) => boolean): FocusFigure {
+  const mine = live.filter((e) => e.kind === 'expense' && inCard(e.category as string))
+  const entries = mine.filter((e) => e.date >= period.from && e.date <= period.to).sort(byDate)
+  const total = sum(entries)
+  const months = monthsIn(period.from, period.to).length
+  const last = period.to.slice(0, 7)
+  const avg3Months: [string, string, string] = [shiftMonth(last, -2), shiftMonth(last, -1), last]
+  const avgSum = sum(mine.filter((e) => avg3Months.includes(e.date.slice(0, 7))))
+  const catMap = new Map<string, number>()
+  for (const e of entries) catMap.set(e.category as string, (catMap.get(e.category as string) ?? 0) + e.amount)
+  return {
+    total,
+    months,
+    perMonthAvg: months > 1 ? Math.floor(total / months) : null,
+    avg3: Math.floor(avgSum / 3),
+    avg3Months,
+    byCategory: [...catMap.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([category, amount]) => ({ category, amount, share: pct(amount, total) })),
+    entries,
+  }
+}
+
 export type LedgerTotals = {
   period: LedgerPeriod
   /** The period's business spending (expenses). */
@@ -398,12 +478,24 @@ export type LedgerTotals = {
   months: MonthRow[]
   /** The categories in the month table, biggest first. */
   monthCategories: string[]
+  /** PR-34: expenses in the categories ticked "Counts as infrastructure". */
+  infra: FocusFigure
+  /** PR-34: expenses in Staff salaries. */
+  salaries: FocusFigure
+  /** The categories counted as infrastructure for this report. */
+  infraCategories: string[]
   business: LedgerEntry[]
   side: LedgerEntry[]
   voided: LedgerEntry[]
 }
 
-export function ledgerTotals(entries: LedgerEntry[], period: LedgerPeriod): LedgerTotals {
+export type TotalsOptions = {
+  /** The ticked categories (lib/ledger loadLedger); default DEFAULT_INFRA_CATEGORIES. */
+  infraCategories?: readonly string[]
+}
+
+export function ledgerTotals(entries: LedgerEntry[], period: LedgerPeriod, opts: TotalsOptions = {}): LedgerTotals {
+  const infraSet = new Set(opts.infraCategories ?? DEFAULT_INFRA_CATEGORIES)
   const all = live(entries)
   const inP = all.filter((e) => e.date >= period.from && e.date <= period.to).sort(byDate)
   const upTo = all.filter((e) => e.date <= period.to)
@@ -443,6 +535,9 @@ export function ledgerTotals(entries: LedgerEntry[], period: LedgerPeriod): Ledg
     transfersNet: transfersNet(inP),
     months,
     monthCategories: byCategory.map((c) => c.category),
+    infra: focusFigure(all, period, (c) => infraSet.has(c)),
+    salaries: focusFigure(all, period, (c) => c === SALARY_CATEGORY),
+    infraCategories: [...infraSet],
     business: inP.filter((e) => BUSINESS_KINDS.has(e.kind)),
     side: inP.filter((e) => !BUSINESS_KINDS.has(e.kind)),
     voided: entries.filter((e) => e.voidedAt && e.date >= period.from && e.date <= period.to).sort(byDate),
@@ -535,6 +630,19 @@ export function ledgerCsv(t: LedgerTotals): string {
       sumRow(`${PARTY_NAME[p]}'s investment in TutorMint`, t.investment[p], `Share ${t.share[p]}; cumulative to ${t.period.to}`),
       sumRow(`Total of ${PARTY_NAME[p]}'s money (due + investment)`, t.partnerTotal[p], `Cumulative to ${t.period.to}`),
     ]),
+    // PR-34: Monthly infrastructure and Monthly salaries, each with its 3-month average.
+    sumRow(
+      `Infrastructure total (${t.period.label})`,
+      t.infra.total,
+      `Categories: ${t.infraCategories.join(', ')}${t.infra.perMonthAvg !== null ? `; ${t.infra.perMonthAvg} a month on average over ${t.infra.months} months` : ''}`,
+    ),
+    sumRow('Infrastructure average, last 3 months', t.infra.avg3, `${avg3Span(t.infra)}; a month with no spending counts as 0; rounded down`),
+    sumRow(
+      `Salaries total (${t.period.label})`,
+      t.salaries.total,
+      `Category: ${SALARY_CATEGORY}${t.salaries.perMonthAvg !== null ? `; ${t.salaries.perMonthAvg} a month on average over ${t.salaries.months} months` : ''}`,
+    ),
+    sumRow('Salaries average, last 3 months', t.salaries.avg3, `${avg3Span(t.salaries)}; a month with no spending counts as 0; rounded down`),
   ]
   const lines = [CSV_HEAD, ...summary, ...t.business.map((e) => row('Business', e)), ...t.side.map((e) => row('Personal & transfers', e)), ...t.voided.map((e) => row('Voided', e))]
   return '﻿' + lines.map((l) => l.map(cell).join(',')).join('\r\n') + '\r\n'

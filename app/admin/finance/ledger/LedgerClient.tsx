@@ -8,9 +8,12 @@
 // The rules are lib/ledgerCore's (entryProblem, settingsProblem) — the same
 // ones the server applies before the database checks them again.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
-import { FileText, Lock, Pencil, Plus, Upload, XCircle } from 'lucide-react'
+import { ChevronRight, FileText, Lock, Pencil, Plus, Upload, X, XCircle } from 'lucide-react'
+
+import { LEDGER_MUTED_CLASS, LEDGER_THEME, type LedgerTone } from '@/lib/ledgerTheme'
 
 import { adminFetch } from '@/components/admin/adminFetch'
 import { useToast } from '@/components/ui/Toast'
@@ -423,6 +426,172 @@ export function EntryActions({ entry, categories, closedYears }: { entry: Ledger
           />
         </div>
       )}
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ summary cards (PR-34)
+
+export type Breakdown = {
+  heading: string
+  note: string
+  cols: string[]
+  /** Column indexes aligned right (amounts). */
+  right: number[]
+  rows: string[][]
+  foot: string[] | null
+  empty: string
+}
+
+/** "Monthly infrastructure" / "Monthly salaries": a tinted summary card the
+ *  Owner taps to open the period's breakdown (portalled to <body>). */
+export function FocusCard({
+  tone,
+  title,
+  value,
+  lines,
+  breakdown,
+  testId,
+}: {
+  tone: LedgerTone
+  title: string
+  value: string
+  lines: string[]
+  breakdown: Breakdown
+  testId: string
+}) {
+  const [open, setOpen] = useState(false)
+  const theme = LEDGER_THEME[tone]
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open])
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        className={`block w-full min-w-0 space-y-1 rounded-2xl p-4 text-left sm:p-5 ${theme.cardClass}`}
+        data-ledger-focus={testId}
+      >
+        <span className={`block text-[11px] font-bold ${LEDGER_MUTED_CLASS}`}>{title}</span>
+        <span className={`block text-xl font-black ${theme.inkClass}`} data-ledger-focus-value={testId}>
+          {value}
+        </span>
+        {lines.map((l) => (
+          <span key={l} className={`block text-[11px] ${LEDGER_MUTED_CLASS}`}>
+            {l}
+          </span>
+        ))}
+        <span className={`inline-flex items-center gap-1 pt-1 text-[11px] font-bold ${theme.inkClass}`}>
+          See breakdown <ChevronRight aria-hidden size={12} />
+        </span>
+      </button>
+      {open &&
+        createPortal(
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center" onClick={() => setOpen(false)}>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={breakdown.heading}
+              className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-4 sm:p-5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-black text-tm-navy">{breakdown.heading}</h2>
+                  <p className="text-[11px] text-slate-700">{breakdown.note}</p>
+                </div>
+                <button type="button" onClick={() => setOpen(false)} className={`${btn} shrink-0 border border-gray-200 bg-white text-slate-700`} aria-label="Close">
+                  <X aria-hidden size={16} />
+                </button>
+              </div>
+              {breakdown.rows.length === 0 ? (
+                <p className="mt-3 text-xs text-slate-700">{breakdown.empty}</p>
+              ) : (
+                <table className="mt-3 w-full border-collapse">
+                  <thead>
+                    <tr className="border-b border-gray-200">
+                      {breakdown.cols.map((c, i) => (
+                        <th key={c} className={`p-2 text-[11px] font-bold text-gray-600 ${breakdown.right.includes(i) ? 'text-right' : 'text-left'}`}>
+                          {c}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {breakdown.rows.map((r, j) => (
+                      <tr key={j} className="border-b border-gray-100 align-top even:bg-tm-bg">
+                        {r.map((cellText, i) => (
+                          <td key={i} className={`p-2 text-xs text-slate-700 ${breakdown.right.includes(i) ? 'whitespace-nowrap text-right font-bold' : ''}`}>
+                            {cellText}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                  {breakdown.foot && (
+                    <tfoot>
+                      <tr className="border-t-2 border-tm-navy">
+                        {breakdown.foot.map((cellText, i) => (
+                          <td key={i} className={`p-2 text-xs font-black text-tm-navy ${breakdown.right.includes(i) ? 'whitespace-nowrap text-right' : ''}`}>
+                            {cellText}
+                          </td>
+                        ))}
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
+  )
+}
+
+/** "Counts as infrastructure" — one tick per expense category (PR-34). Each
+ *  change saves at once and is audited (ledger.category_infrastructure). */
+export function InfraCategories({ rows }: { rows: { name: string; infrastructure: boolean }[] }) {
+  const router = useRouter()
+  const toast = useToast()
+  const [busy, setBusy] = useState<string | null>(null)
+  const toggle = async (name: string, on: boolean) => {
+    setBusy(name)
+    const { ok, data } = await adminFetch<{ error?: string }>('/api/admin/ledger/categories', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, infrastructure: on }),
+    })
+    setBusy(null)
+    if (!ok) return toast.error(data?.error ?? 'That did not save. Please try again.')
+    toast.success(on ? `${name} now counts as infrastructure.` : `${name} no longer counts as infrastructure.`)
+    router.refresh()
+  }
+  return (
+    <div className="space-y-2 border-t border-gray-100 pt-3" data-ledger-infra-settings="">
+      <p className="text-xs font-bold text-slate-700">Counts as infrastructure</p>
+      <p className="text-[11px] text-gray-600">Ticked categories make up the Monthly infrastructure card.</p>
+      <ul className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+        {rows.map((c) => (
+          <li key={c.name}>
+            <label className="flex min-h-[44px] items-center gap-2 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                className="h-5 w-5"
+                checked={c.infrastructure}
+                disabled={busy !== null}
+                onChange={(e) => void toggle(c.name, e.target.checked)}
+              />
+              {c.name}
+            </label>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

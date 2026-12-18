@@ -27,6 +27,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { BRAND, BRAND_TOKENS, NEUTRAL } from '../lib/brand'
+import { LEDGER_DUE_RED, LEDGER_MUTED, LEDGER_THEME } from '../lib/ledgerTheme'
 
 const GLOBALS = 'app/globals.css'
 const ROOTS = ['app', 'components']
@@ -494,7 +495,19 @@ const PAIRS: Pair[] = [
   { fg: 'greenDeep', bg: 'white', where: 'Performance table: better than yesterday / last week / last month (PR-30)' },
   { fg: 'red', bg: 'white', where: 'Performance table: worse than the period compared (PR-30)' },
   { fg: 'gray600', bg: 'white', where: 'Performance table: same as the period compared (PR-30)' },
+  // PR-34: the Partners' ledger summary cards (lib/ledgerTheme — the page and
+  // the PDF read the same values): the figure in the tone's ink, labels and
+  // small lines in slate-700, and the red Due figure on the partners' grounds.
+  ...Object.entries(LEDGER_THEME).flatMap(([tone, t]) => [
+    { fg: `ledger:${t.ink}`, bg: `ledger:${t.bg}`, where: `Partners' ledger ${tone} card: figure + Total border (PR-34)` },
+    { fg: `ledger:${LEDGER_MUTED}`, bg: `ledger:${t.bg}`, where: `Partners' ledger ${tone} card: label and small lines (PR-34)` },
+    ...(tone === 'alee' || tone === 'mohsin'
+      ? [{ fg: `ledger:${LEDGER_DUE_RED}`, bg: `ledger:${t.bg}`, where: `Partners' ledger ${tone} Due figure above 0 (PR-34)` }]
+      : []),
+  ]),
 ]
+// The ledger pairs carry their hex (lib/ledgerTheme); look them up as-is.
+for (const p of PAIRS) for (const k of [p.fg, p.bg]) if (k.startsWith('ledger:')) C[k] = k.slice('ledger:'.length)
 
 // ----------------------------------------------------------------- run ------
 
@@ -523,6 +536,34 @@ for (const [key, token] of Object.entries(BRAND_TOKENS)) {
   }
 }
 console.log(`  ${tokens.size} tokens defined, ${Object.keys(BRAND_TOKENS).length - 1} mirrored, ${drift} mismatched`)
+
+// PR-34: lib/ledgerTheme's hex must be the tile tokens' values (the page uses
+// the Tailwind classes, the PDF the hex — the two must never drift apart).
+let ledgerDrift = 0
+for (const [tone, t] of Object.entries(LEDGER_THEME)) {
+  for (const [part, hex] of [['bg', t.bg], ['ink', t.ink]] as const) {
+    const token = `--color-tm-tile-${t.token}-${part}`
+    const css = tokens.get(token)
+    if (css !== hex.toUpperCase()) {
+      fail(`lib/ledgerTheme ${tone}.${part} is ${hex}, ${GLOBALS} ${token} is ${css ?? 'missing'}`)
+      ledgerDrift++
+    }
+    const cls = part === 'bg' ? t.cardClass : t.inkClass
+    if (!cls.includes(`tm-tile-${t.token}-${part}`)) {
+      fail(`lib/ledgerTheme ${tone}: class ${cls} is not the ${t.token} ${part} token`)
+      ledgerDrift++
+    }
+  }
+  if (t.totalBorderClass !== `border-tm-tile-${t.token}-ink`) {
+    fail(`lib/ledgerTheme ${tone}: Total border ${t.totalBorderClass} is not the ${t.token} ink token`)
+    ledgerDrift++
+  }
+}
+if (tokens.get('--color-tm-red') !== LEDGER_DUE_RED.toUpperCase()) {
+  fail(`lib/ledgerTheme LEDGER_DUE_RED ${LEDGER_DUE_RED} is not --color-tm-red`)
+  ledgerDrift++
+}
+console.log(`  Partners' ledger theme: ${Object.keys(LEDGER_THEME).length} tones, ${ledgerDrift} mismatched with the tile tokens`)
 
 // 2. contrast ---------------------------------------------------------------
 console.log('\n2. WCAG AA contrast')

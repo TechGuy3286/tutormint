@@ -16,12 +16,22 @@ import type * as ReactPdf from "@react-pdf/renderer";
 import { BRAND, NEUTRAL } from "@/lib/brand";
 import { registerCvFonts } from "@/lib/cv/pdfDocument";
 import {
+  LEDGER_DUE_RED,
+  LEDGER_MUTED,
+  LEDGER_THEME,
+  LEDGER_TOTAL_BORDER_PT,
+  type LedgerTone,
+} from "@/lib/ledgerTheme";
+import {
   KIND_LABEL,
   PARTNERS,
   PARTY_SHORT,
+  avg3Span,
   dayLabel,
   dueLine,
   entryDateLabel,
+  focusLines,
+  focusTitle,
   monthGroups,
   monthLabel,
   rs,
@@ -173,36 +183,45 @@ export function buildLedgerPdf(
     </View>
   );
 
+  // PR-34: the summary cards take lib/ledgerTheme's tinted grounds — the same
+  // values as the page. A Due figure above 0 is red; a Total card has a bold
+  // border in the partner's colour.
   const Card = ({
     label,
     value,
     sub,
+    sub2,
     tone,
+    red,
+    total,
   }: {
     label: string;
     value: string;
     sub?: string;
-    tone: string;
+    sub2?: string;
+    tone: LedgerTone;
+    red?: boolean;
+    total?: boolean;
   }) => (
     <View
+      wrap={false}
       style={{
         flex: 1,
-        borderWidth: 1,
-        borderColor: NEUTRAL.gray200,
-        borderTopWidth: 3,
-        borderTopColor: tone,
-        borderRadius: 4,
+        backgroundColor: LEDGER_THEME[tone].bg,
+        borderWidth: total ? LEDGER_TOTAL_BORDER_PT : 0,
+        borderColor: LEDGER_THEME[tone].ink,
+        borderRadius: 5,
         padding: 8,
       }}
     >
-      <Text style={{ fontSize: 7.5, color: NEUTRAL.slate700, fontWeight: 700 }}>
+      <Text style={{ fontSize: 7.5, color: LEDGER_MUTED, fontWeight: 700 }}>
         {label}
       </Text>
       <Text
         style={{
           fontSize: 13,
           fontWeight: 800,
-          color: BRAND.navy,
+          color: red ? LEDGER_DUE_RED : LEDGER_THEME[tone].ink,
           marginTop: 3,
           lineHeight: 1.2,
         }}
@@ -210,8 +229,13 @@ export function buildLedgerPdf(
         {value}
       </Text>
       {sub ? (
-        <Text style={{ fontSize: 7.5, color: NEUTRAL.slate700, marginTop: 3 }}>
+        <Text style={{ fontSize: 7.5, color: LEDGER_MUTED, marginTop: 3 }}>
           {sub}
+        </Text>
+      ) : null}
+      {sub2 ? (
+        <Text style={{ fontSize: 7.5, color: LEDGER_MUTED, marginTop: 2 }}>
+          {sub2}
         </Text>
       ) : null}
     </View>
@@ -325,13 +349,28 @@ export function buildLedgerPdf(
             </View>
           </View>
 
-          {/* Summary: business spending, then one row of three per partner (PR-33). */}
+          {/* Summary (PR-34): row 1 business spending, Monthly infrastructure,
+              Monthly salaries; then one row of three per partner (PR-33). */}
           <View style={{ flexDirection: "row", gap: 6, marginTop: 12 }}>
             <Card
-              label="Total business spending"
+              label={`Business spending · ${t.period.label}`}
               value={rs(t.spending)}
-              sub={t.period.label}
-              tone={BRAND.red}
+              sub={`${t.business.filter((e) => e.kind === "expense").length} expenses this period`}
+              tone="spending"
+            />
+            <Card
+              label={focusTitle("Monthly infrastructure", t.period)}
+              value={rs(t.infra.total)}
+              sub={focusLines(t.infra)[0]}
+              sub2={focusLines(t.infra)[1]}
+              tone="infra"
+            />
+            <Card
+              label={focusTitle("Monthly salaries", t.period)}
+              value={rs(t.salaries.total)}
+              sub={focusLines(t.salaries)[0]}
+              sub2={focusLines(t.salaries)[1]}
+              tone="salaries"
             />
           </View>
           {PARTNERS.map((p) => (
@@ -340,25 +379,31 @@ export function buildLedgerPdf(
                 label={`Due to ${PARTY_SHORT[p]}`}
                 value={rs(t.dueTo[p])}
                 sub="Personal amounts minus repayments"
-                tone={BRAND.red}
+                tone={p}
+                red={t.dueTo[p] > 0}
               />
               <Card
                 label={`${PARTY_SHORT[p]}'s investment in TutorMint`}
                 value={rs(t.investment[p])}
                 sub={`Share ${t.share[p]}`}
-                tone={BRAND.navy}
+                tone={p}
               />
               <Card
                 label={`Total of ${PARTY_SHORT[p]}'s money (due + investment)`}
                 value={rs(t.partnerTotal[p])}
                 sub={`${rs(t.dueTo[p])} + ${rs(t.investment[p])}`}
-                tone={BRAND.navy}
+                tone={p}
+                total
               />
             </View>
           ))}
           <Text style={{ ...s.note, marginTop: 5 }}>
             {due}. Due, investment and totals are cumulative from the first
             entry to {dayLabel(t.period.to)}. Spending is this period only.
+            Infrastructure counts {t.infraCategories.join(", ") || "no category"};
+            salaries count Staff salaries. Each 3-month average covers{" "}
+            {avg3Span(t.infra)}, a month with no spending counted as 0, rounded
+            down.
           </Text>
 
           {/* Spending by category */}

@@ -25,4 +25,9 @@ export const SettingsBody = z.object({
   mohsinPct: z.number().int(),
   deductDue: z.boolean(),
 })
-export const CloseYearBody = z.object({ year: z.number({ message: 'Choose the year to close.' }).int('Choose the year to close.') })
+/** PR-34: tick or untick "Counts as infrastructure" on one category. */
+export const CategoryInfraBody = z.object({
+  name: z.string().min(1, 'Choose a category.').max(40, 'Choose a category.'),
+  infrastructure: z.boolean({ message: 'Tick or untick the box.' }),
+})
+export const CloseYearBody =z.object({ year: z.number({ message: 'Choose the year to close.' }).int('Choose the year to close.') })
