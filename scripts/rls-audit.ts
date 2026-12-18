@@ -386,6 +386,55 @@ function checkViews() {
   }
 }
 
+// --- 3b. STRICTLY Owner-only tables (PR-32, migration 255) -------------------
+
+/**
+ * The Partners' ledger: the single Owner reads it (one permissive SELECT policy
+ * on is_admin_with(ARRAY['owner'])), nobody writes it but the service role (no
+ * write policy, anon / authenticated hold no INSERT, UPDATE or DELETE), and its
+ * audit lines ('ledger.%') are cut out of admin_audit_log for everyone else by
+ * a RESTRICTIVE select policy.
+ */
+const OWNER_ONLY_TABLES: Record<string, string> = {
+  partner_ledger_entries: "the Partners' ledger entries (PR-32) — amounts, partners, notes, receipt paths; Owner only",
+  partner_ledger_categories: "the Partners' ledger expense categories (PR-32) — Owner only",
+  partner_ledger_settings: "the Partners' ledger profit-split setting (PR-32) — Owner only",
+}
+
+function checkOwnerOnlyTables() {
+  for (const table of Object.keys(OWNER_ONLY_TABLES)) {
+    const pols = query(`
+      select policyname, cmd, permissive, translate(coalesce(qual, '') || ' ' || coalesce(with_check, ''), chr(10) || chr(13) || chr(9), '   ')
+      from pg_policies where schemaname = 'public' and tablename = '${table}'
+    `)
+    if (pols.length === 0) {
+      fail('owner-only', table, 'no policy — expected one Owner-only SELECT policy')
+      continue
+    }
+    for (const [policy, cmd, permissive, expr] of pols) {
+      const ownerOnly = /is_admin_with\(ARRAY\['owner'::text\]\)/.test(expr)
+      if (cmd !== 'SELECT' || permissive !== 'PERMISSIVE' || !ownerOnly) {
+        fail('owner-only', `${table}.${policy}`, `${permissive} ${cmd} policy is not an Owner-only read: "${expr.trim()}"`)
+      }
+    }
+    const grants = query(`
+      select string_agg(grantee || ':' || privilege_type, ',') from information_schema.role_table_grants
+      where table_schema = 'public' and table_name = '${table}' and grantee in ('anon', 'authenticated')
+        and privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')
+    `)
+    const bad = grants[0]?.[0] ?? ''
+    if (bad) fail('owner-only', table, `anon / authenticated may write: ${bad}`)
+    else ok('owner-only', table, `Owner-only read, service-role writes — ${OWNER_ONLY_TABLES[table]}`)
+  }
+  const audit = query(`
+    select count(*)::text from pg_policies
+    where schemaname = 'public' and tablename = 'admin_audit_log' and policyname = 'admin_audit_log_ledger_owner_only'
+      and permissive = 'RESTRICTIVE' and cmd = 'SELECT'
+  `)
+  if (audit[0]?.[0] === '1') ok('owner-only', 'admin_audit_log.ledger', "ledger audit lines readable by the Owner alone (restrictive)")
+  else fail('owner-only', 'admin_audit_log.ledger', 'the restrictive Owner-only policy for ledger.% audit lines is missing')
+}
+
 // --- 4. allowlist hygiene ---------------------------------------------------
 
 function checkAllowlistIsCurrent(names: string[]) {
@@ -430,6 +479,7 @@ async function main() {
     checkWritePolicies()
     checkRlsEnabled()
     checkViews()
+    checkOwnerOnlyTables()
     checkAllowlistIsCurrent(names)
   }
 

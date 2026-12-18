@@ -274,6 +274,7 @@
     "check:erased": "tsx --env-file=.env.local scripts/check-erased.ts",
     "check:counts": "tsx --conditions=react-server --env-file=.env.local scripts/check-counts.ts",
     "check:staffstatus": "tsx --conditions=react-server --env-file=.env.local scripts/check-staff-status.ts",
+    "check:ledger": "tsx --conditions=react-server --env-file=.env.local scripts/check-ledger.ts",
     "test:staffrights": "tsx --test scripts/test-staff-rights.ts",
     "test:pipelinecards": "tsx scripts/test-pipeline-cards-mobile.tsx",
     "test:seocrawl": "tsx --test scripts/test-seo-crawl.ts",
@@ -307,7 +308,9 @@
     "test:pr28": "tsx --test scripts/test-pr28.ts",
     "test:pr29": "tsx --conditions=react-server --test scripts/test-pr29.ts",
     "test:pr30": "tsx --conditions=react-server --test scripts/test-pr30.ts",
-    "test:pr31": "tsx --conditions=react-server --test scripts/test-pr31.ts"
+    "test:pr31": "tsx --conditions=react-server --test scripts/test-pr31.ts",
+    "test:pr32": "tsx --conditions=react-server --test scripts/test-pr32.ts",
+    "test:ledgerpdf": "tsx --test scripts/test-ledger-pdf.mts"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.0",

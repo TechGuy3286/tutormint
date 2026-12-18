@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   Phone,
+  BookOpen,
   MessageCircle,
   Activity,
   Camera,
@@ -92,6 +93,7 @@ const ICONS: Record<string, React.ComponentType<{ size?: number; className?: str
   newspaper: Newspaper,
   listChecks: ListChecks,
   scale: Scale,
+  book: BookOpen,
   copy: Copy,
   pause: PauseCircle,
   mail: Mail,

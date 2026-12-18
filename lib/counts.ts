@@ -6,7 +6,8 @@ import 'server-only'
 // Paid sign-ups) reads it through here, and `npm run check:counts` compares them.
 //
 // Reads only, service role. Members come from the People directory (the one
-// "who counts" rule); never a phone, email, CNIC or amount in what it returns.
+// "who counts" rule); never a phone, email, CNIC or amount in what it returns —
+// except revenueFor (PR-32), the Finance counted rule for Owner-only callers.
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { pageAll } from '@/lib/pageAll'
@@ -203,4 +204,15 @@ export async function staffFollowUpRows(span: Span): Promise<TrackerFollowUp[]> 
   for (const r of calls) keep(r.tutor_id as string, contactFromCallLog(r as Parameters<typeof contactFromCallLog>[0]))
   for (const r of notes) keep(r.member_id as string, contactFromNote(r as Parameters<typeof contactFromNote>[0]))
   return out
+}
+
+/** MONEY EARNED between two Pakistan-time days (inclusive), in rupees — the
+ *  Partners' ledger profit split (PR-32). Not a new revenue count: it is the
+ *  Finance "counted" rule (lib/financeCore countedRevenueBetween over
+ *  lib/finance loadFinancePayments — approved, never refunded, by approval
+ *  day), and `npm run check:counts` compares it with the Finance totals. The
+ *  one amount this file returns; callers are Owner-only. */
+export async function revenueFor(fromDay: string, toDay: string): Promise<number> {
+  const [{ loadFinancePayments }, { countedRevenueBetween }] = await Promise.all([import('@/lib/finance'), import('@/lib/financeCore')])
+  return countedRevenueBetween(await loadFinancePayments(), fromDay, toDay)
 }

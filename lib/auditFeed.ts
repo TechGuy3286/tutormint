@@ -14,6 +14,9 @@ import { actorLabel } from '@/lib/actorLabelCore'
 
 export type AuditFilters = { action: string; actor: string }
 
+/** Audit lines only the single Owner may read (the Partners' ledger, PR-32). */
+export const OWNER_ONLY_AUDIT_FAMILY = 'ledger'
+
 type AuditCursor = { c: string; i: string }
 
 export async function auditPage({
@@ -21,11 +24,15 @@ export async function auditPage({
   limit,
   offset = 0,
   cursor = null,
+  ownerView = false,
 }: {
   filters: AuditFilters
   limit: number
   offset?: number
   cursor?: string | null
+  /** The single Owner. Everyone else never sees the Partners' ledger lines
+   *  ('ledger.*', PR-32) — the database refuses them too (migration 255). */
+  ownerView?: boolean
 }): Promise<{ entries: AuditRow[]; nextCursor: string | null }> {
   const admin = createAdminClient()
   if (!admin) return { entries: [], nextCursor: null }
@@ -41,6 +48,7 @@ export async function auditPage({
   // the chips stay meaningful as new actions are added.
   if (filters.action !== 'all') query = query.like('action', `${filters.action}.%`)
   if (filters.actor.trim()) query = query.ilike('actor_email', `%${filters.actor.trim()}%`)
+  if (!ownerView) query = query.not('action', 'like', `${OWNER_ONLY_AUDIT_FAMILY}.%`)
 
   const after = decodeCursor<AuditCursor>(cursor)
   if (after) {

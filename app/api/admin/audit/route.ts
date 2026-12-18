@@ -26,6 +26,8 @@ export async function GET(request: Request) {
     },
     limit: PAGE_SIZE,
     cursor: (url.searchParams.get('cursor') ?? '').trim() || null,
+    // PR-32: the Partners' ledger lines are the single Owner's alone.
+    ownerView: gate.actor.adminRole === 'owner',
   })
 
   return NextResponse.json({ items: entries, cursor: nextCursor })

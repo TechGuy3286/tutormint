@@ -252,6 +252,14 @@ export function inDayRange(payments: FinancePayment[], from: string, to: string)
     .sort((a, b) => a.approvedAt.localeCompare(b.approvedAt))
 }
 
+/** Money earned between two Pakistan-time days (inclusive): the COUNTED
+ *  payments (approved, attached to an account, never refunded) by approval day
+ *  — the same rule as the Finance totals. Read through lib/counts revenueFor
+ *  (the Partners' ledger profit split, PR-32); never a second revenue rule. */
+export function countedRevenueBetween(payments: FinancePayment[], from: string, to: string): number {
+  return round2(inDayRange(payments, from, to).filter((p) => classify(p) === 'counted').reduce((s, p) => s + p.amountPkr, 0))
+}
+
 /** "1–31 Oct 2026" for a YYYY-MM month. */
 export function monthRangeLabel(ym: string): string {
   const [y, m] = ym.split('-').map(Number)

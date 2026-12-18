@@ -38,6 +38,7 @@ export type AdminScreen =
   | 'smsHealth'
   | 'notificationSettings'
   | 'tuitionSettings'
+  | 'partnersLedger'
   | 'emailUsage'
   | 'contactWithdraw'
   | 'emailHealth'
@@ -166,6 +167,8 @@ export const NAV_GROUPS: NavGroup[] = [
       // Owner only, plus the view-only Partner (owner, 8 Oct 2026, item 4).
       // Settlement check is a tab of it (owner, 15 Oct 2026).
       { href: '/admin/finance', label: 'Finance', icon: 'scale', screen: 'finance' },
+      // PR-32: STRICTLY the Owner (OWNER_ONLY_SCREENS) — hidden from everyone else.
+      { href: '/admin/finance/ledger', label: "Partners' ledger", icon: 'book', screen: 'partnersLedger' },
       // One page for every payment setting (owner, 31 Oct 2026).
       { href: '/admin/payments/settings', label: 'Payment settings', icon: 'listChecks', screen: 'paymentsSwitches' },
       { href: '/admin/settings/subjects', label: 'Subjects', icon: 'listChecks', screen: 'subjectsCore' },
@@ -223,6 +226,9 @@ export const SECTION_LABELS: Record<string, string> = {
   finance: 'Finance',
   settlement: 'Settlement check',
   statement: 'Import bank statement',
+  ledger: "Partners' ledger",
+  // /admin/settings/tuitions (PR-31): the menu's own words, not the bare segment (PR-32 Part G).
+  tuitions: 'Tuition postings',
   overview: 'Overview',
   'search-words': 'Search words',
   subjects: 'Subjects',

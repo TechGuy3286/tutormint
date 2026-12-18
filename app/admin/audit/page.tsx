@@ -3,7 +3,7 @@ import { pageAll } from '@/lib/pageAll'
 import Link from 'next/link'
 import { requireAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { auditPage } from '@/lib/auditFeed'
+import { auditPage, OWNER_ONLY_AUDIT_FAMILY } from '@/lib/auditFeed'
 import AuditEntry from './AuditEntry'
 import MoreEntries from './MoreEntries'
 
@@ -25,7 +25,9 @@ export default async function AdminAuditPage({
 }: {
   searchParams: Promise<{ action?: string; actor?: string; page?: string }>
 }) {
-  await requireAdminRole(...SCREEN_ACCESS.audit)
+  const viewer = await requireAdminRole(...SCREEN_ACCESS.audit)
+  // PR-32: the Partners' ledger lines are the single Owner's alone.
+  const ownerView = viewer.adminRole === 'owner'
   const { action = 'all', actor = '', page = '1' } = await searchParams
   const pageNum = Math.max(1, Number(page) || 1)
 
@@ -43,6 +45,7 @@ export default async function AdminAuditPage({
     filters: { action, actor },
     limit: PAGE_SIZE,
     offset: (pageNum - 1) * PAGE_SIZE,
+    ownerView,
   })
 
   // Which action families actually exist, so the chips reflect reality rather
@@ -50,7 +53,9 @@ export default async function AdminAuditPage({
   const allActions = await pageAll((from, to) => admin.from('admin_audit_log').select('id, action').order('id').range(from, to))
   const families = Array.from(
     new Set((allActions ?? []).map((a) => (a.action as string).split('.')[0])),
-  ).sort()
+  )
+    .filter((f) => ownerView || f !== OWNER_ONLY_AUDIT_FAMILY)
+    .sort()
 
   const chipHref = (a: string) => {
     const p = new URLSearchParams()

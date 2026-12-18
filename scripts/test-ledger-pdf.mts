@@ -1,0 +1,49 @@
+/**
+ * scripts/test-ledger-pdf.mts — renders the real Partners' ledger PDF (PR-32).
+ *   npm run test:ledgerpdf
+ *
+ * An .mts file (ES modules): @react-pdf/renderer cannot be loaded from
+ * CommonJS, so this file imports react-pdf itself and hands it to
+ * lib/ledgerPdfDocument.tsx (as scripts/test-cv-pdf.mts does for the CV).
+ *
+ * Uses the migration's own 2026 rows (no database). Checks: every page is A4;
+ * the year 2026 and December 2026 render; a long year flows onto more pages;
+ * the profit section and the voided appendix render; nothing throws.
+ */
+process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://proj.supabase.co'
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const R = await import('@react-pdf/renderer')
+const { buildLedgerPdf } = await import('../lib/ledgerPdfDocument.tsx')
+const { ledgerTotals, parsePeriod, profitSplit, DEFAULT_SETTINGS } = await import('../lib/ledgerCore.ts')
+const { seedEntriesFromSql } = await import('./ledgerCheckCore.ts')
+
+const seed = seedEntriesFromSql(readFileSync('supabase/migrations/255_pr32_partners_ledger.sql', 'utf8'))
+const pages = (pdf: Buffer) => (pdf.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) ?? []).length
+const A4 = /\/MediaBox\s*\[\s*0 0 595\.2\d* 841\.8\d*\s*\]/g
+
+async function render(entries: typeof seed, sp: Record<string, string>, split = false) {
+  const totals = ledgerTotals(entries, parsePeriod(sp, '2026-12-18'))
+  const s = split ? profitSplit({ earned: 300_000, expenses: totals.spending, settings: { ...DEFAULT_SETTINGS, splitOn: true, deductOwed: true }, owed: totals.owed }) : null
+  return Buffer.from(await R.renderToBuffer(buildLedgerPdf(R, { totals, split: s, preparedDay: '2026-12-18' })))
+}
+
+test('2026 and December 2026 render as A4 pages', async () => {
+  for (const sp of [{ p: 'year', y: '2026' }, { p: 'month', m: '2026-12' }]) {
+    const pdf = await render(seed, sp)
+    const n = pages(pdf)
+    assert.ok(n >= 1, `${JSON.stringify(sp)} pages`)
+    assert.equal((pdf.toString('latin1').match(A4) ?? []).length, n, 'every page A4')
+  }
+})
+
+test('the profit section, the voided appendix and a long list flow onto more pages', async () => {
+  const many = [...seed]
+  for (let i = 0; i < 120; i++) many.push({ ...seed[i % seed.length], id: `x${i}`, date: `2027-0${1 + (i % 9)}-1${i % 9}` })
+  many.push({ ...seed[0], id: 'v', date: '2027-03-03', voidedAt: '2027-03-04T00:00:00Z', voidReason: 'typed twice' })
+  const pdf = await render(many, { p: 'range', from: '2026-01-01', to: '2027-12-31' }, true)
+  assert.ok(pages(pdf) >= 3)
+})

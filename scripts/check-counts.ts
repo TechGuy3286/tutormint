@@ -44,6 +44,10 @@ import { loadCreditTracker, loadStaffPerformance } from '@/lib/conversionCredit'
 import { monthKeyOf } from '@/lib/staffTargetsCore'
 import { loadTargetBoard } from '@/lib/staffTargets'
 import { directoryCounts } from '@/lib/peopleDirectory'
+import { revenueFor } from '@/lib/counts'
+import { loadFinance } from '@/lib/finance'
+import { pkDayKey } from '@/lib/datetime'
+import { runLedgerCheck } from './check-ledger'
 
 const num = (s: string | undefined) => Number(String(s ?? '').replace(/[^\d]/g, '')) || 0
 
@@ -232,6 +236,23 @@ async function main() {
       }
     }
   })
+  // PR-32: the Partners' ledger "Money earned" (lib/counts revenueFor) IS the
+  // Finance counted revenue — This month and This year must be the same number.
+  {
+    const fin = await loadFinance(now)
+    const today = pkDayKey(now)
+    const month = await revenueFor(`${today.slice(0, 7)}-01`, today)
+    const year = await revenueFor(`${today.slice(0, 4)}-01-01`, today)
+    const ok = Math.round(month) === Math.round(fin.totals.thisMonth.amount) && Math.round(year) === Math.round(fin.totals.thisYear.amount)
+    if (!ok) failed++
+    console.log(`Ledger money earned vs Finance (PR-32)  This month ${ok ? 'MATCH' : '✗ MISMATCH'} · This year ${ok ? 'MATCH' : '✗ MISMATCH'}`)
+  }
+  // PR-32: the Partners' ledger totals, recomputed from the raw entries (check:ledger).
+  {
+    const led = await runLedgerCheck()
+    for (const l of led.lines) console.log(`Ledger  ${l}`)
+    failed += led.failed
+  }
   console.log(failed ? `\nFAIL — ${failed} count(s) disagree between screens.` : '\nPASS — every shared count is the same on every screen.')
   process.exit(failed ? 1 : 0)
 }

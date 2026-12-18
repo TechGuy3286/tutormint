@@ -62,7 +62,7 @@ export type AdminRole = 'owner' | 'admin' | 'supervisor' | 'operations' | 'tuiti
  * every other screen. The nav, the page (requireOwnerOnly) and the route
  * (refuseUnlessOwner) all read this.
  */
-export const OWNER_ONLY_SCREENS: ReadonlySet<string> = new Set(['tuitionSettings'])
+export const OWNER_ONLY_SCREENS: ReadonlySet<string> = new Set(['tuitionSettings', 'partnersLedger'])
 
 /** May this role open this screen, counting the strictly Owner-only ones? */
 export function screenOpenFor(actorRole: AdminRole, screen: string, allowed: AdminRole[]): boolean {
@@ -418,6 +418,9 @@ export const SCREEN_ACCESS = withSupervisor({
   /** Settings → Tuition postings (PR-31): STRICTLY the single Owner — the
    *  Project Managers too are refused (OWNER_ONLY_SCREENS, refuseUnlessOwner). */
   tuitionSettings: [] as AdminRole[],
+  /** Finance → Partners' ledger (PR-32): STRICTLY the single Owner — the page,
+   *  its PDF, CSV, receipts and API; nobody else, the Project Managers included. */
+  partnersLedger: [] as AdminRole[],
   emailUsage: [] as AdminRole[],
   // Tuitions → City owners (owner, 22 Oct 2026): only the site Owner edits;
   // the Partner views (roleMayWrite refuses them, the list names nobody).

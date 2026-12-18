@@ -107,6 +107,8 @@ test('every view-only area refuses a Partner write; the Owner is unaffected', ()
     'insights', 'memberSessions',
     // PR-31: the tuition pause setting and Extend — the site Owner only (not even opened by a Partner).
     'tuitionSettings',
+    // PR-32: the Partners' ledger — the site Owner only (not even opened by a Partner).
+    'partnersLedger',
   ]
   // 'Looks fine' on a blank-photo flag (owner, 10 Nov 2026) names the Partner: an edit area.
   assert.ok(EDIT.includes('blankPhotoClear'))
@@ -346,6 +348,13 @@ const ROUTES: Record<string, 'edit' | 'view' | 'owner' | 'self' | 'mixed' | 'ret
   'unmet-searches/search-word': 'view',
   'unmet-searches/subject': 'view',
   'users/second-role': 'view',
+  // PR-32: the Partners' ledger — STRICTLY the single Owner (gateLedger → refuseUnlessOwner).
+  'ledger/categories': 'owner',
+  'ledger/entries': 'owner',
+  'ledger/entries/[id]': 'owner',
+  'ledger/entries/[id]/receipt': 'owner',
+  'ledger/entries/[id]/void': 'owner',
+  'ledger/settings': 'owner',
 }
 
 /** The access lists a route passes to checkAdminRole, resolved to role lists. */
