@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path'
 
 import { payproCustomerName } from '../lib/payments/payproName'
 import { stepDone, firstMissingStep, NEW_FLOW_ORDER, type FlowFacts } from '../lib/tutorFlow'
+import { PR26_SPLIT } from '../lib/onboardingSettingsCore'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
@@ -75,10 +76,10 @@ test('the gap-flow reads the REAL CNIC state (no hardcoded null) and resumes cor
   assert.equal(stepDone(base, 'cnic_photos'), true, 'both CNIC images → cnic_photos done')
   // Everything done except the fee → a refresh resumes at the final verify step,
   // NOT at CNIC.
-  assert.equal(firstMissingStep(base, NEW_FLOW_ORDER), 'verify', 'resumes at the final screen, not CNIC')
+  assert.equal(firstMissingStep(base, PR26_SPLIT, NEW_FLOW_ORDER), 'verify', 'resumes at the final screen, not CNIC')
 
   // Missing CNIC images → cnic_photos is the first unfinished step (honest).
   const noCnic = { ...base, cnicImagePath: null } as FlowFacts
   assert.equal(stepDone(noCnic, 'cnic_photos'), false, 'no CNIC image → not done')
-  assert.equal(firstMissingStep(noCnic, NEW_FLOW_ORDER), 'cnic_photos', 'resumes at CNIC only when genuinely missing')
+  assert.equal(firstMissingStep(noCnic, PR26_SPLIT, NEW_FLOW_ORDER), 'cnic_photos', 'resumes at CNIC only when genuinely missing')
 })

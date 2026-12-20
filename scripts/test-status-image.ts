@@ -60,10 +60,11 @@ test('the message has no link, ever', () => {
 
 test('only tutors with the Verified badge get one; a hidden photo is the silhouette', () => {
   const lib = read('lib/social/statusImage.ts')
-  assert.match(lib, /if \(!post\.eligible\) return \{ ok: false, status: 403/)
-  assert.match(lib, /allowed: facts\.verified/)
+  // PR-35: the Verified badge rule (no approved photo needed), not the social-post rule.
+  assert.match(lib, /if \(!post\.facts \|\| !statusImageEligible\(post\.facts, badgeOk\)\) \{\s*return \{ ok: false, status: 403/)
+  assert.match(lib, /allowed: !!facts\.statusAllowed/)
   assert.match(read('app/api/admin/follow-ups/status-image/route.ts'), /if \(!facts\.allowed\) return NextResponse\.json\(\{ error: 'Only verified tutors have a status image\.' \}, \{ status: 403 \}\)/)
-  assert.match(read('app/admin/paid-tutors/page.tsx'), /return f\?\.verified \? imageVersionKey\(f, STATUS_DRAW\) : null/)
+  assert.match(read('app/admin/paid-tutors/page.tsx'), /return f\?\.statusAllowed \? imageVersionKey\(f, STATUS_DRAW\) : null/)
   assert.match(read('app/(site)/tutor/dashboard/page.tsx'), /statusImg\?\.allowed && statusImg\.key/)
   // Hidden photo → the gender default (branded PNG, 5 Nov 2026), never the real address.
   const src = socialPortraitSrc('https://example.com/real.jpg', true, 'female')

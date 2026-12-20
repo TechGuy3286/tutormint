@@ -11,6 +11,7 @@ import { stoppedAtLabel, stoppedAtStep } from '@/lib/onboardingStopCore'
 import type { FlowFacts } from '@/lib/tutorFlow'
 import { missingSummary } from '@/lib/onboarding/missingItems'
 import { pageAllIn } from '@/lib/pageAll'
+import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 
 export type TutorFlowState = {
   facts: FlowFacts
@@ -35,15 +36,15 @@ export async function stoppedAtByTutor(admin: SupabaseClient, ids: string[]): Pr
 export async function flowStateByTutor(admin: SupabaseClient, ids: string[]): Promise<Map<string, TutorFlowState>> {
   const out = new Map<string, TutorFlowState>()
   if (ids.length === 0) return out
-  const all = await flowFactsByTutor(admin, ids)
+  const [all, split] = await Promise.all([flowFactsByTutor(admin, ids), loadOnboardingSplit()])
   const unconfirmed = await unconfirmedEmails(admin, new Set(ids))
   for (const [id, facts] of all) {
-    const summary = missingSummary(facts)
+    const summary = missingSummary(facts, split)
     out.set(id, {
       percent: summary.percent,
       facts,
-      stoppedAt: stoppedAtLabel(facts, { emailConfirmed: !unconfirmed.has(id) }),
-      stoppedStep: stoppedAtStep(facts, { emailConfirmed: !unconfirmed.has(id) }),
+      stoppedAt: stoppedAtLabel(facts, split, { emailConfirmed: !unconfirmed.has(id) }),
+      stoppedStep: stoppedAtStep(facts, split, { emailConfirmed: !unconfirmed.has(id) }),
       missing: summary.missing.map((m) => m.label),
     })
   }

@@ -38,9 +38,24 @@
 // stage (`pipe:<stage>` in member_follow_ups.progress); a contact of another
 // stage ends the run — everything before it belongs to that earlier stage.
 //
-// Unit-tested by scripts/test-tutor-pipeline.ts.
+// PR-35 (owner, 20 Dec 2026) — the stages follow the Owner's Tutor onboarding
+// settings (lib/onboardingSettingsCore), passed in as `split`:
+//   missing   a document step set to "Before fee" is not done — the CNIC
+//             number, the CNIC photos, the profile photo or the selfie, each
+//             only while it is Before fee. With the defaults: no CNIC number.
+//   waiting   documents were uploaded and are waiting for review — the CNIC
+//             photos (reviewed in every case), or the photo / selfie while
+//             they are Before fee — nothing rejected.
+//   approved  every Before-fee document step done, nothing waiting: the fee
+//             is the next step ("Approved, fee pending").
+// A PAID tutor is always "Paid" — never Documents missing or Waiting — and
+// their card lists the items still to finish as nudges ("No photo",
+// "No degree"), never blockers.
+//
+// Unit-tested by scripts/test-tutor-pipeline.ts and scripts/test-pr35.ts.
 
 import { siteLink } from '@/lib/waLinkCore'
+import { DEFAULT_SPLIT, type OnboardingSplit } from '@/lib/onboardingSettingsCore'
 
 const DAY = 86_400_000
 
@@ -79,12 +94,18 @@ export function isFollowStage(v: unknown): v is FollowStage {
 
 export type PipeDocs = { cnic: DocState; photo: DocState; selfie: DocState }
 /** completion = profiles.profile_completion (lib/profileRequired). */
-export type PipeFacts = PipeDocs & { feePaid: boolean; completion: number }
+export type PipeFacts = PipeDocs & {
+  feePaid: boolean
+  completion: number
+  /** PR-35: the Owner's Tutor onboarding settings (absent = the shipped
+   *  defaults; every app path passes the live settings — check:onboarding). */
+  split?: OnboardingSplit
+  /** A CNIC number is on file (absent = read as "on file" once the CNIC
+   *  photos are uploaded). */
+  cnicNumber?: boolean
+}
 
 const DOCS = ['cnic', 'photo', 'selfie'] as const
-/** The documents a stage needs: the CNIC only (PR-23, owner — the profile photo
- *  became optional like the selfie). */
-const REQUIRED = ['cnic'] as const
 /** Rejections that put a tutor in Rejected: the CNIC or an uploaded photo. */
 const REJECTABLE = ['cnic', 'photo'] as const
 export const DOC_NAME: Record<(typeof DOCS)[number], string> = { cnic: 'CNIC', photo: 'Profile photo', selfie: 'Selfie' }
@@ -126,13 +147,59 @@ export function docsReadyForReview(d: PipeDocs, _completion?: number): boolean {
 }
 
 /** The ONE stage — precedence Paid → Rejected → Missing → Waiting → Approved
- *  (PR-23: Missing = no CNIC; the completion never decides a stage). */
+ *  (PR-35: Missing = a Before-fee document step not done; Waiting = documents
+ *  uploaded and waiting for review; the completion never decides a stage). */
 export function pipelineStage(f: PipeFacts): PipeStage {
   if (f.feePaid) return 'paid'
   if (REJECTABLE.some((k) => f[k] === 'rejected')) return 'rejected'
-  if (f.cnic === 'none') return 'missing'
-  if (requiredReadyForReview(f)) return 'waiting'
+  if (beforeFeeDocsMissing(f).length > 0) return 'missing'
+  if (docsWaitingForReview(f)) return 'waiting'
   return 'approved'
+}
+
+/** PR-35: the Before-fee document steps not done, as card words. */
+export function beforeFeeDocsMissing(f: PipeDocs & Pick<PipeFacts, 'split' | 'cnicNumber'>): string[] {
+  const out: string[] = []
+  const number = f.cnicNumber ?? f.cnic !== 'none'
+  const split = f.split ?? DEFAULT_SPLIT
+  if (split.cnic_number === 'before' && !number) out.push('CNIC number')
+  if (split.cnic_photos === 'before' && f.cnic === 'none') out.push(DOC_NAME.cnic)
+  if (split.photo === 'before' && f.photo === 'none') out.push(DOC_NAME.photo)
+  if (split.selfie === 'before' && f.selfie === 'none') out.push(DOC_NAME.selfie)
+  return out
+}
+
+/** PR-35: "Waiting for approval" — the CNIC photos waiting (reviewed in every
+ *  case), or the photo / selfie waiting while they are Before fee. */
+export function docsWaitingForReview(f: PipeDocs & Pick<PipeFacts, 'split'>): boolean {
+  if (REJECTABLE.some((k) => f[k] === 'rejected')) return false
+  if (f.cnic === 'waiting') return true
+  const split = f.split ?? DEFAULT_SPLIT
+  if (split.photo === 'before' && f.photo === 'waiting') return true
+  return split.selfie === 'before' && f.selfie === 'waiting'
+}
+
+/** PR-35 B.4: a paid tutor's items still to finish, as nudges — "No photo",
+ *  "No degree" (completion item keys, lib/profileRequired). Never a stage. */
+export const NUDGE_LABEL: Record<string, string> = {
+  photo: 'No photo',
+  degree: 'No degree',
+  experience: 'No experience',
+  fee: 'No expected fee',
+  availability: 'No time slots',
+  jobtype: 'No job title',
+  tagline: 'No tagline',
+  whatsapp: 'No WhatsApp',
+  cnic_number: 'No CNIC number',
+  cnic_photos: 'No CNIC photos',
+  area: 'No areas',
+  gender: 'No gender',
+  city: 'No city',
+  subjects: 'No subjects',
+  mobile: 'Mobile not verified',
+}
+export function paidNudges(incomplete: readonly string[] | null | undefined): string[] {
+  return (incomplete ?? []).filter((k) => k in NUDGE_LABEL).map((k) => NUDGE_LABEL[k])
 }
 
 /** No profile photo on file — the card's "Photo missing" tag (PR-23; never a stage). */
@@ -140,10 +207,9 @@ export function photoMissing(f: PipeDocs): boolean {
   return f.photo === 'none'
 }
 
-/** "CNIC" — the REQUIRED documents not uploaded (PR-23: never the optional
- *  photo or selfie). */
-export function missingDocs(f: PipeDocs): string[] {
-  return REQUIRED.filter((k) => f[k] === 'none').map((k) => DOC_NAME[k])
+/** The Before-fee document steps not done (PR-35) — "CNIC number", "CNIC". */
+export function missingDocs(f: PipeDocs & Pick<PipeFacts, 'split' | 'cnicNumber'>): string[] {
+  return beforeFeeDocsMissing(f)
 }
 
 /** The documents uploaded and waiting for a decision. */

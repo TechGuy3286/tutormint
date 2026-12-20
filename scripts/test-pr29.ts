@@ -268,10 +268,13 @@ test('B: My day and Team activity draw the SAME table from the same figures (che
 test('B: actions on My day keep their own access lists', () => {
   // Tuitions staff may open My day and use welcome / status image / follow-ups;
   // the Partner may write on those lists (they name the Partner).
-  for (const key of ['paidWelcome', 'statusImage', 'unpaidSignups'] as const) {
+  for (const key of ['paidWelcome', 'unpaidSignups'] as const) {
     assert.equal(roleSatisfies('tuitions_staff', SCREEN_ACCESS[key]), true, key)
     assert.equal(roleMayWrite('partner', SCREEN_ACCESS[key]), true, key)
   }
+  // PR-35: the status image — Owner, Project Manager and Backend Support only.
+  assert.equal(roleSatisfies('tuitions_staff', SCREEN_ACCESS.statusImage), false)
+  assert.equal(roleMayWrite('partner', SCREEN_ACCESS.statusImage), true)
   const page = read('app/admin/my-day/page.tsx')
   assert.ok(page.includes('roleMayWrite(role, SCREEN_ACCESS.unpaidSignups)'))
   assert.ok(page.includes('roleSatisfies(role, SCREEN_ACCESS.paidWelcome)'))

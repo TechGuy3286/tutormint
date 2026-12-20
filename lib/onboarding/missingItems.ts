@@ -12,6 +12,7 @@
 
 import { NEW_FLOW_ORDER, type FlowFacts, type FlowStepKey } from '@/lib/tutorFlow'
 import { requiredPercent, summariseRequired, tutorProgressItems, tutorRequiredItems, type RequiredItem } from '@/lib/profileRequired'
+import type { OnboardingSplit } from '@/lib/onboardingSettingsCore'
 import { firstOptionalLeft, requiredProgressLine, stepProgress, type StepProgress } from '@/lib/onboarding/progressCore'
 
 // Since 4 Nov 2026 the items ARE the shared completion rule (lib/profileRequired):
@@ -19,8 +20,8 @@ import { firstOptionalLeft, requiredProgressLine, stepProgress, type StepProgres
 export type OnboardingItem = RequiredItem
 
 /** Every onboarding item for this tutor, done or not, in flow order. */
-export function onboardingItems(f: FlowFacts): OnboardingItem[] {
-  return tutorRequiredItems(f)
+export function onboardingItems(f: FlowFacts, split: OnboardingSplit): OnboardingItem[] {
+  return tutorRequiredItems(f, split)
 }
 
 export type MissingSummary = {
@@ -40,11 +41,11 @@ export type MissingSummary = {
   requiredPercent: number
 }
 
-export function missingSummary(f: FlowFacts): MissingSummary {
-  const steps = tutorProgressItems(f)
+export function missingSummary(f: FlowFacts, split: OnboardingSplit): MissingSummary {
+  const steps = tutorProgressItems(f, split)
   const progress = stepProgress(steps)
   return {
-    ...summariseRequired(onboardingItems(f)),
+    ...summariseRequired(onboardingItems(f, split)),
     steps,
     progress,
     line: requiredProgressLine(progress),

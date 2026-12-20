@@ -119,6 +119,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   'tuition.ai_fill_failed': 'AI fill of Post a tuition failed (technical reason only)',
   'settings.otp_alerts': 'Changed who gets OTP alerts',
   'settings.tuition_pause_days': 'Changed when open tuitions pause',
+  'settings.tutor_onboarding': 'Changed the tutor onboarding steps (Before / After fee)',
   'job.pause_extend': 'Extended a tuition by 7 days before it pauses',
   // Partners' ledger (PR-32) — the Owner's alone; nobody else sees these lines.
   'ledger.add': "Added a Partners' ledger entry",

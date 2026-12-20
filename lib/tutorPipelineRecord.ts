@@ -19,6 +19,7 @@ import { recordFollowUp } from '@/lib/followUps'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { loadTutorDocSummaries } from '@/lib/tutorDocSummaries'
 import { loadPipeContacts, pipeDocsOf, refreshPipelineRow, type PipelineRowUpdate } from '@/lib/tutorPipeline'
+import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 import {
   followState,
   isFollowStage,
@@ -43,7 +44,7 @@ export async function currentFollowStage(
   const admin = createAdminClient()
   if (!admin) return { ok: false, status: 503, error: BUSY }
   const [{ data: prof }, { data: tp }, { data: ni }, docs, contacts] = await Promise.all([
-    admin.from('profiles').select('role, profile_completion').eq('id', memberId).maybeSingle(),
+    admin.from('profiles').select('role, profile_completion, cnic_number').eq('id', memberId).maybeSingle(),
     admin.from('tutor_profiles').select('verified_fee_paid_at').eq('id', memberId).maybeSingle(),
     admin.from('follow_up_dismissals').select('id').eq('member_id', memberId).is('undone_at', null).limit(1),
     loadTutorDocSummaries([memberId]),
@@ -51,7 +52,13 @@ export async function currentFollowStage(
   ])
   if (prof?.role !== 'tutor') return { ok: false, status: 404, error: 'That tutor was not found.' }
   if ((ni ?? []).length > 0) return { ok: false, status: 409, error: 'This tutor is marked Not interested. Undo that first.' }
-  const stage = pipelineStage({ ...pipeDocsOf(docs.get(memberId)), feePaid: !!tp?.verified_fee_paid_at, completion: Number(prof?.profile_completion ?? 0) || 0 })
+  const stage = pipelineStage({
+    ...pipeDocsOf(docs.get(memberId)),
+    feePaid: !!tp?.verified_fee_paid_at,
+    completion: Number(prof?.profile_completion ?? 0) || 0,
+    split: await loadOnboardingSplit(),
+    cnicNumber: !!String(prof?.cnic_number ?? '').trim(),
+  })
   if (!isFollowStage(stage)) {
     return { ok: false, status: 409, error: `This tutor is now in “${STAGE_LABEL[stage]}”, which has no follow-up. Refresh the page.` }
   }

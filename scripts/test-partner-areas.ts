@@ -109,6 +109,8 @@ test('every view-only area refuses a Partner write; the Owner is unaffected', ()
     'tuitionSettings',
     // PR-32: the Partners' ledger — the site Owner only (not even opened by a Partner).
     'partnersLedger',
+    // PR-35: Tutor onboarding settings — the site Owner only (not even opened by a Partner).
+    'onboardingSettings',
   ]
   // 'Looks fine' on a blank-photo flag (owner, 10 Nov 2026) names the Partner: an edit area.
   assert.ok(EDIT.includes('blankPhotoClear'))
@@ -300,6 +302,8 @@ const ROUTES: Record<string, 'edit' | 'view' | 'owner' | 'self' | 'mixed' | 'ret
   'settings/otp-alerts': 'view',
   // PR-31: Tuition postings — the site Owner only (refuseUnlessOwner).
   'settings/tuition-pause': 'view',
+  // PR-35: Tutor onboarding — the site Owner only (refuseUnlessOwner).
+  'settings/tutor-onboarding': 'view',
   'payments/reconciliation': 'view',
   'payments/refund': 'view',
   'payments/settlement/credits': 'view',

@@ -11,6 +11,7 @@ import { showNewOnboarding } from '@/lib/onboardingMode'
 import CompleteProfileFlow from '@/components/tutor/CompleteProfileFlow'
 import NewOnboardingFlow from '@/components/tutor/NewOnboardingFlow'
 import { stepFromParam } from '@/lib/onboarding/missingItems'
+import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 
 // The tutor completion flow (PR 4 §1). The old step-tab form is retired; this is
 // the SAME tap-tap gap flow /tutor/onboarding renders. A server component only so
@@ -24,12 +25,12 @@ export const dynamic = 'force-dynamic'
 export default async function CompleteProfilePage({
   searchParams,
 }: {
-  searchParams: Promise<{ step?: string; pay?: string }>
+  searchParams: Promise<{ step?: string; pay?: string; only?: string }>
 }) {
   // Preserve the full path + query in `next` so a logged-out deep link like
   // ?step=city survives the sign-in round trip (owner PR5a §1.6).
-  const { step, pay } = await searchParams
-  const self = `/tutor/complete-profile${step ? `?step=${encodeURIComponent(step)}` : ''}`
+  const { step, pay, only } = await searchParams
+  const self = `/tutor/complete-profile${step ? `?step=${encodeURIComponent(step)}${only === '1' ? '&only=1' : ''}` : ''}`
 
   const supabase = await createClient()
   const {
@@ -51,9 +52,10 @@ export default async function CompleteProfilePage({
   const facets = await onboardingFacets()
   const manual = await manualInstructions()
   const methods = checkoutMethodsOf(await getGatewaySettings())
+  const split = await loadOnboardingSplit()
 
   if (newFlow) {
-    return <NewOnboardingFlow seed={user.id} initialStep={stepFromParam(step)} smsAvailable={smsDeliverable()} helpWaHref={whatsappHref(support.whatsapp, "Assalam-o-Alaikum, I need help choosing my subjects on TutorMint.")} payFailed={pay === 'failed'} />
+    return <NewOnboardingFlow seed={user.id} initialStep={stepFromParam(step)} smsAvailable={smsDeliverable()} helpWaHref={whatsappHref(support.whatsapp, "Assalam-o-Alaikum, I need help choosing my subjects on TutorMint.")} payFailed={pay === 'failed'} split={split} only={only === '1' && !!stepFromParam(step)} />
   }
 
   return (
@@ -69,6 +71,7 @@ export default async function CompleteProfilePage({
       manual={manual}
       methods={methods}
       newFlow={newFlow}
+      split={split}
     />
   )
 }

@@ -1,5 +1,7 @@
 'use client'
 
+import type { OnboardingSplit } from '@/lib/onboardingSettingsCore'
+
 import { matchSubject, useSubjectWords } from '@/lib/searchWords'
 import { ArrowLeft, Camera, Check, CheckCircle2, Clock, Loader2, MessageCircle, Mail, Plus, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -138,9 +140,11 @@ type Props = {
    *  only when the staff switch routes this viewer to it. Default false = the
    *  current flow, byte-unchanged. */
   newFlow?: boolean
+  /** PR-35: the Owner's Tutor onboarding settings (which steps are Before fee). */
+  split: OnboardingSplit
 }
 
-export default function CompleteProfileFlow({ facets, support, seed, smsAvailable = true, manual = null, newFlow = false, methods = DEFAULT_CHECKOUT_METHODS }: Props) {
+export default function CompleteProfileFlow({ facets, support, seed, smsAvailable = true, manual = null, newFlow = false, methods = DEFAULT_CHECKOUT_METHODS, split }: Props) {
   const router = useRouter()
   const params = useSearchParams()
   const toast = useToast()
@@ -346,7 +350,7 @@ export default function CompleteProfileFlow({ facets, support, seed, smsAvailabl
         } catch { /* start empty */ }
       }
       const dl = deepLink && (ORDER as string[]).includes(deepLink) ? (deepLink as FlowStepKey) : null
-      setStepKey(dl ?? firstMissingStep(res.facts, ORDER) ?? 'final')
+      setStepKey(dl ?? firstMissingStep(res.facts, split, ORDER) ?? 'final')
     })()
     // The taxonomy tree drives the level + subjects steps (PR69).
     void fetchTaxonomyTree().then((t) => { if (live) setTree(t) }).catch(() => {})
@@ -412,7 +416,7 @@ export default function CompleteProfileFlow({ facets, support, seed, smsAvailabl
     const f = (await reload()) ?? facts
     setBusy(false)
     if (!f || stepKey === 'final' || stepKey === null) return
-    const next = nextMissingAfter(f, stepKey, ORDER)
+    const next = nextMissingAfter(f, stepKey, split, ORDER)
     setStepKey(next ?? 'final')
   }, [reload, facts, stepKey])
 
@@ -458,7 +462,7 @@ export default function CompleteProfileFlow({ facets, support, seed, smsAvailabl
       if (f) setFacts(f)
       setBusy(false)
       // Advance from the CURRENT step to the next gap using the patched facts.
-      if (f && stepKey && stepKey !== 'final') setStepKey(nextMissingAfter(f, stepKey, ORDER) ?? 'final')
+      if (f && stepKey && stepKey !== 'final') setStepKey(nextMissingAfter(f, stepKey, split, ORDER) ?? 'final')
     } catch (e) {
       setBusy(false)
       toast.error(e instanceof Error ? e.message : 'Could not save.')
@@ -481,7 +485,7 @@ export default function CompleteProfileFlow({ facets, support, seed, smsAvailabl
       const f = facts ? { ...facts, availabilityCount: slots.length } : facts
       if (f) setFacts(f)
       setBusy(false)
-      if (f && stepKey && stepKey !== 'final') setStepKey(nextMissingAfter(f, stepKey, ORDER) ?? 'final')
+      if (f && stepKey && stepKey !== 'final') setStepKey(nextMissingAfter(f, stepKey, split, ORDER) ?? 'final')
     } catch (e) {
       setBusy(false)
       toast.error(e instanceof Error ? e.message : 'Could not save.')
@@ -514,7 +518,7 @@ export default function CompleteProfileFlow({ facets, support, seed, smsAvailabl
     const f = facts ? { ...facts, noDegreeYet: true } : facts
     if (f) setFacts(f)
     setBusy(false)
-    if (f && stepKey && stepKey !== 'final') setStepKey(nextMissingAfter(f, stepKey, ORDER) ?? 'final')
+    if (f && stepKey && stepKey !== 'final') setStepKey(nextMissingAfter(f, stepKey, split, ORDER) ?? 'final')
   }, [supabase, facts, stepKey])
 
   if (!facts || !stepKey) {
@@ -673,7 +677,7 @@ export default function CompleteProfileFlow({ facets, support, seed, smsAvailabl
                   const f = facts ? { ...facts, subjectCount: ids.length } : facts
                   if (f) {
                     setFacts(f)
-                    setStepKey(nextMissingAfter(f, 'subjects', ORDER) ?? 'final')
+                    setStepKey(nextMissingAfter(f, 'subjects', split, ORDER) ?? 'final')
                   }
                 } catch (e) {
                   toast.error(e instanceof Error ? e.message : 'Could not save.')

@@ -38,6 +38,7 @@ import { fillFollowUp, MISSING_ITEMS_TEMPLATES, FU_NEW_DEFAULTS, FU_REUSED_DEFAU
 import { POSTING_STAFF_ROLES, STAFF_ROLES, TEAM_MANAGER_ROLES, WORKING_STAFF_ROLES, SCREEN_ACCESS } from '../lib/adminAccessCore'
 import { PARTICIPANT_ROLES, isActiveParticipant } from '../lib/staffSignupsCore'
 import CompletionLine from '../components/profile/CompletionLine'
+import { PR26_SPLIT } from '../lib/onboardingSettingsCore'
 
 const read = (p: string) => readFileSync(p, 'utf8')
 
@@ -52,7 +53,7 @@ const FULL: FlowFacts = {
 // ---------------------------------------------------------------- the rule
 
 test('email and the intro video are never items, for tutors or parents', () => {
-  const t = tutorRequired(FULL)
+  const t = tutorRequired(FULL, PR26_SPLIT)
   const p = parentRequiredItems({ fullName: 'A', city: 'Lahore', phoneVerified: true })
   for (const k of NEVER_COUNTED) {
     assert.ok(!t.items.some((i) => i.key === k || /email|video/i.test(i.label)), `tutor has no ${k} item`)
@@ -70,15 +71,15 @@ test('email and the intro video are never items, for tutors or parents', () => {
 })
 
 test('"New to teaching" (0 years) counts as answered', () => {
-  assert.equal(tutorRequired({ ...FULL, experienceYears: 0 }).percent, 100)
-  assert.equal(tutorRequired({ ...FULL, experienceYears: null }).missing[0].key, 'experience')
+  assert.equal(tutorRequired({ ...FULL, experienceYears: 0 }, PR26_SPLIT).percent, 100)
+  assert.equal(tutorRequired({ ...FULL, experienceYears: null }, PR26_SPLIT).missing[0].key, 'experience')
 })
 
 test('the percentage: 100 only when nothing is missing, never rounded up', () => {
   assert.equal(requiredPercent(16, 17), 94)
   assert.equal(requiredPercent(17, 17), 100)
   assert.equal(requiredPercent(0, 17), 0)
-  const one = tutorRequired({ ...FULL, availabilityCount: 0 })
+  const one = tutorRequired({ ...FULL, availabilityCount: 0 }, PR26_SPLIT)
   assert.equal(one.percent, 94)
   assert.deepEqual(one.missing.map((m) => m.key), ['availability'])
 })
@@ -86,8 +87,8 @@ test('the percentage: 100 only when nothing is missing, never rounded up', () =>
 test('one shared calculation: checklist, onboarding list and server agree', () => {
   for (const patch of [{}, { availabilityCount: 0 }, { headline: null, bio: null }, { whatsapp: null, feePaid: false }]) {
     const f = { ...FULL, ...patch }
-    const a = tutorRequired(f)
-    const b = missingSummary(f)
+    const a = tutorRequired(f, PR26_SPLIT)
+    const b = missingSummary(f, PR26_SPLIT)
     const c = tutorCompletionFromFacts(f)
     assert.equal(a.percent, b.percent)
     assert.equal(a.percent, c.percent)
@@ -99,10 +100,10 @@ test('one shared calculation: checklist, onboarding list and server agree', () =
   assert.ok(read('lib/completion.ts').includes('tutorCompletionFromFacts(facts)'))
   assert.ok(read('lib/completion.ts').includes('flowFactsByTutor('))
   assert.ok(read('lib/adminQueues.ts').includes('tutorCompletionFromFacts(facts)'))
-  assert.ok(read('lib/onboarding/missingItems.ts').includes('summariseRequired(onboardingItems(f))'))
+  assert.ok(read('lib/onboarding/missingItems.ts').includes('summariseRequired(onboardingItems(f, split))'))
   assert.ok(read('lib/profileChecklist.ts').includes('requiredPercent(done, required.length)'))
   assert.ok(read('lib/staffOutreach.ts').includes("stopped.get(p.id as string)?.percent"))
-  assert.ok(read('app/api/profile/completion/route.ts').includes('tutorRequired(facts)'))
+  assert.ok(read('app/api/profile/completion/route.ts').includes('tutorCompletion(facts)'))
   assert.ok(read('app/(site)/tutor/dashboard/page.tsx').includes('whatsMissing?.summary.percent'))
   // No surface carries its own percentage arithmetic any more.
   assert.ok(!read('lib/onboarding/missingItems.ts').includes('Math.round((done / items.length)'))
@@ -111,16 +112,16 @@ test('one shared calculation: checklist, onboarding list and server agree', () =
 // ---------------------------------------------------------------- the line
 
 test('the line names the exact items; 100% says complete', () => {
-  const avail = tutorRequired({ ...FULL, availabilityCount: 0 })
+  const avail = tutorRequired({ ...FULL, availabilityCount: 0 }, PR26_SPLIT)
   assert.equal(completionLine(avail.percent, avail.missing), '94% — add your availability to reach 100%')
-  const two = tutorRequired({ ...FULL, availabilityCount: 0, headline: null })
+  const two = tutorRequired({ ...FULL, availabilityCount: 0, headline: null }, PR26_SPLIT)
   assert.equal(completionLine(two.percent, two.missing), '88% — add your availability and write your tagline and bio to reach 100%')
   assert.equal(completionLine(100, []), '100% — your profile is complete')
   assert.equal(missingPhrase(['A one', 'B two', 'C three', 'D four']), 'a one, b two, c three and 1 more thing')
 })
 
 test('each button opens the card that fixes it', () => {
-  const s = tutorRequired({ ...FULL, availabilityCount: 0, gender: null, feePaid: false, whatsapp: null })
+  const s = tutorRequired({ ...FULL, availabilityCount: 0, gender: null, feePaid: false, whatsapp: null }, PR26_SPLIT)
   const items = tutorLineItems(s.missing)
   const byKey = Object.fromEntries(items.map((i) => [i.key, i]))
   assert.equal(byKey.availability.href, '/tutor/dashboard/settings?open=availability')
@@ -140,7 +141,7 @@ test('each button opens the card that fixes it', () => {
 })
 
 test('the line renders buttons under 100% and a tick at 100%', () => {
-  const s = tutorRequired({ ...FULL, availabilityCount: 0 })
+  const s = tutorRequired({ ...FULL, availabilityCount: 0 }, PR26_SPLIT)
   const html = renderToStaticMarkup(createElement(CompletionLine, { percent: s.percent, missing: tutorLineItems(s.missing) }))
   assert.ok(html.includes('94% — add your availability to reach 100%'))
   assert.ok(html.includes('href="/tutor/dashboard/settings?open=availability"'))

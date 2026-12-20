@@ -40,6 +40,8 @@ const DocDeciderContext = createContext<'owner' | 'staff' | null>(null)
 // Project Manager, Backend Support (lib/cnicRevealCore mayRevealCnic). The
 // reveal route applies the same rule and logs every Show.
 const CnicRevealContext = createContext(false)
+// PR-35: the session may download a tutor's status image (SCREEN_ACCESS.statusImage).
+const StatusImageContext = createContext(false)
 
 export const PARTNER_VIEW_ONLY_TEXT = 'View only. Your account cannot change this.'
 
@@ -49,6 +51,7 @@ export function AdminReadOnlyProvider({
   refCode = null,
   docDecider = null,
   cnicReveal = false,
+  statusImage = false,
   children,
 }: {
   readOnly: boolean
@@ -60,6 +63,8 @@ export function AdminReadOnlyProvider({
   docDecider?: 'owner' | 'staff' | null
   /** The session may press Show on a CNIC number (document reviewers). */
   cnicReveal?: boolean
+  /** The session may download a status image (Owner, Project Manager, Backend Support). */
+  statusImage?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -67,7 +72,9 @@ export function AdminReadOnlyProvider({
       <ApproveContext.Provider value={canApprove}>
         <StaffRefContext.Provider value={refCode}>
           <DocDeciderContext.Provider value={docDecider}>
-            <CnicRevealContext.Provider value={cnicReveal}>{children}</CnicRevealContext.Provider>
+            <CnicRevealContext.Provider value={cnicReveal}>
+              <StatusImageContext.Provider value={statusImage}>{children}</StatusImageContext.Provider>
+            </CnicRevealContext.Provider>
           </DocDeciderContext.Provider>
         </StaffRefContext.Provider>
       </ApproveContext.Provider>
@@ -83,6 +90,11 @@ export function useCanRevealCnic(): boolean {
 /** 'owner', 'staff' (Backend Support) or null: who may decide a document here. */
 export function useDocDecider(): 'owner' | 'staff' | null {
   return useContext(DocDeciderContext)
+}
+
+/** PR-35: may this session download a status image? (The route decides too.) */
+export function useCanStatusImage(): boolean {
+  return useContext(StatusImageContext)
 }
 
 /** The signed-in staff member's code (for ?ref on copied and sent links), or null. */

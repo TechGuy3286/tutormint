@@ -22,6 +22,7 @@ import { formatSlots, availabilityToSlots } from '@/lib/timeSlots'
 import { getEntitlements, badgesForPlan } from '@/lib/entitlements'
 import { degreeLabels, linkedCertificateDocIds } from '@/lib/degrees'
 import { tutorProfileNoindex } from '@/lib/planBadges'
+import { readBeforeFeeDone } from '@/lib/onboardingStateRead'
 import { tutorProfileIndexable } from '@/lib/seo/indexable'
 import { deriveCnicStatus } from '@/lib/cnicStatus'
 import { experienceLabel } from '@/lib/experienceLabel'
@@ -424,7 +425,7 @@ export async function tutorProfileMetadata(slug: string): Promise<Metadata> {
         avatar: tutor.avatar_url,
         photoShown: !!publicPhoto(tutor.avatar_url, { hidden: flags.photoHidden }),
         name: tutor.full_name,
-        verified: flags.verified && flags.cnicApproved && flags.profilePicApproved && flags.selfieApproved,
+        verified: flags.verified && (flags.cnicApproved || flags.beforeFeeDone), // PR-35: the Verified rule
         city: tutor.city,
         subjects: ogSubjects.slice(0, 3),
         headline: tutor.headline,
@@ -524,6 +525,8 @@ type TutorMetaFlags = {
   // photo/selfie (owner, PR100 + PR105 §3). Mirrors listed_tutor_slugs().
   completion: number
   cnicApproved: boolean
+  /** PR-35: every Before-fee step completed (the stored flag). */
+  beforeFeeDone: boolean
   profilePicApproved: boolean
   selfieApproved: boolean
   /** "Hide my photo from parents" (owner, 17 Oct 2026). */
@@ -533,11 +536,11 @@ type TutorMetaFlags = {
 async function tutorMetaFlags(tutorId: string): Promise<TutorMetaFlags> {
   const openDefault: TutorMetaFlags = {
     underReview: false, shareHidden: false, isSeed: false, verified: true, completion: 100,
-    cnicApproved: true, profilePicApproved: true, selfieApproved: true, photoHidden: false,
+    cnicApproved: true, beforeFeeDone: true, profilePicApproved: true, selfieApproved: true, photoHidden: false,
   }
   const admin = createAdminClient()
   if (!admin) return openDefault
-  const [{ data: tp }, { data: prof }] = await Promise.all([
+  const [{ data: tp }, { data: prof }, beforeFee] = await Promise.all([
     admin
       .from('tutor_profiles')
       .select('under_review, imported, claimed_at, verified_fee_paid_at, show_avatar')
@@ -548,6 +551,7 @@ async function tutorMetaFlags(tutorId: string): Promise<TutorMetaFlags> {
       .select('is_seed, is_test_name, profile_completion, verification_state, cnic_verified_at, cnic_number, cnic_image_path, profile_pic_status, selfie_status, paused_by_user_at')
       .eq('id', tutorId)
       .maybeSingle(),
+    readBeforeFeeDone([tutorId], admin),
   ])
   // A tutor who paused their own account (owner, 8 Oct 2026) is held out of
   // Google exactly like one under review: the page renders, noindex. Folded into
@@ -571,6 +575,7 @@ async function tutorMetaFlags(tutorId: string): Promise<TutorMetaFlags> {
     verified: !!(tp?.verified_fee_paid_at as string | null),
     completion: (prof?.profile_completion as number | null) ?? 0,
     cnicApproved,
+    beforeFeeDone: beforeFee.has(tutorId),
     profilePicApproved: (prof?.profile_pic_status as string | null) === 'approved',
     selfieApproved: (prof?.selfie_status as string | null) === 'approved',
     photoHidden: (tp as { show_avatar?: boolean | null } | null)?.show_avatar === false,
@@ -653,20 +658,23 @@ export async function TutorProfileView({ slug, ownerId }: { slug: string; ownerI
   let completion = 0
   let isSeedAcct = false
   let cnicApproved = false
+  let beforeFeeDone = false
   let profilePicApproved = false
   let selfieApproved = false
   let photoHidden = false
   {
     const admin = createAdminClient()
     if (admin) {
-      const [{ data: fp }, { data: pr }] = await Promise.all([
+      const [{ data: fp }, { data: pr }, beforeFee] = await Promise.all([
         admin.from('tutor_profiles').select('verified_fee_paid_at, show_avatar').eq('id', tutor.id).maybeSingle(),
         admin
           .from('profiles')
           .select('profile_completion, is_seed, verification_state, cnic_verified_at, cnic_number, cnic_image_path, profile_pic_status, selfie_status')
           .eq('id', tutor.id)
           .maybeSingle(),
+        readBeforeFeeDone([tutor.id], admin),
       ])
+      beforeFeeDone = beforeFee.has(tutor.id)
       feePaid = !!(fp?.verified_fee_paid_at as string | null)
       photoHidden = (fp as { show_avatar?: boolean | null } | null)?.show_avatar === false
       completion = (pr?.profile_completion as number | null) ?? 0
@@ -688,7 +696,7 @@ export async function TutorProfileView({ slug, ownerId }: { slug: string; ownerI
   // crawler is never handed schema for a page held out of Google.
   const indexable = tutorProfileIndexable({
     feePaid, completion, isSeed: isSeedAcct, underReview: underReview || selfPaused,
-    cnicApproved, profilePicApproved, selfieApproved,
+    cnicApproved, beforeFeeDone, profilePicApproved, selfieApproved,
   })
   const effectivePlan = tutor.plan_code ?? (feePaid ? 'basic' : null)
   // PR-11: an indexable profile links to up to 6 similar indexable tutors
@@ -708,7 +716,10 @@ export async function TutorProfileView({ slug, ownerId }: { slug: string; ownerI
   // tutor_public_page) and the owner preview (loadTutorPreview).
   const linkedCertIds = new Set(linkedCertificateDocIds(tutor.degrees))
   const certificateDocs = tutor.degree_documents.filter((d) => linkedCertIds.has(d.id))
-  const docsApproved = cnicApproved && profilePicApproved && selfieApproved
+  // PR-35: the one Verified rule (lib/badgeRule) — the fee (the plan gate
+  // below) + the CNIC approved or every Before-fee step completed. A rejected
+  // document takes the tutor out of the listing (and the stored flag).
+  const docsApproved = cnicApproved || beforeFeeDone
   const wouldBeBadges = badgesForPlan(effectivePlan, feePaid, docsApproved)
   // §3.3: in the OWNER PREVIEW the tutor is not listed, so no badge is true yet
   // — the badge row is suppressed and the plan-derived ones are named as pending

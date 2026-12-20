@@ -51,7 +51,9 @@ import type { FlowFacts } from '@/lib/tutorFlow'
 import { ChipSkeletons } from '@/components/Skeletons'
 import LiveSelfieCapture from '@/components/tutor/LiveSelfieCapture'
 import CityPicker from '@/components/forms/CityPicker'
-import { NEXT_HINTS, REQUIRED_COMPLETE_FEE_LINE, progressDashes } from '@/lib/onboarding/progressCore'
+import { NEXT_HINTS, REQUIRED_COMPLETE_FEE_LINE, nextHint, progressDashes } from '@/lib/onboarding/progressCore'
+import { whatsappBeforeFee, type OnboardingSplit } from '@/lib/onboardingSettingsCore'
+import { beforeFeeStatus } from '@/lib/profileRequired'
 
 // PR-17 C.5: what a tutor typed on a step survives Back (and coming forward
 // again) for the rest of this visit — a draft held outside the step, which
@@ -138,8 +140,16 @@ export default function NewOnboardingFlow({
   helpWaHref = null,
   initialStep = null,
   returnTo = null,
+  split,
+  only = false,
 }: {
   seed: string
+  /** PR-35: open `initialStep` alone and return to the dashboard after it. */
+  only?: boolean
+  /** PR-35: the Owner's Tutor onboarding settings (which steps are Before fee),
+   *  read on the server by the page — the one source for resume, dashes,
+   *  "Add later" and the hints. */
+  split: OnboardingSplit
   /** Where the tutor was before onboarding (the tuition they tapped Apply on),
    *  validated on the server — used in place of the dashboard at the end
    *  (owner, 15 Oct 2026). */
@@ -242,7 +252,7 @@ export default function NewOnboardingFlow({
       if (!live || !f) return
       setFacts(f)
       // A "Fix now" link names its step; otherwise open at the first gap.
-      setStepKey(initialStep && ORDER.includes(initialStep) ? initialStep : (firstMissingStep(flowFacts(f), ORDER) ?? 'final'))
+      setStepKey(initialStep && ORDER.includes(initialStep) ? initialStep : (firstMissingStep(flowFacts(f), split, ORDER) ?? 'final'))
     })()
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -276,9 +286,16 @@ export default function NewOnboardingFlow({
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not save.')
   }, [])
 
+  // PR-35 B.6: a Phase 2 card button opens ONE step alone (?only=1): once it
+  // is saved the tutor goes back to the dashboard, not on through the flow.
+  const goNext = useCallback((f: Facts, from: FlowStepKey) => {
+    if (only && from === initialStep) { router.push('/tutor/dashboard'); return }
+    setStepKey(nextMissingAfter(flowFacts(f), from, split, ORDER) ?? 'final')
+  }, [flowFacts, ORDER, split, only, initialStep, router])
+
   const advanceFrom = useCallback((f: Facts, from: FlowStepKey) => {
-    setStepKey(nextMissingAfter(flowFacts(f), from, ORDER) ?? 'final')
-  }, [flowFacts, ORDER])
+    goNext(f, from)
+  }, [goNext])
 
   // Save a patch, then advance to the next gap. A failure shows at the top of the
   // step (never a bottom toast over the button). "Could not save." is only the
@@ -330,8 +347,8 @@ export default function NewOnboardingFlow({
   // advance after a component-driven step (cnic/selfie/photo/verify) by reloading.
   const advanceAfter = useCallback(async (from: FlowStepKey) => {
     const f = await refresh()
-    if (f) setStepKey(nextMissingAfter(flowFacts(f), from, ORDER) ?? 'final')
-  }, [refresh, flowFacts, ORDER])
+    if (f) goNext(f, from)
+  }, [refresh, goNext])
 
   if (!facts || !stepKey) {
     return <LogoLoader fullPage />
@@ -339,8 +356,11 @@ export default function NewOnboardingFlow({
 
   // The one missing-items list (lib/onboarding/missingItems) and the real
   // "visible on Google" rule (lib/seo/indexable), from this tutor's own facts.
-  const checklist = missingSummary(flowFacts(facts) as FlowFacts)
-  const indexFacts = { feePaid: facts.feePaid, cnicApproved: facts.cnicApproved, profilePicApproved: facts.photoApproved, selfieApproved: facts.selfieApproved }
+  const checklist = missingSummary(flowFacts(facts) as FlowFacts, split)
+  // PR-35: "every Before-fee step completed" from this tutor's own facts (the
+  // server stores the same rule; this only words the Google line here).
+  const beforeFeeDone = beforeFeeStatus(flowFacts(facts) as FlowFacts, { cnicPhotosApproved: facts.cnicApproved, photoApproved: facts.photoApproved, selfieApproved: facts.selfieApproved, rejected: false }, split).done
+  const indexFacts = { feePaid: facts.feePaid, cnicApproved: facts.cnicApproved, beforeFeeDone, profilePicApproved: facts.photoApproved, selfieApproved: facts.selfieApproved }
   const indexReqs = tutorIndexRequirements(indexFacts)
   const google = { line: googleVisibilityLine(indexReqs), requirements: indexReqs, visible: tutorProfileIndexable(indexFacts) }
 
@@ -361,7 +381,7 @@ export default function NewOnboardingFlow({
   const title = stepKey === 'final' ? { en: 'Almost there' } : TITLES[stepKey]
   // "Finish" on the last step before Get verified (cnic_photos → tagline is last
   // content; verify is the fee). The last non-verify step shows "Finish".
-  const isLastBeforeVerify = stepKey !== 'final' && nextMissingAfter(flowFacts(facts), stepKey, ORDER) === 'verify'
+  const isLastBeforeVerify = stepKey !== 'final' && nextMissingAfter(flowFacts(facts), stepKey, split, ORDER) === 'verify'
   const buttonLabel = isLastBeforeVerify ? 'Finish' : 'Next'
 
   // A thin wrapper so a step can render inside the shell with the shared button.
@@ -376,6 +396,7 @@ export default function NewOnboardingFlow({
     headingUr?: string
     wide?: boolean
     nextHint?: string
+    addLater?: () => void
   }) => (
     <StepShell
       heading={opts.headingEn ?? title.en}
@@ -386,11 +407,11 @@ export default function NewOnboardingFlow({
       buttonLabel={buttonLabel}
       onNext={opts.onNext}
       nextDisabled={opts.nextDisabled}
-      nextHint={opts.nextHint ?? (stepKey !== 'final' ? NEXT_HINTS[stepKey] : undefined)}
+      nextHint={opts.nextHint ?? (stepKey !== 'final' ? nextHint(stepKey, isOptionalStep(stepKey, split)) : undefined)}
       onSaveLater={saveLater}
       // PR-26: an optional step never blocks the way to the fee — "Add later"
       // moves on (the selfie step has its own button in the content).
-      onAddLater={stepKey !== 'final' && stepKey !== 'selfie' && isOptionalStep(stepKey) ? () => { setFlowError(null); if (autoTimer.current) clearTimeout(autoTimer.current); advanceFrom(facts, stepKey) } : undefined}
+      onAddLater={opts.addLater ?? (stepKey !== 'final' && stepKey !== 'selfie' && isOptionalStep(stepKey, split) ? () => { setFlowError(null); if (autoTimer.current) clearTimeout(autoTimer.current); advanceFrom(facts, stepKey) } : undefined)}
       busy={busy}
       hideButton={opts.hideButton}
       wide={opts.wide}
@@ -536,7 +557,7 @@ export default function NewOnboardingFlow({
     }} />
 
   // ---------- CONTACT (per-screen, missing only) ----------
-  if (stepKey === 'contact') return <ContactStep facts={facts} smsAvailable={smsAvailable} shell={shell}
+  if (stepKey === 'contact') return <ContactStep facts={facts} smsAvailable={smsAvailable} shell={shell} whatsappOptional={!whatsappBeforeFee(split)}
     onDone={() => void advanceAfter('contact')} onRefresh={refresh} saveProfile={saveProfile} setFacts={setFacts} onError={setFlowError} />
 
   // ---------- PHOTO ----------
@@ -590,6 +611,9 @@ type ShellFn = (opts: {
   headingUr?: string
   wide?: boolean
   nextHint?: string
+  /** PR-35: an "Add later" for one screen of a step (the WhatsApp number when
+   *  it is After fee). */
+  addLater?: () => void
 }) => React.ReactElement
 
 // ---------------------------------------------------------------- City ------
@@ -1100,8 +1124,10 @@ function AvailabilityStep({ initial, busy, shell, onSave }: { initial: DaySlot[]
 }
 
 // --------------------------------------------------------------- Contact ----
-function ContactStep({ facts, smsAvailable, shell, onDone, onRefresh, saveProfile, setFacts, onError }: {
+function ContactStep({ facts, smsAvailable, shell, onDone, onRefresh, saveProfile, setFacts, onError, whatsappOptional }: {
   facts: Facts; smsAvailable: boolean; shell: ShellFn; onDone: () => void
+  /** PR-35: WhatsApp is After fee in the Owner's settings — "Add later" moves on. */
+  whatsappOptional: boolean
   onRefresh: () => Promise<Facts | null>; saveProfile: (p: Record<string, unknown>) => Promise<void>; setFacts: (f: (p: Facts | null) => Facts | null) => void
   onError: (m: string) => void
 }) {
@@ -1131,7 +1157,8 @@ function ContactStep({ facts, smsAvailable, shell, onDone, onRefresh, saveProfil
     // onboarding (owner, 15 Oct 2026) — so Next waits for a valid number.
     onNext: () => { if (!waValid) return; void saveProfile({ profile: { whatsapp: normalisePkMobile(whatsapp) ?? whatsapp.trim() } }).then(() => next()).catch(() => onError('We couldn’t save that. Please try again.')) },
     nextDisabled: !waValid,
-    nextHint: NEXT_HINTS.whatsapp,
+    nextHint: nextHint('whatsapp', whatsappOptional),
+    addLater: whatsappOptional ? () => next() : undefined,
     children: (
       <div className="space-y-2">
         <MobileNumberInput value={whatsapp} onChange={setWhatsapp} ariaLabel="WhatsApp number"

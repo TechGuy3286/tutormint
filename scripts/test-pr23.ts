@@ -156,7 +156,9 @@ test('C: Verified = fee paid + CNIC approved; the photo is optional', () => {
   assert.equal(tutorDocRejected(docs(doc('approved'), doc('rejected'))), true, 'a rejected photo still blocks activity')
   assert.equal(notVerifiedReason(true, docs(doc('submitted'))), 'cnic_waiting')
   assert.equal(notVerifiedReason(true, docs(doc('rejected'))), 'cnic_rejected')
-  assert.equal(notVerifiedReason(true, docs(doc('none'))), 'cnic_missing')
+  assert.equal(notVerifiedReason(true, docs(doc('none'))), 'steps_missing', 'PR-35: no CNIC and Before-fee steps not done')
+  assert.equal(tutorVerifiedBadgeOk(true, docs(doc('none')), true), true, 'PR-35: every Before-fee step done → Verified without CNIC photos')
+  assert.equal(tutorVerifiedBadgeOk(true, docs(doc('rejected')), true), false, 'PR-35: a rejected CNIC still pauses the badge')
   assert.equal(notVerifiedReason(true, docs(doc('approved'))), null)
   assert.equal(tutorProfileIndexable({ feePaid: true, cnicApproved: true, profilePicApproved: false }), true, 'Google follows the same Verified rule')
   assert.equal(tutorProfileIndexable({ feePaid: true, cnicApproved: false, profilePicApproved: true }), false)
@@ -167,9 +169,10 @@ test('C: Verified = fee paid + CNIC approved; the photo is optional', () => {
 
 test('C: FAQ and the blog facts state the new rule', () => {
   const faq = src('lib/faqContent.ts')
-  assert.match(faq, /once our team approves it, you are Verified \(a profile photo and a selfie are optional\)/)
-  assert.match(faq, /our team approved their CNIC \(a profile photo and a selfie are optional\)/)
-  assert.match(src('lib/ai/factsSheet.ts'), /plus our team approving the tutor's CNIC\. A profile photo, a selfie/)
+  // PR-35: the badge meaning follows the Owner's onboarding settings.
+  assert.match(faq, /then pay the one-time Verification Fee, and you are Verified \(a profile photo and a selfie are optional\)/)
+  assert.match(faq, /Verified means the tutor paid the one-time Verification Fee and gave their CNIC number \(a profile photo and a selfie are optional\)\. It is not a guarantee of service\./)
+  assert.match(src('lib/ai/factsSheet.ts'), /including their CNIC number\. Verified means/)
 })
 
 // ------------------------------------------------------------------ PART D
@@ -211,7 +214,7 @@ test('E: Paid, not verified — the chip and the reason on the card', () => {
   assert.equal(paidNotVerifiedReason(card('approved')), null)
   assert.equal(paidNotVerifiedReason(card('pending')), 'CNIC waiting')
   assert.equal(paidNotVerifiedReason(card('rejected')), 'CNIC rejected')
-  assert.equal(paidNotVerifiedReason(card('none')), 'CNIC not uploaded')
+  assert.equal(paidNotVerifiedReason(card('none')), 'No CNIC number', 'PR-35 defaults: the CNIC number is Before fee')
   assert.ok(pipeTags(card('pending')).stages.includes(PAID_UNVERIFIED))
   assert.ok(!pipeTags(card('approved')).stages.includes(PAID_UNVERIFIED))
   assert.equal(card('approved').badge, true)

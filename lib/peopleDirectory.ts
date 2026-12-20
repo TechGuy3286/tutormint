@@ -64,6 +64,8 @@ export type DirectoryPerson = {
   onboardedAt: string | null
   /** Tutors. */
   feePaidAt: string | null
+  /** PR-35: a CNIC number is on file (never the number). */
+  hasCnicNumber?: boolean
   videoWaiting: boolean
   /** profiles.profile_completion (lib/profileRequired), 0–100. */
   completion: number
@@ -263,6 +265,7 @@ async function loadDirectoryFresh(): Promise<Directory> {
       phoneVerifiedAt: (p.phone_verified_at as string | null) ?? null,
       onboardedAt: (t?.onboarded_at as string | null) ?? null,
       feePaidAt: (t?.verified_fee_paid_at as string | null) ?? null,
+      hasCnicNumber: !!String(p.cnic_number ?? '').trim(),
       videoWaiting: t?.video_status === 'uploaded',
       completion: Math.max(0, Math.min(100, Number(p.profile_completion ?? 0) || 0)),
       mobileOk: !!p.phone_verified_at && String(p.phone_number ?? '').replace(/\D/g, '').length >= 10,

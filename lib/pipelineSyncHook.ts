@@ -15,6 +15,19 @@ import 'server-only'
 export async function syncPipelineSoon(memberId: string | null | undefined): Promise<void> {
   if (!memberId) return
   const run = async () => {
+    // PR-35: the stored "every Before-fee step completed" flag first (the
+    // badge, Google indexing and the card read it) — a member save, an upload,
+    // a payment, a staff document decision all pass through here.
+    try {
+      const admin = (await import('@/lib/supabase/admin')).createAdminClient()
+      const { data } = admin ? await admin.from('profiles').select('role').eq('id', memberId).maybeSingle() : { data: null }
+      if (data?.role === 'tutor') {
+        const { refreshOnboardingStateSoon } = await import('@/lib/onboardingState')
+        await refreshOnboardingStateSoon(memberId)
+      }
+    } catch {
+      /* the 5-minute job puts it right */
+    }
     try {
       const { syncPipelineRowAfterChange } = await import('@/lib/tutorPipeline')
       await syncPipelineRowAfterChange(memberId)

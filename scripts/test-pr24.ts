@@ -314,13 +314,13 @@ test('D.4: system-closed duplicates leave Rejected for a quiet Duplicate orders 
 
 // ------------------------------------------------------------------ E: smaller items
 
-test('E.1: the three FAQ sentences follow the Verified rule (fee + approved CNIC)', () => {
+test('E.1: the three FAQ sentences follow the Verified rule (PR-35: fee + the Before-fee steps)', () => {
   const items = FAQ_GROUPS.flatMap((g) => g.items)
   const a = (q: string) => items.find((i) => i.q === q)!.a
-  assert.match(a('How are tutors verified?'), /sends a CNIC, which our staff check \(a profile photo and a selfie are optional\)/)
+  assert.match(a('How are tutors verified?'), /completes the profile steps we ask for before the fee, including their CNIC number \(a profile photo and a selfie are optional\)/)
   assert.match(a('Is TutorMint free?'), /It covers checking your CNIC\.$/)
   const videos = items.find((i) => /certificates/.test(i.a) && /Both are optional/.test(i.a))!.a
-  assert.match(videos, /the Verification Fee plus an approved CNIC \(a profile photo and a selfie are optional\)\.$/)
+  assert.match(videos, /the Verification Fee plus the required profile steps, including the tutor’s CNIC number \(a profile photo and a selfie are optional\)\.$/)
 })
 
 test('E.2: erased tutors are history only on the Applications board', () => {

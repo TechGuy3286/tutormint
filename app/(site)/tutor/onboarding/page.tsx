@@ -10,6 +10,7 @@ import { getOnboardingMode } from '@/lib/onboardingModeServer'
 import { showNewOnboarding } from '@/lib/onboardingMode'
 import CompleteProfileFlow from '@/components/tutor/CompleteProfileFlow'
 import NewOnboardingFlow from '@/components/tutor/NewOnboardingFlow'
+import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 
 // The tutor onboarding flow. ONE flow for every tutor now (PR 4 §1): this route
 // (where new tutors land after verifying) and /tutor/complete-profile render the
@@ -55,9 +56,10 @@ export default async function TutorOnboardingPage({
   )
   const facets = await onboardingFacets()
   const manual = await manualInstructions()
+  const split = await loadOnboardingSplit()
 
   if (newFlow) {
-    return <NewOnboardingFlow seed={user.id} returnTo={returnTo} smsAvailable={smsDeliverable()} helpWaHref={whatsappHref(support.whatsapp, "Assalam-o-Alaikum, I need help choosing my subjects on TutorMint.")} />
+    return <NewOnboardingFlow seed={user.id} returnTo={returnTo} smsAvailable={smsDeliverable()} helpWaHref={whatsappHref(support.whatsapp, "Assalam-o-Alaikum, I need help choosing my subjects on TutorMint.")} split={split} />
   }
 
   return (
@@ -72,6 +74,7 @@ export default async function TutorOnboardingPage({
       smsAvailable={smsDeliverable()}
       manual={manual}
       newFlow={newFlow}
+      split={split}
     />
   )
 }

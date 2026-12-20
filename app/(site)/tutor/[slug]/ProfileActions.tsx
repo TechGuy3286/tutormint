@@ -9,6 +9,7 @@ import { useSearchParams } from 'next/navigation'
 import { Heart, Play, MessageCircle } from 'lucide-react'
 import AuthGateModal, { clearDraft, peekDraft, FOCUS_COMPOSER_KEY, type AuthIntent } from '@/components/AuthGateModal'
 import HireButton from '@/components/parent/HireButton'
+import PaymentNote from '@/components/PaymentNote'
 
 // The transactional actions on a public profile.
 //
@@ -248,6 +249,7 @@ export default function ProfileActions({
               upgrade sheet; Featured → the existing hire flow. */}
           {isParent && <HireButton hired={hired} className="flex-1 min-w-0" />}
         </div>
+        <PaymentNote side="parent" className="mt-2" />
       </div>
 
       <AuthGateModal

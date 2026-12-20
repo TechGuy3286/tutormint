@@ -2,6 +2,7 @@
 
 import RatingStars from '@/components/RatingStars'
 import { applicationStatus } from '@/lib/display'
+import PaymentNote from '@/components/PaymentNote'
 
 import { postGated } from '@/lib/gatedFetch'
 import { useUpgradeSheet } from '@/components/upgrade/UpgradeProvider'
@@ -230,13 +231,17 @@ export default function ApplicantList({
                   </>
                 )}
               </button>
+              <PaymentNote side="parent" className="col-span-2 sm:col-span-4" />
             </div>
           )}
 
           {a.status === 'hired' && (
-            <p className="rounded-xl bg-tm-green-deep/10 p-3 text-center text-[11px] font-black text-tm-green-deep">
-              Hired for this tuition
-            </p>
+            <>
+              <p className="rounded-xl bg-tm-green-deep/10 p-3 text-center text-[11px] font-black text-tm-green-deep">
+                Hired for this tuition
+              </p>
+              <PaymentNote side="parent" className="text-center" />
+            </>
           )}
         </article>
       ))}

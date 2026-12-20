@@ -15,6 +15,7 @@ import { flowFactsByTutor } from '../lib/onboardingStop'
 import { missingSummary } from '../lib/onboarding/missingItems'
 import { calculateTutorCompletion } from '../lib/profileChecklist'
 import { pageAll } from '../lib/pageAll'
+import { PR26_SPLIT } from '../lib/onboardingSettingsCore'
 
 async function main() {
   const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
@@ -70,7 +71,7 @@ async function main() {
     })
     if (c.percent === 100) liveChecklist100++
     for (const m of c.missing) checklistMissing.set(m.label, (checklistMissing.get(m.label) ?? 0) + 1)
-    const s = missingSummary(f)
+    const s = missingSummary(f, PR26_SPLIT)
     if (s.missing.length === 0) onboarding100++
     for (const m of s.missing) onboardingMissing.set(m.label, (onboardingMissing.get(m.label) ?? 0) + 1)
   }

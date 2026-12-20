@@ -135,6 +135,8 @@ export function tutorProfileNoindex(input: {
   completion?: number | null
   /** Staff approvals (PR105 §3). */
   cnicApproved?: boolean | null
+  /** PR-35: every Before-fee step completed (the stored flag). */
+  beforeFeeDone?: boolean | null
   profilePicApproved?: boolean | null
   selfieApproved?: boolean | null
   underReview?: boolean | null
@@ -146,6 +148,7 @@ export function tutorProfileNoindex(input: {
     feePaid: input.verified,
     completion: input.completion,
     cnicApproved: input.cnicApproved,
+    beforeFeeDone: input.beforeFeeDone,
     profilePicApproved: input.profilePicApproved,
     selfieApproved: input.selfieApproved,
     underReview: input.underReview,
@@ -165,6 +168,7 @@ export function tutorSitemapEligible(input: {
   verified?: boolean | null
   completion?: number | null
   cnicApproved?: boolean | null
+  beforeFeeDone?: boolean | null
   profilePicApproved?: boolean | null
   selfieApproved?: boolean | null
   isSeed?: boolean | null
@@ -175,6 +179,7 @@ export function tutorSitemapEligible(input: {
     feePaid: input.verified,
     completion: input.completion,
     cnicApproved: input.cnicApproved,
+    beforeFeeDone: input.beforeFeeDone,
     profilePicApproved: input.profilePicApproved,
     selfieApproved: input.selfieApproved,
     isSeed: input.isSeed,

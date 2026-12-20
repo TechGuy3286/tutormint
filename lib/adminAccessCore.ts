@@ -62,7 +62,7 @@ export type AdminRole = 'owner' | 'admin' | 'supervisor' | 'operations' | 'tuiti
  * every other screen. The nav, the page (requireOwnerOnly) and the route
  * (refuseUnlessOwner) all read this.
  */
-export const OWNER_ONLY_SCREENS: ReadonlySet<string> = new Set(['tuitionSettings', 'partnersLedger'])
+export const OWNER_ONLY_SCREENS: ReadonlySet<string> = new Set(['tuitionSettings', 'partnersLedger', 'onboardingSettings'])
 
 /** May this role open this screen, counting the strictly Owner-only ones? */
 export function screenOpenFor(actorRole: AdminRole, screen: string, allowed: AdminRole[]): boolean {
@@ -418,6 +418,9 @@ export const SCREEN_ACCESS = withSupervisor({
   /** Settings → Tuition postings (PR-31): STRICTLY the single Owner — the
    *  Project Managers too are refused (OWNER_ONLY_SCREENS, refuseUnlessOwner). */
   tuitionSettings: [] as AdminRole[],
+  /** Settings → Tutor onboarding (PR-35): STRICTLY the single Owner — which
+   *  steps are Before fee / After fee (OWNER_ONLY_SCREENS, refuseUnlessOwner). */
+  onboardingSettings: [] as AdminRole[],
   /** Finance → Partners' ledger (PR-32): STRICTLY the single Owner — the page,
    *  its PDF, CSV, receipts and API; nobody else, the Project Managers included. */
   partnersLedger: [] as AdminRole[],
@@ -559,7 +562,9 @@ export const SCREEN_ACCESS = withSupervisor({
   // 26 Oct 2026): every staff role that works tutors, and the Owner.
   // Backend Support joined on 9 Nov 2026: the "Status image" button on paid
   // People cards (it works the paid sign-ups target).
-  statusImage: ['admin', 'operations', 'tuitions_staff', 'partner', 'backend_support'] as AdminRole[],
+  // PR-35: the roles that send the welcome and the status image — Owner,
+  // Project Manager, Backend Support; every other role gets 403.
+  statusImage: ['partner', 'backend_support'] as AdminRole[],
   // "Send welcome" on a paid tutor's People card and the "Paid, not welcomed"
   // to-do row (owner, 9 Nov 2026): the roles that work People → Tutors.
   // People → WhatsApp updates (PR-06, owner 18 Nov 2026): the Owner, the

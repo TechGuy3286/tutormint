@@ -25,6 +25,9 @@ export type ImageProfileFacts = {
   city: string | null
   headline: string | null
   verified: boolean
+  /** PR-35: may this tutor have a WhatsApp status image (the Verified badge
+   *  rule — no approved photo needed). Not part of the version key. */
+  statusAllowed?: boolean
   /** The highest active plan (lib/social/statusPlanCore) — a plan starting or
    *  ending is a new image. Unset / 'verified' leaves older keys unchanged. */
   plan?: 'verified' | 'premium' | 'featured'
@@ -100,5 +103,7 @@ export const STATUS_DRAW: ImageDrawFacts = { template: 'verified', format: 'stor
 /** A drawn image response with the cache header the key allows. */
 export async function withImageCache(res: Response, cacheControl: string): Promise<Response> {
   const body = await res.arrayBuffer()
+  // PR-35: a failed draw must never reach the browser as an empty "image".
+  if (!res.ok || body.byteLength === 0) throw new Error(`image render returned ${res.status} with ${body.byteLength} bytes`)
   return new Response(body, { status: res.status, headers: { 'Content-Type': 'image/png', 'Cache-Control': cacheControl } })
 }

@@ -23,7 +23,7 @@ import { docFactsFrom } from '../lib/tutorFollowUpCore'
 import {
   NEW_FLOW_ORDER,
   FLOW_ORDER,
-  OPTIONAL_STEPS,
+  optionalSteps,
   firstMissingStep,
   missingSteps,
   nextMissingAfter,
@@ -35,6 +35,7 @@ import { requiredPercent, tutorRequired } from '../lib/profileRequired'
 import { publicPhoto, SHOW_DEFAULT_PICTURE_LABEL, SHOW_MY_PHOTO_LABEL } from '../lib/photoPrivacyCore'
 import { ADD_LATER_LABEL, SELFIE_CHECKED_LABEL, showSelfieChecked } from '../lib/selfieOptionalCore'
 import HidePhotoToggle from '../components/tutor/HidePhotoToggle'
+import { PR26_SPLIT } from '../lib/onboardingSettingsCore'
 
 const doc = (rawStatus: BadgeDoc['rawStatus'], reason = false): BadgeDoc => ({ present: rawStatus !== 'none', rawStatus, reasonPresent: reason })
 const docs = (cnic: BadgeDoc, photo: BadgeDoc, selfie: BadgeDoc): TutorDocs => ({ cnic, photo, selfie })
@@ -113,19 +114,19 @@ test('migration 230: no selfie in the sitemap rule, directory filter or Verified
 // the selfie keeps its own "Add later" inside its step, the others get it in
 // the shared bottom bar (components/onboarding/StepShell).
 test('"Add later": the selfie inside its step, the other optional steps in the bar', () => {
-  assert.deepEqual([...OPTIONAL_STEPS], ['fee', 'experience', 'degree', 'availability', 'photo', 'selfie', 'tagline'])
+  assert.deepEqual([...optionalSteps(PR26_SPLIT)], ['fee', 'experience', 'degree', 'availability', 'photo', 'selfie', 'tagline'])
   // A tutor stuck at the selfie continues on their next visit.
   const stuck = { ...FULL, cnicNumber: null, cnicImagePath: null }
-  assert.equal(firstMissingStep(stuck, NEW_FLOW_ORDER), 'cnic_number')
-  assert.equal(firstMissingStep(stuck, FLOW_ORDER), 'cnic_number')
-  // Walking through, the selfie is offered once, and Add later moves on.
-  assert.equal(nextMissingAfter(stuck, 'photo', NEW_FLOW_ORDER), 'selfie')
-  assert.equal(nextMissingAfter(stuck, 'selfie', NEW_FLOW_ORDER), 'cnic_number')
-  assert.ok(!missingSteps(stuck, NEW_FLOW_ORDER).includes('selfie'))
-  assert.equal(onboardingStepsComplete(FULL), true, 'onboarding is done without a selfie')
+  assert.equal(firstMissingStep(stuck, PR26_SPLIT, NEW_FLOW_ORDER), 'cnic_number')
+  assert.equal(firstMissingStep(stuck, PR26_SPLIT, FLOW_ORDER), 'cnic_number')
+  // PR-35: walking forward skips After-fee steps (the selfie included).
+  assert.equal(nextMissingAfter(stuck, 'photo', PR26_SPLIT, NEW_FLOW_ORDER), 'cnic_number')
+  assert.equal(nextMissingAfter(stuck, 'selfie', PR26_SPLIT, NEW_FLOW_ORDER), 'cnic_number')
+  assert.ok(!missingSteps(stuck, PR26_SPLIT, NEW_FLOW_ORDER).includes('selfie'))
+  assert.equal(onboardingStepsComplete(FULL, PR26_SPLIT), true, 'onboarding is done without a selfie')
   // The required steps still hold a tutor back.
   for (const k of ['gender', 'city', 'area', 'level', 'subjects', 'jobtype', 'contact', 'cnic_number', 'cnic_photos'] as const) {
-    assert.ok(!OPTIONAL_STEPS.has(k), `${k} is not skippable`)
+    assert.ok(!optionalSteps(PR26_SPLIT).has(k), `${k} is not skippable`)
   }
   assert.match(readFileSync('components/onboarding/StepShell.tsx', 'utf8'), /\{ADD_LATER_LABEL\}/, 'the bar button for the other optional steps')
   // Inside a step's content, only the selfie steps carry the button, in both flows.
@@ -144,9 +145,9 @@ test('"Add later": the selfie inside its step, the other optional steps in the b
 test('the profile photo: optional for onboarding, still a completion item', () => {
   const noPhoto = { ...FULL, avatarUrl: null }
   assert.equal(stepDone(noPhoto, 'photo'), false)
-  assert.equal(firstMissingStep(noPhoto, NEW_FLOW_ORDER), null)
-  assert.equal(onboardingStepsComplete(noPhoto), true)
-  assert.ok(tutorRequired(noPhoto).missing.some((m) => m.key === 'photo'))
+  assert.equal(firstMissingStep(noPhoto, PR26_SPLIT, NEW_FLOW_ORDER), null)
+  assert.equal(onboardingStepsComplete(noPhoto, PR26_SPLIT), true)
+  assert.ok(tutorRequired(noPhoto, PR26_SPLIT).missing.some((m) => m.key === 'photo'))
   const src = readFileSync('components/tutor/NewOnboardingFlow.tsx', 'utf8')
   const photo = src.slice(src.indexOf('function PhotoStep('), src.indexOf('function SelfieStep('))
   assert.ok(/hideButton: !preview, nextDisabled: !preview/.test(photo), 'Next waits for the upload')
@@ -198,13 +199,13 @@ test('completion never decreases for an existing tutor', () => {
     const f: FlowFacts = { ...FULL }
     for (const k of keys) if (rnd() < 0.4) Object.assign(f, { [k]: (empty as Record<string, unknown>)[k] })
     if (!f.headline) f.bio = null
-    const now = tutorRequired(f)
+    const now = tutorRequired(f, PR26_SPLIT)
     const oldDone = now.done + (f.selfieDone ? 0 : 0) // an uploaded selfie is still a done item
     const oldTotal = f.selfieDone ? now.total : now.total + 1
     const old = requiredPercent(oldDone, oldTotal)
     assert.ok(now.percent >= old, `never lower: ${old} → ${now.percent}`)
     assert.ok(!now.missing.some((m) => m.key === 'selfie'))
   }
-  assert.equal(tutorRequired(FULL).percent, 100, 'complete without a selfie')
-  assert.equal(tutorRequired({ ...FULL, selfieDone: true }).percent, 100)
+  assert.equal(tutorRequired(FULL, PR26_SPLIT).percent, 100, 'complete without a selfie')
+  assert.equal(tutorRequired({ ...FULL, selfieDone: true }, PR26_SPLIT).percent, 100)
 })

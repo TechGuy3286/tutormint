@@ -124,7 +124,7 @@ test('A.5: no shipped code still asks for a photo/selfie for approval or Verifie
 test('B: the degree answer and the Roman-Urdu Verified answer follow the rule', () => {
   const items = FAQ_GROUPS.flatMap((g) => g.items)
   const degree = items.find((i) => /We do not contact universities/.test(i.a))!.a
-  assert.match(degree, /^The Verified badge means the tutor paid the Verification Fee and our team approved their CNIC \(a profile photo and a selfie are optional\)\./)
+  assert.match(degree, /^The Verified badge means the tutor paid the Verification Fee and gave their CNIC number \(a profile photo and a selfie are optional\)\. It is not a guarantee of service\./)
   assert.doesNotMatch(degree, /CNIC and profile photo/)
   const ur = items.find((i) => i.q === 'Verified badge ka kya matlab hai?')!.a
   assert.match(ur, /apna CNIC bheja, jo hamari team ne approve kiya \(profile photo aur selfie ikhtiyari hain\)\./)

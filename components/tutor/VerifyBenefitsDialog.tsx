@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import { VERIFIED_MEANING_LINE } from '@/lib/paymentDisclaimerCore'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { Check, Circle, X } from 'lucide-react'
@@ -92,6 +93,9 @@ export default function VerifyBenefitsDialog({
 
         <p className="rounded-lg bg-tm-tint-green/60 px-3 py-2 text-[11px] leading-snug text-tm-green-deep">
           The one-time Verification Fee keeps fake and spam accounts off TutorMint, so parents can trust verified tutors.
+        </p>
+        <p className="text-[11px] leading-snug text-gray-500" data-verified-meaning>
+          {VERIFIED_MEANING_LINE}
         </p>
 
         {payHref && !state.paid && (

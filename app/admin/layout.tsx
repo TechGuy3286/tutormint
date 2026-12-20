@@ -134,7 +134,7 @@ export default async function AdminLayout({
         </>
       }
     >
-      <AdminReadOnlyProvider readOnly={readOnly} canApprove={canApprove(actor.adminRole)} refCode={refCode} docDecider={docDecider(actor.adminRole)} cnicReveal={mayRevealCnic(actor.adminRole)}>
+      <AdminReadOnlyProvider readOnly={readOnly} canApprove={canApprove(actor.adminRole)} refCode={refCode} docDecider={docDecider(actor.adminRole)} cnicReveal={mayRevealCnic(actor.adminRole)} statusImage={roleSatisfies(actor.adminRole, SCREEN_ACCESS.statusImage)}>
         <ViewOnlyChip />
         {children}
       </AdminReadOnlyProvider>

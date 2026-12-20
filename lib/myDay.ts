@@ -148,7 +148,7 @@ export async function loadPaidToday(nowMs = Date.now()): Promise<PaidToday[]> {
         paidAt: at.get(id) as string,
         welcome: cards.get(id)?.welcome ?? null,
         statusSentAt: sent.get(id) ?? null,
-        statusImageKey: f?.verified ? imageVersionKey(f, STATUS_DRAW) : null,
+        statusImageKey: f?.statusAllowed ? imageVersionKey(f, STATUS_DRAW) : null,
       }
     }),
   )

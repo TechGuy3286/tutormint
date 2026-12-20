@@ -4,6 +4,7 @@ import { formatDate } from '@/lib/datetime'
 import { TUTOR_STAGE_TEXT, type Stage } from '@/lib/applicationStageCore'
 import { NO_LONGER_AVAILABLE_TUTOR } from '@/lib/hiddenTuitionCore'
 import { displayTitle } from '@/lib/titleCaseCore'
+import PaymentNote from '@/components/PaymentNote'
 
 // The tutor's own applications on their dashboard (owner, 22 Oct 2026): one
 // card per application — the tuition, its city, when they applied and where
@@ -43,6 +44,7 @@ export default function MyApplicationsSection({ cards, hired }: { cards: MyAppli
           {hired} hired
         </span>
       </div>
+      {hired > 0 && <PaymentNote side="tutor" />}
       <ul className="space-y-2">
         {cards.map((c) => (
           <li key={c.id} className="space-y-1 rounded-xl border border-gray-100 p-3">

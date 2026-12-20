@@ -22,7 +22,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   NEW_FLOW_ORDER,
   FLOW_ORDER,
-  ONBOARDING_DONE_STEPS,
+  onboardingDoneSteps,
   onboardingStepsComplete,
   stepDone,
   stepDoneIn,
@@ -41,6 +41,7 @@ import {
   PAID_PARAM,
   RECEIPT_PARAM,
 } from '../lib/returnTo'
+import { PR26_SPLIT } from '../lib/onboardingSettingsCore'
 
 const read = (p: string) => readFileSync(p, 'utf8')
 
@@ -78,27 +79,27 @@ function without(step: FlowStepKey): FlowFacts {
 }
 
 test('every required step answered = onboarding done, paid or not', () => {
-  assert.equal(onboardingStepsComplete(complete), true)
-  assert.equal(onboardingStepsComplete({ ...complete, feePaid: true }), true)
+  assert.equal(onboardingStepsComplete(complete, PR26_SPLIT), true)
+  assert.equal(onboardingStepsComplete({ ...complete, feePaid: true }, PR26_SPLIT), true)
   // The fee is its own funnel step, after "Onboarding done".
-  assert.ok(!ONBOARDING_DONE_STEPS.includes('verify'))
+  assert.ok(!onboardingDoneSteps(PR26_SPLIT).includes('verify'))
   // Optional steps (selfie 12 Nov 2026; PR-26: every non-required step) are not needed.
-  assert.ok(!ONBOARDING_DONE_STEPS.includes('selfie'))
-  assert.deepEqual(ONBOARDING_DONE_STEPS, ['gender', 'city', 'area', 'level', 'subjects', 'jobtype', 'contact', 'cnic_number', 'cnic_photos'])
-  assert.equal(onboardingStepsComplete({ ...complete, selfieDone: false }), true)
+  assert.ok(!onboardingDoneSteps(PR26_SPLIT).includes('selfie'))
+  assert.deepEqual(onboardingDoneSteps(PR26_SPLIT), ['gender', 'city', 'area', 'level', 'subjects', 'jobtype', 'contact', 'cnic_number', 'cnic_photos'])
+  assert.equal(onboardingStepsComplete({ ...complete, selfieDone: false }, PR26_SPLIT), true)
   for (const k of ['fee', 'experience', 'degree', 'availability', 'photo', 'selfie', 'tagline'] as const) {
-    assert.equal(onboardingStepsComplete(without(k)), true, `PR-26: "${k}" is optional`)
+    assert.equal(onboardingStepsComplete(without(k), PR26_SPLIT), true, `PR-26: "${k}" is optional`)
   }
 })
 
 test('no tutor is done with a required step missing (each step, one at a time)', () => {
-  for (const step of ONBOARDING_DONE_STEPS) {
-    assert.equal(onboardingStepsComplete(without(step)), false, `done although "${step}" is missing`)
-    assert.equal(onboardingStepsComplete({ ...without(step), feePaid: true }), false, `paying skipped "${step}"`)
+  for (const step of onboardingDoneSteps(PR26_SPLIT)) {
+    assert.equal(onboardingStepsComplete(without(step), PR26_SPLIT), false, `done although "${step}" is missing`)
+    assert.equal(onboardingStepsComplete({ ...without(step), feePaid: true }, PR26_SPLIT), false, `paying skipped "${step}"`)
   }
-  assert.equal(onboardingStepsComplete({ ...complete, phoneVerified: false }), false)
+  assert.equal(onboardingStepsComplete({ ...complete, phoneVerified: false }, PR26_SPLIT), false)
   // PR-26: the tagline & about is optional — a blank bio no longer holds onboarding back.
-  assert.equal(onboardingStepsComplete({ ...complete, bio: '  ' }), true)
+  assert.equal(onboardingStepsComplete({ ...complete, bio: '  ' }, PR26_SPLIT), true)
 })
 
 test('new flow: Contact is mobile + WhatsApp; tagline is its own later step (no loop back)', () => {
@@ -108,11 +109,11 @@ test('new flow: Contact is mobile + WhatsApp; tagline is its own later step (no 
   assert.equal(stepDoneIn(atTagline, 'contact', FLOW_ORDER), false)
   assert.equal(stepDoneIn(atTagline, 'contact', NEW_FLOW_ORDER), true)
   // PR-26: the tagline is optional — a tutor without one resumes at the fee step.
-  assert.equal(firstMissingStep(atTagline, NEW_FLOW_ORDER), 'verify')
-  assert.equal(nextMissingAfter(atTagline, 'cnic_photos', NEW_FLOW_ORDER), 'tagline', 'still offered in its place')
+  assert.equal(firstMissingStep(atTagline, PR26_SPLIT, NEW_FLOW_ORDER), 'verify')
+  assert.equal(nextMissingAfter(atTagline, 'cnic_photos', PR26_SPLIT, NEW_FLOW_ORDER), 'verify', 'PR-35: After-fee steps are skipped walking forward')
   // WhatsApp missing still stops at Contact.
-  assert.equal(firstMissingStep({ ...complete, whatsapp: '' }, NEW_FLOW_ORDER), 'contact')
-  assert.equal(stoppedAtLabel({ ...complete, whatsapp: '' }), 'Contact')
+  assert.equal(firstMissingStep({ ...complete, whatsapp: '' }, PR26_SPLIT, NEW_FLOW_ORDER), 'contact')
+  assert.equal(stoppedAtLabel({ ...complete, whatsapp: '' }, PR26_SPLIT), 'Contact')
 })
 
 test('the WhatsApp screen cannot be skipped (it is a required part of Contact)', () => {
@@ -182,7 +183,7 @@ test('nothing writes onboarded_at except lib/onboardingDone', () => {
   )
   assert.deepEqual(writers.map((p) => p.replace(/\\/g, '/')), ['lib/onboardingDone.ts'])
   const done = read('lib/onboardingDone.ts')
-  assert.match(done, /onboardingStepsComplete\(facts\)/)
+  assert.match(done, /onboardingStepsComplete\(facts, await loadOnboardingSplit\(\)\)/)
   assert.match(done, /\.is\('onboarded_at', null\)/)
 })
 

@@ -6,6 +6,7 @@ import type { Entitlements } from '@/lib/entitlements'
 import { tuitionPath } from '@/lib/slugs'
 import { cityJobsMatchingNothing } from '@/lib/funnel'
 import { deriveCnicStatus } from '@/lib/cnicStatus'
+import { readBeforeFeeDone } from '@/lib/onboardingStateRead'
 
 // What is BLOCKED ON THIS PERSON, and nothing else.
 //
@@ -478,11 +479,13 @@ export async function tutorNeeds({
       }) === 'approved'
     // PR-25: the CNIC only (the index rule — fee + CNIC approved; the photo
     // and the selfie are optional).
-    if (!docsApproved) {
+    // PR-35: the index rule also passes once every Before-fee step is done.
+    const beforeFeeDone = docsApproved ? true : (await readBeforeFeeDone([userId])).has(userId)
+    if (!docsApproved && !beforeFeeDone) {
       rows.push({
         id: 'not-on-google',
         title: 'Your profile is not on Google yet',
-        why: 'Parents can find you on TutorMint now. Your profile appears in Google search once our team has approved your CNIC.',
+        why: 'Parents can find you on TutorMint now. Your profile appears in Google search once your required profile steps are complete.',
         action: { label: 'Check your documents', href: '/tutor/dashboard/settings#identity' },
         tone: 'warn',
       })

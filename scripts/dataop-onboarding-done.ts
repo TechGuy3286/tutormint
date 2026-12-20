@@ -26,6 +26,7 @@ import { flowFactsByTutor } from '../lib/onboardingStop'
 import { onboardingStepsComplete, stepDone } from '../lib/tutorFlow'
 import { missingSummary } from '../lib/onboarding/missingItems'
 import { pageAll } from '../lib/pageAll'
+import { PR26_SPLIT } from '../lib/onboardingSettingsCore'
 
 const ACTOR = 'system: onboarding done (15 Oct 2026)'
 const ONBOARDING_EVENTS = ['profile_updated', 'subjects_changed', 'document_uploaded', 'otp_verified', 'registered']
@@ -59,8 +60,8 @@ async function main() {
     const f = facts.get(id)
     const t = tp.get(id)
     if (!f || !t) continue
-    const complete = onboardingStepsComplete(f)
-    const missing = missingSummary(f).missing.map((m) => m.label)
+    const complete = onboardingStepsComplete(f, PR26_SPLIT)
+    const missing = missingSummary(f, PR26_SPLIT).missing.map((m) => m.label)
     if (!t.onboarded_at && complete) toStamp.push(id)
     if (t.verified_fee_paid_at && !complete) paidMissing.push({ id, missing })
     if (t.onboarded_at && !complete) doneButMissing.push({ id, missing })

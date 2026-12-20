@@ -58,6 +58,24 @@ export function socialEligible(f: SocialEligibilityFacts): boolean {
   return socialIneligibleReason(f) === null
 }
 
+/**
+ * PR-35: the WhatsApp STATUS IMAGE follows the Verified badge, not the social
+ * post rule — a Verified tutor with no (approved) photo still gets one, drawn
+ * with the default gender picture. `badgeOk` is the badge rule
+ * (lib/badgeFacts loadVerifiedBadgeOk: fee paid + CNIC approved or every
+ * Before-fee step done, no rejected CNIC/photo). The account checks are the
+ * social ones (tutor, not a fixture, banned, suspended or paused).
+ */
+export function statusImageEligible(f: SocialEligibilityFacts, badgeOk: boolean): boolean {
+  if ((f.role ?? '') !== 'tutor') return false
+  if (f.isSeed || f.isTeam || f.isTest) return false
+  if (f.banned || f.suspended || f.selfPaused) return false
+  return badgeOk
+}
+
+/** Plain-English answer when drawing the status image fails (PR-35). */
+export const STATUS_IMAGE_FAILED = 'The image could not be made. Please try again.'
+
 /** What the render route answers for a tutor who may not be posted. */
 export const NOT_VERIFIED_MESSAGE = 'Only verified tutors can be posted.'
 

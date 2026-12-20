@@ -8,6 +8,8 @@ import { loadImageProfileFacts } from '@/lib/social/imageVersion'
 import { imageCacheControl, imageVersionKey, STATUS_DRAW, withImageCache } from '@/lib/social/imageVersionCore'
 import { renderSocialBanner } from '@/app/api/admin/social/image/render'
 import { planBadgeNames, statusPlanFor, type StatusPlan } from '@/lib/social/statusPlanCore'
+import { STATUS_IMAGE_FAILED, statusImageEligible } from '@/lib/social/eligibilityCore'
+import { verifiedBadgeOkOne } from '@/lib/badgeFacts'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
 
@@ -30,7 +32,7 @@ export async function statusImageFacts(
 ): Promise<{ allowed: boolean; key: string | null; firstName: string; plan: StatusPlan }> {
   const facts = (await loadImageProfileFacts(admin, [tutorId])).get(tutorId)
   if (!facts) return { allowed: false, key: null, firstName: '', plan: 'verified' }
-  return { allowed: facts.verified, key: imageVersionKey(facts, STATUS_DRAW), firstName: facts.name.split(' ')[0] ?? '', plan: facts.plan ?? 'verified' }
+  return { allowed: !!facts.statusAllowed, key: imageVersionKey(facts, STATUS_DRAW), firstName: facts.name.split(' ')[0] ?? '', plan: facts.plan ?? 'verified' }
 }
 
 export async function renderStatusImage(admin: Admin, tutorId: string, urlKey: string | null): Promise<StatusImageResult> {
@@ -38,8 +40,30 @@ export async function renderStatusImage(admin: Admin, tutorId: string, urlKey: s
   if (!tp?.slug) return { ok: false, status: 404, error: 'Tutor not found.' }
   const post = await loadPostTutor(admin, tp.slug as string)
   if (!post || post.isFixture) return { ok: false, status: 404, error: 'Tutor not found.' }
-  // Only tutors with the Verified badge (the Social posts verified rule).
-  if (!post.eligible) return { ok: false, status: 403, error: 'Only verified tutors have a status image.' }
+  // PR-35: only tutors with the Verified badge — the BADGE rule, not the
+  // social-post rule (which also needs an approved photo: that was the cause
+  // of "error downloading" for a Verified tutor without a photo). No photo →
+  // the default gender picture (lib/social/avatars).
+  const badgeOk = await verifiedBadgeOkOne(tutorId)
+  if (!post.facts || !statusImageEligible(post.facts, badgeOk)) {
+    return { ok: false, status: 403, error: 'Only verified tutors have a status image.' }
+  }
+  try {
+    return await drawStatusImage(admin, tutorId, urlKey, post)
+  } catch (e) {
+    // Technical cause only — never a name, number or any personal detail.
+    const err = e instanceof Error ? `${e.name}: ${e.message}`.slice(0, 300) : 'unknown error'
+    console.error('[status-image] render failed:', err)
+    return { ok: false, status: 500, error: STATUS_IMAGE_FAILED }
+  }
+}
+
+async function drawStatusImage(
+  admin: Admin,
+  tutorId: string,
+  urlKey: string | null,
+  post: NonNullable<Awaited<ReturnType<typeof loadPostTutor>>>,
+): Promise<StatusImageResult> {
 
   const [qrDataUri, logoDataUri, logoLockupDataUri, live, { data: subs }] = await Promise.all([
     cvQrDataUri(post.profileUrl),

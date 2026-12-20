@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import { subjectGroups, filterMore } from '../lib/onboarding/subjectGroups'
 import { stoppedAtLabel } from '../lib/onboardingStopCore'
 import type { FlowFacts } from '../lib/tutorFlow'
+import { PR26_SPLIT } from '../lib/onboardingSettingsCore'
 
 // Hotfix, 7 Oct 2026 — simpler subject step in tutor onboarding + "Stopped at".
 
@@ -70,7 +71,7 @@ const base: FlowFacts = {
 }
 
 test('Stopped at: the first unfinished step of the live onboarding', () => {
-  assert.equal(stoppedAtLabel(base), 'Subjects')
-  assert.equal(stoppedAtLabel({ ...base, gender: null }), 'Gender')
-  assert.equal(stoppedAtLabel({ ...base, subjectCount: 3 }), 'Job type')
+  assert.equal(stoppedAtLabel(base, PR26_SPLIT), 'Subjects')
+  assert.equal(stoppedAtLabel({ ...base, gender: null }, PR26_SPLIT), 'Gender')
+  assert.equal(stoppedAtLabel({ ...base, subjectCount: 3 }, PR26_SPLIT), 'Job type')
 })

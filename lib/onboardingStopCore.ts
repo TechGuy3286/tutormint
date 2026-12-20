@@ -7,6 +7,7 @@
 // No new column: nothing is tracked, it is read off the profile.
 
 import { NEW_FLOW_ORDER, firstMissingStep, type FlowFacts, type FlowStepKey } from '@/lib/tutorFlow'
+import type { OnboardingSplit } from '@/lib/onboardingSettingsCore'
 
 export const STEP_LABEL: Record<FlowStepKey, string> = {
   gender: 'Gender',
@@ -39,10 +40,10 @@ export const MOBILE_NOT_VERIFIED = 'Mobile not verified'
 
 /** The label of the step this tutor stopped at, or null when every step is done.
  *  `account.emailConfirmed` false = an email signup that never confirmed. */
-export function stoppedAtLabel(f: FlowFacts, account: { emailConfirmed?: boolean } = {}): string | null {
+export function stoppedAtLabel(f: FlowFacts, split: OnboardingSplit, account: { emailConfirmed?: boolean } = {}): string | null {
   if (account.emailConfirmed === false) return EMAIL_NOT_CONFIRMED
   if (!f.phoneVerified) return MOBILE_NOT_VERIFIED
-  const k = firstMissingStep(f, NEW_FLOW_ORDER)
+  const k = firstMissingStep(f, split, NEW_FLOW_ORDER)
   return k ? STEP_LABEL[k] : null
 }
 
@@ -52,11 +53,12 @@ export function stoppedAtLabel(f: FlowFacts, account: { emailConfirmed?: boolean
  *  Always agrees with stoppedAtLabel. */
 export function stoppedAtStep(
   f: FlowFacts,
+  split: OnboardingSplit,
   account: { emailConfirmed?: boolean } = {},
 ): FlowStepKey | 'email' | 'mobile' | 'whatsapp' | null {
   if (account.emailConfirmed === false) return 'email'
   if (!f.phoneVerified) return 'mobile'
-  const k = firstMissingStep(f, NEW_FLOW_ORDER)
+  const k = firstMissingStep(f, split, NEW_FLOW_ORDER)
   if (k === 'contact') return 'whatsapp'
   return k ?? null
 }

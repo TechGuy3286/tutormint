@@ -29,6 +29,8 @@ import { pipeCardFrom, withContacts, type PipeCard } from '@/lib/tutorPipelineCa
 import { triedToPay } from '@/lib/paymentAttemptsCore'
 import type { PaymentFacts } from '@/lib/paymentLabelCore'
 import { applyBadgeDelta, applyOverviewDelta, badgeDelta, mergeLiveCard, peopleRowFor, type StoredPeopleRow } from '@/lib/pipelineRowUpdateCore'
+import { loadOnboardingSplit } from '@/lib/onboardingSettings'
+import { readOnboardingState } from '@/lib/onboardingStateRead'
 import type { BadgesPayload } from '@/lib/adminSummaryCore'
 
 export { pipeCardFrom, pipeDocsOf, pipeSortAt, pipeTags, followUpDue, feePendingDue, readyForReviewFrom, type PipeCard } from '@/lib/tutorPipelineCardCore'
@@ -187,12 +189,12 @@ export const loadTutorPipeline = cache(
   (): Promise<Map<string, PipeCard>> =>
     runMemo('tutor-pipeline', async () => {
       const now = Date.now()
-      const [dir, docs, ni, support, blank] = await Promise.all([loadDirectory(), loadDirectoryDocs(), loadNotInterested(), loadSupportWhatsApp(), blankPhotoFlags(null)])
+      const [dir, docs, ni, support, blank, split] = await Promise.all([loadDirectory(), loadDirectoryDocs(), loadNotInterested(), loadSupportWhatsApp(), blankPhotoFlags(null), loadOnboardingSplit()])
       const tutors = inTab(dir.people, 'tutor', true)
       const ids = tutors.map((t) => t.id)
       const paidIds = tutors.filter((t) => !!t.feePaidAt).map((t) => t.id)
       const unpaidIds = tutors.filter((t) => !t.feePaidAt).map((t) => t.id)
-      const [contacts, seen, welcomes, upgrades, tried] = await Promise.all([loadPipeContacts(ids), lastSeenFor(ids), loadWelcomes(ids), upgradesFor(paidIds, now), triedToPayFor(unpaidIds, now)])
+      const [contacts, seen, welcomes, upgrades, tried, state] = await Promise.all([loadPipeContacts(ids), lastSeenFor(ids), loadWelcomes(ids), upgradesFor(paidIds, now), triedToPayFor(unpaidIds, now), readOnboardingState(paidIds)])
       const out = new Map<string, PipeCard>()
       for (const t of tutors)
         out.set(
@@ -218,6 +220,10 @@ export const loadTutorPipeline = cache(
             welcome: welcomes.get(t.id) ?? null,
             plan: upgrades.get(t.id) ?? null,
             triedToPay: tried.has(t.id),
+            split,
+            cnicNumber: !!t.hasCnicNumber,
+            beforeFeeDone: !!state.get(t.id)?.done,
+            incomplete: state.get(t.id)?.incomplete ?? null,
           }),
         )
       return out
@@ -233,14 +239,16 @@ export async function loadOnePipeCard(memberId: string): Promise<PipeCard | null
   const admin = createAdminClient()
   if (!admin) return null
   const nowMs = Date.now()
-  const [{ data: p }, { data: tp }, docs, contacts, ni, support, tried] = await Promise.all([
-    admin.from('profiles').select('role, full_name, profile_completion, phone_number, phone_verified_at, created_at, is_suspended, is_banned, paused_by_user_at').eq('id', memberId).maybeSingle(),
+  const [{ data: p }, { data: tp }, docs, contacts, ni, support, tried, split, state] = await Promise.all([
+    admin.from('profiles').select('role, full_name, profile_completion, phone_number, phone_verified_at, created_at, is_suspended, is_banned, paused_by_user_at, cnic_number').eq('id', memberId).maybeSingle(),
     admin.from('tutor_profiles').select('verified_fee_paid_at').eq('id', memberId).maybeSingle(),
     loadTutorDocSummaries([memberId]),
     loadPipeContacts([memberId]),
     admin.from('follow_up_dismissals').select('id').eq('member_id', memberId).is('undone_at', null).limit(1),
     loadSupportWhatsApp(),
     triedToPayFor([memberId], nowMs),
+    loadOnboardingSplit(),
+    readOnboardingState([memberId]),
   ])
   if (p?.role !== 'tutor') return null
   return pipeCardFrom({
@@ -257,6 +265,10 @@ export async function loadOnePipeCard(memberId: string): Promise<PipeCard | null
     nowMs,
     triedToPay: tried.has(memberId),
     paidAt: (tp?.verified_fee_paid_at as string | null) ?? null,
+    split,
+    cnicNumber: !!String(p.cnic_number ?? '').trim(),
+    beforeFeeDone: !!state.get(memberId)?.done,
+    incomplete: state.get(memberId)?.incomplete ?? null,
   })
 }
 

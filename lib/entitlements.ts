@@ -29,6 +29,7 @@ import { badgesForPlan, isFeaturedPlan, type BadgeName } from '@/lib/planBadges'
 import { tutorDocStatusesFromProfile } from '@/lib/tutorDocStatus'
 import { tutorVerifiedBadgeOk, firstRejectedDoc, REUPLOAD_HREF, type RejectedDoc } from '@/lib/badgeRule'
 import { directoryBlockers, type ListingBlocker } from '@/lib/tutorListingStatus'
+import { readBeforeFeeDone } from '@/lib/onboardingStateRead'
 import { deriveCnicStatus } from '@/lib/cnicStatus'
 
 // The pure plan -> badge mapping lives in lib/planBadges.ts so client
@@ -232,6 +233,9 @@ type PlanRow = {
 /** The already-fetched facts computeEntitlements decides from. */
 export type EntitlementInputs = {
   userId: string
+  /** PR-35: every step the Owner set to "Before fee" is completed (the stored
+   *  flag, lib/onboardingState). Absent = false. */
+  beforeFeeDone?: boolean
   profile: {
     role: string | null
     profile_completion: number | null
@@ -345,10 +349,9 @@ export function computeEntitlements(input: EntitlementInputs): Entitlements {
   // Apply / message / badge rights turn on the fee, not visibility.
   const verified = role === 'tutor' ? feePaid : false
 
-  // The VERIFIED badge (owner, PR106-H4): the team is too small to approve first,
-  // so a tutor is Verified the moment the fee is paid and CNIC + photo
-  // are SUBMITTED (the selfie is optional, owner 12 Nov 2026), with NO document currently rejected — staff approval is not
-  // required. A rejection pauses the badge and blocks activity. ONE shared rule
+  // The VERIFIED badge (PR-35): the fee paid + (the CNIC approved, or every
+  // step the Owner set to "Before fee" completed — the stored flag). A
+  // rejection pauses the badge and blocks activity. ONE shared rule
   // (lib/badgeRule), so lists and the dashboard agree. A parent needs CNIC
   // verified, as before.
   const tutorDocs = tutorDocStatusesFromProfile(
@@ -371,7 +374,7 @@ export function computeEntitlements(input: EntitlementInputs): Entitlements {
   // 2026: both are optional, and the badge is what approving them earns).
   const verifiedOk =
     audience === 'tutor'
-      ? tutorVerifiedBadgeOk(feePaid, tutorDocs)
+      ? tutorVerifiedBadgeOk(feePaid, tutorDocs, !!input.beforeFeeDone)
       : !!profile.cnic_verified_at && !!profile.address_verified_at
   // A required document is currently rejected → the badge is paused AND new
   // activity is blocked until re-upload + approval (PR106-H4 §2).
@@ -525,7 +528,7 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
   // Fetch the rest in parallel, then let the pure function decide. The locked
   // paths (banned/suspended/bridge) do not read subs, but fetching them anyway
   // is a couple of small reads on rare accounts and keeps the decision pure.
-  const [tutorRes, subjRes, subsRes, planRes, pausedRes, counterRes] = await Promise.all([
+  const [tutorRes, subjRes, subsRes, planRes, pausedRes, counterRes, beforeFeeDone] = await Promise.all([
     role === 'tutor'
       ? db.from('tutor_profiles').select('verification_status, imported, claimed_at, under_review, degrees, verified_fee_paid_at, city, area, gender').eq('id', userId).maybeSingle()
       : Promise.resolve({ data: null }),
@@ -558,10 +561,12 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
       .eq('user_id', userId)
       .eq('period', currentPeriod())
       .maybeSingle(),
+    role === 'tutor' ? readBeforeFeeDone([userId], db as never) : Promise.resolve(new Set<string>()),
   ])
 
   return computeEntitlements({
     userId,
+    beforeFeeDone: beforeFeeDone.has(userId),
     profile: {
       role,
       profile_completion: (profile.profile_completion as number | null) ?? null,

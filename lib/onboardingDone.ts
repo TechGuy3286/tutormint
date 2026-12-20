@@ -21,6 +21,7 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { flowFactsByTutor } from '@/lib/onboardingStop'
 import { onboardingStepsComplete } from '@/lib/tutorFlow'
+import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 import { logActivity } from '@/lib/activityLog'
 
 export type OnboardingDoneResult = { done: boolean; stamped: boolean }
@@ -38,7 +39,7 @@ export async function markOnboardedIfComplete(userId: string, via: string): Prom
     if (!tp) return { done: false, stamped: false }
     if (tp.onboarded_at) return { done: true, stamped: false }
     const facts = (await flowFactsByTutor(admin, [userId])).get(userId)
-    if (!facts || !onboardingStepsComplete(facts)) return { done: false, stamped: false }
+    if (!facts || !onboardingStepsComplete(facts, await loadOnboardingSplit())) return { done: false, stamped: false }
     // `is null` guard: two paths finishing at once stamp once.
     const { data: updated } = await admin
       .from('tutor_profiles')

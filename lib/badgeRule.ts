@@ -14,6 +14,19 @@
 // staff REJECTION of the CNIC or an uploaded photo still blocks new activity
 // (firstRejectedDoc) until it is re-uploaded and approved.
 //
+// PR-35 (owner, 20 Dec 2026):
+//
+//   Verified badge (tutor) = the Verification Fee paid AND every step the
+//   Owner set to "Before fee" completed (Admin → Settings → Tutor onboarding;
+//   a Before-fee document counts once staff APPROVE it).
+//
+// With the default settings that is the fee + gender, city, areas, subjects,
+// the verified mobile, WhatsApp and the CNIC NUMBER: CNIC photos are no longer
+// needed while they are After fee. "Every Before-fee step completed" is the
+// stored flag lib/onboardingState works out (`beforeFeeDone`; false while the
+// CNIC or photo is rejected). Today's rule — fee + CNIC approved — still holds
+// too, so no paid tutor loses the badge. A rejection still pauses the badge.
+//
 // THE RE-REVIEW SUBTLETY (§2.7): once staff reject a document, re-uploading it
 // must NOT auto-restore the badge — it re-queues for staff, who approve before
 // the badge returns. We represent this WITHOUT a new column: the rejection
@@ -64,23 +77,30 @@ export function tutorDocRejected(docs: TutorDocs): boolean {
   return BLOCKING.some((k) => docBlocks(docs[k]))
 }
 
-/** The Verified badge rule (PR-23): fee paid + CNIC approved. */
-export function tutorVerifiedBadgeOk(feePaid: boolean, docs: TutorDocs): boolean {
-  return feePaid && docs.cnic.present && docs.cnic.rawStatus === 'approved'
+/** The Verified badge rule (PR-35): fee paid + (CNIC approved, or every
+ *  Before-fee step completed — the stored flag, never with a rejected CNIC). */
+export function tutorVerifiedBadgeOk(feePaid: boolean, docs: TutorDocs, beforeFeeDone = false): boolean {
+  if (!feePaid) return false
+  if (docs.cnic.present && docs.cnic.rawStatus === 'approved') return true
+  return beforeFeeDone && !docBlocks(docs.cnic) && !docBlocks(docs.photo)
 }
 
-/** Why a paid tutor has no Verified badge (People "Paid, not verified", PR-23). */
-export type NotVerifiedReason = 'cnic_waiting' | 'cnic_rejected' | 'cnic_missing'
+/** Why a paid tutor has no Verified badge (People "Paid, not verified"). */
+export type NotVerifiedReason = 'cnic_waiting' | 'cnic_rejected' | 'cnic_missing' | 'photo_rejected' | 'steps_missing'
 export const NOT_VERIFIED_LABEL: Record<NotVerifiedReason, string> = {
   cnic_waiting: 'CNIC waiting',
   cnic_rejected: 'CNIC rejected',
   cnic_missing: 'CNIC not uploaded',
+  photo_rejected: 'Photo rejected',
+  steps_missing: 'Before-fee steps missing',
 }
-export function notVerifiedReason(feePaid: boolean, docs: TutorDocs): NotVerifiedReason | null {
-  if (!feePaid || tutorVerifiedBadgeOk(feePaid, docs)) return null
+export function notVerifiedReason(feePaid: boolean, docs: TutorDocs, beforeFeeDone = false): NotVerifiedReason | null {
+  if (!feePaid || tutorVerifiedBadgeOk(feePaid, docs, beforeFeeDone)) return null
   if (docBlocks(docs.cnic)) return 'cnic_rejected'
-  if (!docSubmitted(docs.cnic)) return 'cnic_missing'
-  return 'cnic_waiting'
+  if (docBlocks(docs.photo)) return 'photo_rejected'
+  // Every Before-fee step done but a Before-fee document still waits for staff.
+  if (docSubmitted(docs.cnic) && docs.cnic.rawStatus !== 'approved') return 'cnic_waiting'
+  return 'steps_missing'
 }
 
 export type RejectedDoc = {

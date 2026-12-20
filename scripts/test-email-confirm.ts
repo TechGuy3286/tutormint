@@ -21,6 +21,7 @@ import {
 import { NEW_FLOW_ORDER, missingSteps, stepDone, type FlowFacts } from '../lib/tutorFlow'
 import { missingSummary } from '../lib/onboarding/missingItems'
 import { render } from '../lib/notify/templates'
+import { PR26_SPLIT } from '../lib/onboardingSettingsCore'
 
 const SECRET = 'test-secret'
 const read = (p: string) => readFileSync(p, 'utf8')
@@ -43,12 +44,12 @@ test('an unconfirmed email blocks nothing: sign-in, onboarding and payment', () 
 
 test('onboarding completes with an unconfirmed email — no step reads the email at all', () => {
   // Every step done, the fee paid: nothing is missing whatever the email's state.
-  assert.deepEqual(missingSteps(complete, NEW_FLOW_ORDER), [])
-  assert.equal(missingSummary(complete).missing.length, 0)
+  assert.deepEqual(missingSteps(complete, PR26_SPLIT, NEW_FLOW_ORDER), [])
+  assert.equal(missingSummary(complete, PR26_SPLIT).missing.length, 0)
   assert.ok(!('email' in complete) && !('emailConfirmed' in complete))
   // The last step before payment is reachable, and payment is its own step.
   const unpaid = { ...complete, feePaid: false }
-  assert.deepEqual(missingSteps(unpaid, NEW_FLOW_ORDER), ['verify'])
+  assert.deepEqual(missingSteps(unpaid, PR26_SPLIT, NEW_FLOW_ORDER), ['verify'])
   // The mobile, though, is required to finish.
   assert.equal(stepDone({ ...complete, phoneVerified: false }, 'contact'), false)
 })

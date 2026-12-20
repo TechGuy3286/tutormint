@@ -13,6 +13,7 @@ import { refreshInsights } from '@/lib/insights'
 import { insightsRunDue } from '@/lib/insightsCore'
 import { generateFeaturedItems } from '@/lib/featuredMatches'
 import { refreshMainSubjects, staleMainSubjectTutors } from '@/lib/mainSubject'
+import { refreshStaleOnboardingState } from '@/lib/onboardingState'
 
 // The 5-minute jobs: due blog posts, Indexing API notices, tutor alerts, the
 // bank reader, View-as expiry, statement matches and the backfills. It used to
@@ -85,6 +86,10 @@ export async function GET(request: Request) {
   const mainSubject = await staleMainSubjectTutors(150)
     .then((ids) => (ids.length ? refreshMainSubjects(ids).then((r) => ({ checked: ids.length, changed: r.changed.length })) : { checked: 0, changed: 0 }))
     .catch(() => null)
+  // PR-35: paid tutors' stored "every Before-fee step completed" flag (the
+  // Verified badge and Google indexing read it) — stale rows only; the save
+  // paths and a settings save refresh it at once, this is the safety net.
+  const onboardingState = await refreshStaleOnboardingState(400).catch(() => null)
   // PR-28 Part C: any approved Verification Fee (from 1 Nov 2026) still without
   // a staff conversion credit — activation stores it at once; this is the net.
   const credits = await creditMissingPayments().then((r) => (r.missing ? r : null)).catch(() => null)
@@ -92,5 +97,5 @@ export async function GET(request: Request) {
   // PayPro has ended (PR-12, 20 Nov 2026): no order is re-checked at PayPro any
   // more and nothing activates from it, so this job no longer reads a PAYPRO_*
   // setting or touches a PayPro payment row.
-  return NextResponse.json({ ok: true, paypro: 'ended', blog, indexing, alerts, bankReader, viewAsEnded, statement, addressBackfill, interestBackfill, featured, mainSubject, credits, insights })
+  return NextResponse.json({ ok: true, paypro: 'ended', blog, indexing, alerts, bankReader, viewAsEnded, statement, addressBackfill, interestBackfill, featured, mainSubject, onboardingState, credits, insights })
 }

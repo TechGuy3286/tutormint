@@ -81,7 +81,7 @@ test('every tutor activity gate is blocked server-side on a rejected document', 
   assert.match(read('lib/messaging.ts'), /sEnt\.docRejected && sEnt\.rejectedDoc/, 'send/reply blocked')
   assert.match(read('lib/contactReveal.ts'), /ent\.docRejected && ent\.rejectedDoc/, 'contact reveal blocked')
   assert.match(read('app/api/demo/respond/route.ts'), /ent\.docRejected && ent\.rejectedDoc/, 'demo accept blocked')
-  assert.match(read('lib/entitlements.ts'), /tutorVerifiedBadgeOk\(feePaid, tutorDocs\)/, 'badge uses the shared rule')
+  assert.match(read('lib/entitlements.ts'), /tutorVerifiedBadgeOk\(feePaid, tutorDocs, !!input\.beforeFeeDone\)/, 'badge uses the shared rule')
 })
 
 test('the dashboard shows verified / re-upload instead of "reviewing documents"', () => {

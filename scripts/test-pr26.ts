@@ -7,10 +7,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-import { REQUIRED_ITEM_KEYS, tutorProgressItems, tutorRequired, tutorRequiredItems } from '../lib/profileRequired'
+import { tutorProgressItems, tutorRequired, tutorRequiredItems } from '../lib/profileRequired'
 import {
   NEW_FLOW_ORDER,
-  OPTIONAL_STEPS,
+  optionalSteps,
   firstMissingStep,
   nextMissingAfter,
   onboardingStepsComplete,
@@ -31,6 +31,8 @@ import {
   stepProgress,
 } from '../lib/onboarding/progressCore'
 import { headerSteps, missingSummary } from '../lib/onboarding/missingItems'
+import { PR26_SPLIT, requiredItemKeys } from '../lib/onboardingSettingsCore'
+const REQ_KEYS = requiredItemKeys(PR26_SPLIT)
 
 const src = (p: string) => readFileSync(p, 'utf8')
 /** Source without comments, so a rule cannot pass on a comment. */
@@ -54,50 +56,50 @@ const everything: FlowFacts = {
 }
 
 test('the Required / Optional split (one list)', () => {
-  const items = tutorProgressItems(empty)
+  const items = tutorProgressItems(empty, PR26_SPLIT)
   assert.deepEqual(items.filter((i) => i.required).map((i) => i.key),
     ['gender', 'city', 'area', 'subjects', 'jobtype', 'mobile', 'whatsapp', 'cnic_number', 'cnic_photos', 'verify'])
   assert.deepEqual(items.filter((i) => !i.required).map((i) => i.key),
     ['fee', 'experience', 'degree', 'availability', 'photo', 'selfie', 'tagline'])
   // The selfie is always a dash (optional) — in progress items, not completion items.
   assert.ok(items.some((i) => i.key === 'selfie'))
-  assert.ok(!tutorRequiredItems(empty).some((i) => i.key === 'selfie'))
+  assert.ok(!tutorRequiredItems(empty, PR26_SPLIT).some((i) => i.key === 'selfie'))
 })
 
 test('the flow optional steps mirror the item split exactly', () => {
-  for (const i of tutorProgressItems(empty)) {
-    assert.equal(OPTIONAL_STEPS.has(i.step), !i.required, `${i.key} (${i.step})`)
+  for (const i of tutorProgressItems(empty, PR26_SPLIT)) {
+    assert.equal(optionalSteps(PR26_SPLIT).has(i.step), !i.required, `${i.key} (${i.step})`)
   }
   // The level screen is half of subjects; contact (mobile + WhatsApp) is required.
-  assert.ok(!OPTIONAL_STEPS.has('level') && !OPTIONAL_STEPS.has('contact') && !OPTIONAL_STEPS.has('verify'))
-  assert.ok(REQUIRED_ITEM_KEYS.has('cnic_photos') && !REQUIRED_ITEM_KEYS.has('photo') && !REQUIRED_ITEM_KEYS.has('selfie'))
+  assert.ok(!optionalSteps(PR26_SPLIT).has('level') && !optionalSteps(PR26_SPLIT).has('contact') && !optionalSteps(PR26_SPLIT).has('verify'))
+  assert.ok(REQ_KEYS.has('cnic_photos') && !REQ_KEYS.has('photo') && !REQ_KEYS.has('selfie'))
 })
 
 test('profile completion % is unchanged by the split (16 items, selfie only once done)', () => {
-  assert.equal(tutorRequired(empty).total, 16)
-  assert.equal(tutorRequired(everything).total, 17)
-  assert.equal(tutorRequired(requiredOnly).percent, Math.floor((9 / 16) * 100))
+  assert.equal(tutorRequired(empty, PR26_SPLIT).total, 16)
+  assert.equal(tutorRequired(everything, PR26_SPLIT).total, 17)
+  assert.equal(tutorRequired(requiredOnly, PR26_SPLIT).percent, Math.floor((9 / 16) * 100))
 })
 
 test('wording: Required: X of Y done → All required steps done ✓ · N optional left', () => {
-  assert.equal(requiredProgressLine(stepProgress(tutorProgressItems(empty))), 'Required: 0 of 9 done')
-  const half = stepProgress(tutorProgressItems({ ...empty, gender: 'male', city: 'Lahore', area: 'X', avatarUrl: 'x' }))
+  assert.equal(requiredProgressLine(stepProgress(tutorProgressItems(empty, PR26_SPLIT))), 'Required: 0 of 9 done')
+  const half = stepProgress(tutorProgressItems({ ...empty, gender: 'male', city: 'Lahore', area: 'X', avatarUrl: 'x' }, PR26_SPLIT))
   assert.equal(requiredProgressLine(half), 'Required: 3 of 9 done', 'an optional step done never counts')
-  const req = stepProgress(tutorProgressItems(requiredOnly))
+  const req = stepProgress(tutorProgressItems(requiredOnly, PR26_SPLIT))
   assert.equal(req.allRequiredDone, true)
   assert.equal(req.optionalLeft, 7)
   assert.equal(requiredProgressLine(req), 'All required steps done ✓ · 7 optional left')
-  assert.equal(requiredProgressLine(stepProgress(tutorProgressItems(everything))), 'All required steps done ✓')
+  assert.equal(requiredProgressLine(stepProgress(tutorProgressItems(everything, PR26_SPLIT))), 'All required steps done ✓')
   // The fee is never counted in X of Y.
   assert.equal(req.requiredTotal, 9)
-  assert.equal(stepProgress(tutorProgressItems({ ...requiredOnly, feePaid: true })).requiredDone, 9)
+  assert.equal(stepProgress(tutorProgressItems({ ...requiredOnly, feePaid: true }, PR26_SPLIT)).requiredDone, 9)
   assert.equal(continueOnboardingLabel(half), 'Continue onboarding · Required: 3 of 9 done')
-  assert.equal(missingSummary(requiredOnly).line, 'All required steps done ✓ · 7 optional left')
+  assert.equal(missingSummary(requiredOnly, PR26_SPLIT).line, 'All required steps done ✓ · 7 optional left')
 })
 
 test('dash states: done navy, required grey, optional dotted, current highlighted', () => {
   const f: FlowFacts = { ...empty, gender: 'male', city: 'Lahore', avatarUrl: 'x' }
-  const dashes = progressDashes(tutorProgressItems(f), 'area')
+  const dashes = progressDashes(tutorProgressItems(f, PR26_SPLIT), 'area')
   const by = (k: string) => dashState(dashes.find((d) => d.key === k)!)
   assert.equal(by('gender'), 'done')
   assert.equal(by('photo'), 'done', 'an optional step done is solid navy too')
@@ -130,29 +132,29 @@ test('every dash is tappable (done or not) and names its step', () => {
 test('resume goes to the first unfinished REQUIRED step; optional steps never block the fee', () => {
   // Stopped after subjects: job type is next (required).
   const a: FlowFacts = { ...empty, gender: 'f', city: 'Lahore', area: 'X', subjectCount: 1 }
-  assert.equal(firstMissingStep(a, NEW_FLOW_ORDER), 'jobtype')
+  assert.equal(firstMissingStep(a, PR26_SPLIT, NEW_FLOW_ORDER), 'jobtype')
   // Stopped at the (optional) monthly fee: resume skips every optional step to Contact.
   const b: FlowFacts = { ...a, jobTypes: ['Home Tutor'] }
-  assert.equal(firstMissingStep(b, NEW_FLOW_ORDER), 'contact')
+  assert.equal(firstMissingStep(b, PR26_SPLIT, NEW_FLOW_ORDER), 'contact')
   // Contact done, photo/selfie skipped: CNIC number.
-  assert.equal(firstMissingStep({ ...b, phoneVerified: true, whatsapp: '03000000000' }, NEW_FLOW_ORDER), 'cnic_number')
+  assert.equal(firstMissingStep({ ...b, phoneVerified: true, whatsapp: '03000000000' }, PR26_SPLIT, NEW_FLOW_ORDER), 'cnic_number')
   // Every required step done: the fee step, whatever is optional.
-  assert.equal(firstMissingStep(requiredOnly, NEW_FLOW_ORDER), 'verify')
-  assert.equal(nextItem(tutorProgressItems(requiredOnly))?.item.key, 'verify')
+  assert.equal(firstMissingStep(requiredOnly, PR26_SPLIT, NEW_FLOW_ORDER), 'verify')
+  assert.equal(nextItem(tutorProgressItems(requiredOnly, PR26_SPLIT))?.item.key, 'verify')
   // Onboarding is done once the required steps are (the fee is its own step).
-  assert.equal(onboardingStepsComplete(requiredOnly), true)
-  assert.equal(onboardingItemsDone(tutorProgressItems(requiredOnly)), true)
-  assert.equal(onboardingStepsComplete({ ...requiredOnly, cnicImagePath: null }), false)
-  // Walking forward, an optional step is still offered in its place.
-  assert.equal(nextMissingAfter(b, 'jobtype', NEW_FLOW_ORDER), 'fee')
+  assert.equal(onboardingStepsComplete(requiredOnly, PR26_SPLIT), true)
+  assert.equal(onboardingItemsDone(tutorProgressItems(requiredOnly, PR26_SPLIT)), true)
+  assert.equal(onboardingStepsComplete({ ...requiredOnly, cnicImagePath: null }, PR26_SPLIT), false)
+  // PR-35: walking forward skips After-fee steps (done later from the dashboard).
+  assert.equal(nextMissingAfter(b, 'jobtype', PR26_SPLIT, NEW_FLOW_ORDER), 'contact')
   // Every optional step except the selfie (own button) gets "Add later".
   const flow = code('components/tutor/NewOnboardingFlow.tsx')
-  assert.match(flow, /onAddLater=\{stepKey !== 'final' && stepKey !== 'selfie' && isOptionalStep\(stepKey\)/)
+  assert.match(flow, /onAddLater=\{opts\.addLater \?\? \(stepKey !== 'final' && stepKey !== 'selfie' && isOptionalStep\(stepKey, split\)/)
   assert.match(code('components/onboarding/StepShell.tsx'), /data-add-later=""[\s\S]*?\{ADD_LATER_LABEL\}/)
 })
 
 test('the next step and chips: required first, optional marked', () => {
-  const items = tutorProgressItems({ ...empty, gender: 'f', city: 'Lahore' })
+  const items = tutorProgressItems({ ...empty, gender: 'f', city: 'Lahore' }, PR26_SPLIT)
   const n = nextItem(items)!
   assert.equal(n.item.key, 'area')
   assert.equal(continueStepLabel(n), 'Continue: Add your teaching areas (required step 3 of 9)')
@@ -160,8 +162,8 @@ test('the next step and chips: required first, optional marked', () => {
   const firstOptional = chips.findIndex((c) => !c.required)
   assert.ok(firstOptional > 0 && chips.slice(firstOptional).every((c) => !c.required), 'required chips first')
   assert.ok(!chips.some((c) => c.key === 'verify' || c.key === 'tagline'))
-  assert.equal(firstOptionalLeft(tutorProgressItems(requiredOnly))?.key, 'fee')
-  const h = headerSteps(missingSummary(requiredOnly))
+  assert.equal(firstOptionalLeft(tutorProgressItems(requiredOnly, PR26_SPLIT))?.key, 'fee')
+  const h = headerSteps(missingSummary(requiredOnly, PR26_SPLIT))
   assert.deepEqual(h, { done: 9, total: 9, line: 'All required steps done ✓ · 7 optional left', allRequiredDone: true, optionalHref: '/tutor/complete-profile?step=fee' })
 })
 

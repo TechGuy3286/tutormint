@@ -77,7 +77,8 @@ export async function tuitionSitemap(): Promise<SitemapEntry[]> {
   )
 }
 
-/** Indexable tutor profiles only: fee paid + CNIC approved (PR-23/25). */
+/** Indexable tutor profiles only: the Verified rule (PR-35 — fee paid + CNIC
+ *  approved or every Before-fee step completed), decided in SQL. */
 export async function tutorSitemap(): Promise<SitemapEntry[]> {
   const db = createPublicClient()
   // listed_tutor_slugs() is the SQL mirror of tutorProfileIndexable, built on
@@ -92,6 +93,7 @@ export async function tutorSitemap(): Promise<SitemapEntry[]> {
       path: `/tutor/${r.slug}`,
       feePaid: true,
       cnicApproved: true,
+      beforeFeeDone: true,
       profilePicApproved: true,
       selfieApproved: true,
       lastmod: r.updated_at,

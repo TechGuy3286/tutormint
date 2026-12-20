@@ -4,6 +4,7 @@ import { getCompany } from '@/lib/company'
 import Link from 'next/link'
 import LegalDoc, { entitySection, type LegalSection } from '@/components/LegalDoc'
 import { DOUBLE_CHARGE_LINE, NON_REFUNDABLE_NOTICE } from '@/lib/nonRefundableCore'
+import { MEMBER_PAYMENTS_CLAUSE, VERIFIED_MEANING_LINE } from '@/lib/paymentDisclaimerCore'
 
 // Terms of Service.
 //
@@ -99,9 +100,10 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          <strong>Tutors</strong> earn the Verified badge by paying the one-time Verification Fee and sending their CNIC and a profile photo, which a person on our team
-          checks. A selfie, a degree, certificates and an introduction video are optional and are not needed
-          for any badge. A tutor appears in the public directory once their mobile number is
+          <strong>Tutors</strong> earn the Verified badge by paying the one-time Verification Fee and
+          completing the profile steps we ask for before the fee, including their CNIC number.
+          {' '}{VERIFIED_MEANING_LINE} Documents a tutor uploads (such as CNIC photos) are checked by a
+          person on our team, and a rejected document pauses the badge. A tutor appears in the public directory once their mobile number is
           verified, their city, area, subjects and gender are set, and their account is in good
           standing.
         </p>
@@ -190,6 +192,16 @@ const SECTIONS: LegalSection[] = [
           dispute about one, or refund it. If something serious happens, report it to us and to the
           police.
         </p>
+      </>
+    ),
+  },
+  {
+    // PR-35: payments between members (owner wording).
+    id: 'member-payments',
+    heading: 'Payments between tutors and parents',
+    body: (
+      <>
+        <p>{MEMBER_PAYMENTS_CLAUSE}</p>
       </>
     ),
   },

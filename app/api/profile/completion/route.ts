@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { flowFactsByTutor } from '@/lib/onboardingStop'
-import { parentLineItems, parentRequiredItems, summariseRequired, tutorLineItems, tutorRequired } from '@/lib/profileRequired'
+import { parentLineItems, parentRequiredItems, summariseRequired, tutorCompletion, tutorLineItems } from '@/lib/profileRequired'
 
 // GET /api/profile/completion — the signed-in member's completion from THE
 // shared rule (lib/profileRequired): the percentage and each missing item with
@@ -29,7 +29,7 @@ export async function GET() {
   if (profile.role === 'tutor') {
     const facts = (await flowFactsByTutor(createAdminClient() ?? supabase, [user.id])).get(user.id)
     if (!facts) return NextResponse.json({ error: 'Profile not found.' }, { status: 404 })
-    const s = tutorRequired(facts)
+    const s = tutorCompletion(facts)
     return NextResponse.json(
       { role: 'tutor', percent: s.percent, done: s.done, total: s.total, missing: tutorLineItems(s.missing), doneKeys: s.items.filter((i) => i.done).map((i) => i.key) },
       { headers },

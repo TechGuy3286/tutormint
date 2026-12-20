@@ -124,6 +124,7 @@ const NO_POLICY_OK: Record<string, string> = {
   tutor_rank_cache_state: 'the ranking cache refresh time (migration 243, PR-17) — service role only; read by SECURITY DEFINER functions',
   landing_combination_counts: 'stored landing counts (migration 243, PR-17) — derived, service role only; read only through SECURITY DEFINER landing_combinations_fast()',
   featured_match_items:'tutor Featured "matched tuitions" WhatsApp items, ids only, Send/Undo stamps (migration 241, PR-14) — service role only; read on the server behind SCREEN_ACCESS.waUpdates',
+  tutor_onboarding_state: 'per tutor "every Before-fee step done" flag + the step keys still to do (migration 258, PR-35) — ids, booleans and step keys only; service role only, written by lib/onboardingState, read by the badge / index / pipeline readers on the server',
   insight_visitor_days: 'Admin → Insights signed-out visitors (migration 240, PR-12) — a daily-rotating keyed hash + device category, no IP or user-agent; written only by bump_insight_visit (service role), read by the Insights builder',
   insight_hour_counts: 'Admin → Insights visitor page views per PKT hour (migration 240, PR-12) — counts only; written only by bump_insight_visit (service role)',
   erased_fingerprints: 'keyed HMAC fingerprints of an erased member’s mobiles and CNIC — never the number (migration 239, PR-11) — service role only; read by lib/eraseFingerprint at sign-up',

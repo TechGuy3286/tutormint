@@ -84,6 +84,12 @@ export async function recomputeCompletion(userId: string): Promise<Completion | 
     await activatePausedIfListed(userId)
   }
 
+  // PR-35: the stored "every Before-fee step completed" flag (badge, Google).
+  {
+    const { refreshOnboardingStateSoon } = await import('@/lib/onboardingState')
+    await refreshOnboardingStateSoon(userId)
+  }
+
   // The tutor's own cached profile page is rebuilt (push 3, owner 1 Nov 2026).
   {
     const { revalidateTutorProfile } = await import('@/lib/publicRevalidate')

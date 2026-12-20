@@ -4,13 +4,14 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { deriveCnicStatus } from '@/lib/cnicStatus'
 import { tutorDocStatusesFromProfile } from '@/lib/tutorDocStatus'
 import { tutorVerifiedBadgeOk } from '@/lib/badgeRule'
+import { readBeforeFeeDone } from '@/lib/onboardingStateRead'
 
 // Who qualifies for the VERIFIED badge, in ONE batched query, through the single
 // shared rule (lib/badgeRule), so every surface agrees.
 //
-//   Tutor  → fee paid (verified_fee_paid_at) AND the CNIC approved (PR-23/25 — photo and selfie optional); was CNIC, photo, selfie all
-//            SUBMITTED (with a file) AND none currently rejected. Staff approval
-//            is NOT required (owner, PR106-H4) — a rejection pauses the badge.
+//   Tutor  → fee paid (verified_fee_paid_at) AND (the CNIC approved, or every
+//            step the Owner set to "Before fee" completed — PR-35, the stored
+//            flag lib/onboardingState). A rejection pauses the badge.
 //   Parent → CNIC verified (profiles.cnic_verified_at).
 //
 // Every list that shows badges fetches this ONCE for its member ids (no
@@ -45,7 +46,7 @@ export async function loadCardTrustFacts(ids: string[]): Promise<CardTrustFacts>
   // Fee paid, per tutor — the badge rule needs it (self-contained, not relying
   // on the caller's plan gate).
   // PR-30: the three reads need only the ids, so they run side by side.
-  const [{ data }, { data: selfieRows }, { data: feeRows }] = await Promise.all([
+  const [{ data }, { data: selfieRows }, { data: feeRows }, beforeFeeDone] = await Promise.all([
     admin
       .from('profiles')
       .select('id, role, cnic_verified_at, verification_state, verification_rejection_reason, cnic_number, cnic_image_path, profile_pic_status, profile_pic_reason, selfie_status, selfie_reason, avatar_url')
@@ -57,6 +58,7 @@ export async function loadCardTrustFacts(ids: string[]): Promise<CardTrustFacts>
       .eq('status', 'active') // PR106-H3 §1.4 — ignore paused duplicate uploads
       .in('user_id', unique),
     admin.from('tutor_profiles').select('id, verified_fee_paid_at, show_avatar').in('id', unique),
+    readBeforeFeeDone(unique, admin),
   ])
   const hasSelfieFile = new Set((selfieRows ?? []).map((r) => r.user_id as string))
   const feePaid = new Set((feeRows ?? []).filter((r) => r.verified_fee_paid_at).map((r) => r.id as string))
@@ -66,7 +68,7 @@ export async function loadCardTrustFacts(ids: string[]): Promise<CardTrustFacts>
     const id = p.id as string
     if ((p.role as string) === 'tutor') {
       const d = tutorDocStatusesFromProfile(p, hasSelfieFile.has(id))
-      if (tutorVerifiedBadgeOk(feePaid.has(id), d)) out.add(id)
+      if (tutorVerifiedBadgeOk(feePaid.has(id), d, beforeFeeDone.has(id))) out.add(id)
       if (deriveCnicStatus(p) === 'approved') cnicApproved.add(id)
     } else {
       // Parent / academy: CNIC verified.

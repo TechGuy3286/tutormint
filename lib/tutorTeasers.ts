@@ -27,7 +27,7 @@ import { notify } from '@/lib/notifications'
 import { matchVisibilityCities } from '@/lib/matchChip'
 import { genderApplyBlocked } from '@/lib/genderPref'
 import { flowFactsByTutor } from '@/lib/onboardingStop'
-import { tutorRequired, tutorItemHref } from '@/lib/profileRequired'
+import { tutorCompletion, tutorItemHref } from '@/lib/profileRequired'
 import { PARENT_VIEWER_ROLES } from '@/lib/profileViews'
 import { getViewAsContext } from '@/lib/viewAsContext'
 import { loadInterestForTutors, markAlerted } from '@/lib/parentInterest'
@@ -350,7 +350,7 @@ export async function runTutorTeasers(opts: { nowMs?: number; dryRun?: boolean }
       try {
         const matches = matchesBy.get(t.id) ?? []
         const facts = flow?.get(t.id)
-        const missingItem = facts ? (tutorRequired(facts).missing.find((m) => m.key !== 'verify') ?? null) : null
+        const missingItem = facts ? (tutorCompletion(facts).missing.find((m) => m.key !== 'verify') ?? null) : null
         const paid = isPaid(t.facts)
         const evs = byTutor.get(t.id) ?? []
         const onlyBackfill = evs.length > 0 && evs.every((e) => e.source === 'backfill')

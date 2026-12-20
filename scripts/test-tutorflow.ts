@@ -28,6 +28,7 @@ import {
 } from '../lib/tutorFlow'
 import { profileGaps } from '../lib/tutorListingStatus'
 import { calculateTutorCompletion } from '../lib/profileChecklist'
+import { PR26_SPLIT } from '../lib/onboardingSettingsCore'
 
 // A fully-listed, fully-complete tutor.
 const FULL: FlowFacts = {
@@ -99,15 +100,15 @@ test('degree is answered by a typed degree OR "No degree to add yet" — certifi
 })
 
 test('a fully-complete tutor has no missing steps and is listed', () => {
-  assert.deepEqual(missingSteps(FULL), [])
-  assert.equal(firstMissingStep(FULL), null)
+  assert.deepEqual(missingSteps(FULL, PR26_SPLIT), [])
+  assert.equal(firstMissingStep(FULL, PR26_SPLIT), null)
   assert.equal(isListed(FULL), true)
 })
 
 test('a brand-new tutor opens at city and misses everything but name', () => {
-  assert.equal(firstMissingStep(EMPTY), 'city')
-  assert.ok(!missingSteps(EMPTY).includes('name')) // name is set at signup
-  assert.ok(missingSteps(EMPTY).includes('subjects'))
+  assert.equal(firstMissingStep(EMPTY, PR26_SPLIT), 'city')
+  assert.ok(!missingSteps(EMPTY, PR26_SPLIT).includes('name')) // name is set at signup
+  assert.ok(missingSteps(EMPTY, PR26_SPLIT).includes('subjects'))
   // Item 8 (5 Oct 2026): the directory lists every real tutor account, so even
   // a brand-new tutor is LISTED; what they miss is reported as profile gaps.
   assert.equal(isListed(EMPTY), true)
@@ -117,20 +118,20 @@ test('a brand-new tutor opens at city and misses everything but name', () => {
 test('firstMissingStep skips filled steps — an existing tutor sees only her gaps', () => {
   // City done, everything else empty → first gap is area (2nd in the order).
   const f: FlowFacts = { ...EMPTY, city: 'Karachi', phoneVerified: true }
-  assert.equal(firstMissingStep(f), 'area')
+  assert.equal(firstMissingStep(f, PR26_SPLIT), 'area')
   // Fill the preference run (area, level+subjects, jobtype, availability) → the
   // first gap is now the contact step (name is already set at signup; gender/
   // tagline/bio are still missing, so contact is not done).
   const g: FlowFacts = { ...f, area: 'Saddar', subjectCount: 1, jobTypes: ['Home Tutor'], availabilityCount: 1 }
-  assert.equal(firstMissingStep(g), 'contact')
+  assert.equal(firstMissingStep(g, PR26_SPLIT), 'contact')
 })
 
 test('nextMissingAfter walks forward over filled steps', () => {
   // On the city step, city done → next missing is area (2nd in the order).
   const f: FlowFacts = { ...EMPTY, city: 'Lahore' }
-  assert.equal(nextMissingAfter(f, 'city'), 'area')
+  assert.equal(nextMissingAfter(f, 'city', PR26_SPLIT), 'area')
   // From the last step ('verify') with nothing after → null.
-  assert.equal(nextMissingAfter(FULL, 'verify'), null)
+  assert.equal(nextMissingAfter(FULL, 'verify', PR26_SPLIT), null)
 })
 
 test('stepDone matches the facts for each step', () => {

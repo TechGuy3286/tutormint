@@ -114,7 +114,7 @@ export default async function MyDayPage({ searchParams }: { searchParams: Promis
                     <span className="font-semibold text-tm-red">Status image not sent</span>
                   )}
                   {canStatus && p.statusImageKey && <SendStatusImageButton memberId={p.id} name={p.name} imageKey={p.statusImageKey} compact />}
-                  {!p.statusImageKey && <span className="text-[11px] text-gray-600">Status image: after the CNIC and the profile photo are approved.</span>}
+                  {!p.statusImageKey && <span className="text-[11px] text-gray-600">Status image: once the tutor has the Verified badge.</span>}
                 </div>
               </li>
             ))}

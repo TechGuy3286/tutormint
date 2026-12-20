@@ -10,6 +10,7 @@
 // even though the screens themselves cannot be exercised without a browser.
 
 import { directoryBlockers, type ListingFacts } from '@/lib/tutorListingStatus'
+import { afterFeeFlowSteps, whatsappBeforeFee, type OnboardingSplit } from '@/lib/onboardingSettingsCore'
 
 export type FlowStepKey =
   | 'city'
@@ -92,18 +93,19 @@ export const NEW_FLOW_ORDER: FlowStepKey[] = [
 ]
 
 /**
- * OPTIONAL steps (owner 12 Nov 2026: the selfie; PR-26, 2 Dec 2026: every step
- * that is not Required — lib/profileRequired REQUIRED_ITEM_KEYS; test:pr26
- * keeps the two in step). An optional step is still shown in its place when
- * the tutor walks through the flow (nextMissingAfter), with an "Add later"
- * button, but it is never where a returning tutor is sent (firstMissingStep),
- * never a "Stopped at", never a missing step, and never needed for onboarding
- * to be done or to reach the Verification Fee.
+ * OPTIONAL (After fee) steps — PR-35: decided ONLY by the Owner's Tutor
+ * onboarding settings (lib/onboardingSettingsCore afterFeeFlowSteps), passed in
+ * as `split`. An optional step is still shown in its place when the tutor
+ * walks through the flow (nextMissingAfter), with an "Add later" button, but it
+ * is never where a returning tutor is sent (firstMissingStep), never a
+ * "Stopped at", never a missing step, and never needed for onboarding to be
+ * done or to reach the Verification Fee.
  */
-export const OPTIONAL_STEPS: ReadonlySet<FlowStepKey> = new Set<FlowStepKey>([
-  'fee', 'experience', 'degree', 'availability', 'photo', 'selfie', 'tagline',
-])
-export const isOptionalStep = (k: FlowStepKey | 'final' | null | undefined): boolean => !!k && k !== 'final' && OPTIONAL_STEPS.has(k)
+export function optionalSteps(split: OnboardingSplit): ReadonlySet<FlowStepKey> {
+  return afterFeeFlowSteps(split) as ReadonlySet<FlowStepKey>
+}
+export const isOptionalStep = (k: FlowStepKey | 'final' | null | undefined, split: OnboardingSplit): boolean =>
+  !!k && k !== 'final' && optionalSteps(split).has(k)
 
 /** The listing blockers a tutor fixes in the flow — not skippable. Level is the
  *  first half of choosing subjects (PR69), so it is a blocker like subjects. The
@@ -262,26 +264,38 @@ export function stepDoneIn(f: FlowFacts, key: FlowStepKey, order: FlowStepKey[])
   return stepDone(f, key)
 }
 
-/** The missing steps, in flow order. Optional steps are never missing. */
-export function missingSteps(f: FlowFacts, order: FlowStepKey[] = FLOW_ORDER): FlowStepKey[] {
-  return order.filter((k) => !OPTIONAL_STEPS.has(k) && !stepDoneIn(f, k, order))
+/** Is the REQUIRED (Before-fee) part of this step done? Contact always needs
+ *  the verified mobile; its WhatsApp part only while WhatsApp is Before fee. */
+export function requiredDoneIn(f: FlowFacts, key: FlowStepKey, order: FlowStepKey[], split: OnboardingSplit): boolean {
+  if (key === 'contact' && order.includes('tagline') && !whatsappBeforeFee(split)) return f.phoneVerified
+  return stepDoneIn(f, key, order)
 }
 
-/** The first missing step, or null when nothing is missing. Optional steps are
- *  skipped, so a tutor who tapped "Add later" on the selfie (or was stuck there)
- *  continues past it on their next visit. */
-export function firstMissingStep(f: FlowFacts, order: FlowStepKey[] = FLOW_ORDER): FlowStepKey | null {
-  return order.find((k) => !OPTIONAL_STEPS.has(k) && !stepDoneIn(f, k, order)) ?? null
+/** The missing steps, in flow order. Optional (After-fee) steps are never missing. */
+export function missingSteps(f: FlowFacts, split: OnboardingSplit, order: FlowStepKey[] = FLOW_ORDER): FlowStepKey[] {
+  const opt = optionalSteps(split)
+  return order.filter((k) => !opt.has(k) && !requiredDoneIn(f, k, order, split))
 }
 
-/** The next missing step strictly AFTER `from` in flow order (for "Next"/"Skip"),
- *  or null when there is none. An optional step not yet done IS offered here,
- *  in its place, so a tutor walking through the flow sees it once (and can
- *  tap "Add later"). */
-export function nextMissingAfter(f: FlowFacts, from: FlowStepKey, order: FlowStepKey[] = FLOW_ORDER): FlowStepKey | null {
+/** The first missing Before-fee step, or null when nothing is missing (the fee
+ *  is the last one). After-fee steps are skipped, so a returning tutor goes to
+ *  their next Before-fee step, or straight to the fee screen. */
+export function firstMissingStep(f: FlowFacts, split: OnboardingSplit, order: FlowStepKey[] = FLOW_ORDER): FlowStepKey | null {
+  const opt = optionalSteps(split)
+  return order.find((k) => !opt.has(k) && !requiredDoneIn(f, k, order, split)) ?? null
+}
+
+/** The next missing Before-fee step strictly AFTER `from` in flow order (for
+ *  "Next" / "Add later"), or null when there is none. PR-35 (owner, 20 Dec
+ *  2026): After-fee steps are "done later from the dashboard" — walking forward
+ *  never stops on one, so a tutor reaches the fee screen as soon as their
+ *  Before-fee steps are done. An After-fee step is still opened on purpose (a
+ *  dash, the Phase 2 card's button). */
+export function nextMissingAfter(f: FlowFacts, from: FlowStepKey, split: OnboardingSplit, order: FlowStepKey[] = FLOW_ORDER): FlowStepKey | null {
+  const opt = optionalSteps(split)
   const i = order.indexOf(from)
   for (let j = i + 1; j < order.length; j++) {
-    if (!stepDoneIn(f, order[j], order)) return order[j]
+    if (!opt.has(order[j]) && !requiredDoneIn(f, order[j], order, split)) return order[j]
   }
   return null
 }
@@ -316,13 +330,16 @@ export function isListed(f: FlowFacts): boolean {
   return directoryBlockers(toListingFacts(f)).length === 0
 }
 
-/** The steps that make onboarding DONE (owner, 15 Oct 2026): every step of the
- *  live flow except the Verification Fee. Paying is its own funnel step, after
- *  "Onboarding done", and is never required to finish onboarding. */
-export const ONBOARDING_DONE_STEPS: FlowStepKey[] = NEW_FLOW_ORDER.filter((k) => k !== 'verify' && !OPTIONAL_STEPS.has(k))
+/** The steps that make onboarding DONE (owner, 15 Oct 2026): every Before-fee
+ *  step of the live flow except the Verification Fee. Paying is its own funnel
+ *  step, after "Onboarding done", and is never required to finish onboarding. */
+export function onboardingDoneSteps(split: OnboardingSplit): FlowStepKey[] {
+  const opt = optionalSteps(split)
+  return NEW_FLOW_ORDER.filter((k) => k !== 'verify' && !opt.has(k))
+}
 
-/** Has this tutor answered every required onboarding step? The ONE rule behind
- *  tutor_profiles.onboarded_at — nothing stamps the flag unless this is true. */
-export function onboardingStepsComplete(f: FlowFacts): boolean {
-  return f.phoneVerified && ONBOARDING_DONE_STEPS.every((k) => stepDoneIn(f, k, NEW_FLOW_ORDER))
+/** Has this tutor answered every Before-fee onboarding step? The ONE rule
+ *  behind tutor_profiles.onboarded_at — nothing stamps the flag unless true. */
+export function onboardingStepsComplete(f: FlowFacts, split: OnboardingSplit): boolean {
+  return f.phoneVerified && onboardingDoneSteps(split).every((k) => requiredDoneIn(f, k, NEW_FLOW_ORDER, split))
 }

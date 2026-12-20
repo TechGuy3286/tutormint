@@ -401,7 +401,12 @@ export type FocusFigure = {
   total: number
   /** Calendar months the period touches (1 for a day or a month). */
   months: number
-  /** More than one month: total ÷ months, rounded down; else null. */
+  /** PR-35: the months the per-month average divides by — from the later of
+   *  the period's first month and the first month with ANY ledger entry (any
+   *  kind, not voided) to the period's last month; at least 1. 2026 = Aug–Dec
+   *  = 5; a year with entries from January = 12. */
+  avgMonths: number
+  /** More than one month: total ÷ avgMonths, rounded down; else null. */
   perMonthAvg: number | null
   /** The period's last month and the two before it, months with no spending
    *  counted as 0: (sum) ÷ 3, rounded down to whole rupees. */
@@ -426,17 +431,27 @@ export const avg3Line = (f: FocusFigure) => `Avg last 3 months: ${rs(f.avg3)}`
 /** The small lines under a focus card's figure (page and PDF): for a period
  *  longer than a month the per-month average first, then the 3-month line. */
 export function focusLines(f: FocusFigure): string[] {
-  return [...(f.perMonthAvg !== null ? [`${rs(f.perMonthAvg)} a month on average (${f.months} months)`] : []), avg3Line(f)]
+  return [...(f.perMonthAvg !== null ? [`${rs(f.perMonthAvg)} a month on average (${f.avgMonths} month${f.avgMonths === 1 ? '' : 's'})`] : []), avg3Line(f)]
 }
 
 /** "Oct 2026 – Dec 2026" — the three months the average covers. */
 export const avg3Span = (f: FocusFigure) => `${monthLabel(f.avg3Months[0], false)} – ${monthLabel(f.avg3Months[2], false)}`
+
+/** PR-35: the months a per-month average divides by — counted from the first
+ *  month that has any entry (not from January), never before the period. */
+export function averageMonths(live: readonly LedgerEntry[], period: LedgerPeriod): number {
+  const first = live.reduce<string | null>((m, e) => (m === null || e.date < m ? e.date : m), null)
+  const from = first && first.slice(0, 7) + '-01' > period.from ? first.slice(0, 7) + '-01' : period.from
+  if (from > period.to) return 1
+  return Math.max(1, monthsIn(from, period.to).length)
+}
 
 function focusFigure(live: LedgerEntry[], period: LedgerPeriod, inCard: (category: string) => boolean): FocusFigure {
   const mine = live.filter((e) => e.kind === 'expense' && inCard(e.category as string))
   const entries = mine.filter((e) => e.date >= period.from && e.date <= period.to).sort(byDate)
   const total = sum(entries)
   const months = monthsIn(period.from, period.to).length
+  const avgMonths = averageMonths(live, period)
   const last = period.to.slice(0, 7)
   const avg3Months: [string, string, string] = [shiftMonth(last, -2), shiftMonth(last, -1), last]
   const avgSum = sum(mine.filter((e) => avg3Months.includes(e.date.slice(0, 7))))
@@ -445,7 +460,8 @@ function focusFigure(live: LedgerEntry[], period: LedgerPeriod, inCard: (categor
   return {
     total,
     months,
-    perMonthAvg: months > 1 ? Math.floor(total / months) : null,
+    avgMonths,
+    perMonthAvg: months > 1 ? Math.floor(total / avgMonths) : null,
     avg3: Math.floor(avgSum / 3),
     avg3Months,
     byCategory: [...catMap.entries()]
@@ -634,13 +650,13 @@ export function ledgerCsv(t: LedgerTotals): string {
     sumRow(
       `Infrastructure total (${t.period.label})`,
       t.infra.total,
-      `Categories: ${t.infraCategories.join(', ')}${t.infra.perMonthAvg !== null ? `; ${t.infra.perMonthAvg} a month on average over ${t.infra.months} months` : ''}`,
+      `Categories: ${t.infraCategories.join(', ')}${t.infra.perMonthAvg !== null ? `; ${t.infra.perMonthAvg} a month on average over ${t.infra.avgMonths} months` : ''}`,
     ),
     sumRow('Infrastructure average, last 3 months', t.infra.avg3, `${avg3Span(t.infra)}; a month with no spending counts as 0; rounded down`),
     sumRow(
       `Salaries total (${t.period.label})`,
       t.salaries.total,
-      `Category: ${SALARY_CATEGORY}${t.salaries.perMonthAvg !== null ? `; ${t.salaries.perMonthAvg} a month on average over ${t.salaries.months} months` : ''}`,
+      `Category: ${SALARY_CATEGORY}${t.salaries.perMonthAvg !== null ? `; ${t.salaries.perMonthAvg} a month on average over ${t.salaries.avgMonths} months` : ''}`,
     ),
     sumRow('Salaries average, last 3 months', t.salaries.avg3, `${avg3Span(t.salaries)}; a month with no spending counts as 0; rounded down`),
   ]

@@ -1,6 +1,7 @@
 'use client'
 import { CalendarCheck, Check, CheckCheck, Pencil, Send, Star, X } from 'lucide-react'
 import EmptyState from '@/components/EmptyState'
+import PaymentNote from '@/components/PaymentNote'
 
 import { submitSignal } from '@/lib/submit'
 
@@ -104,6 +105,7 @@ export default function DemoInbox({ role, demos }: { role: 'parent' | 'tutor'; d
   return (
     <section className="space-y-3 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
       {role === 'parent' && <h2 className="text-sm font-black text-tm-navy">Demo classes</h2>}
+      <PaymentNote side={role} />
       {error && <p className="text-[11px] font-bold text-tm-red">{error}</p>}
 
       <ul className="space-y-3">

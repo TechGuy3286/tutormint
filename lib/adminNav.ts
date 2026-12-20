@@ -38,6 +38,7 @@ export type AdminScreen =
   | 'smsHealth'
   | 'notificationSettings'
   | 'tuitionSettings'
+  | 'onboardingSettings'
   | 'partnersLedger'
   | 'emailUsage'
   | 'contactWithdraw'
@@ -177,6 +178,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/settings/notifications', label: 'Notification settings', icon: 'listChecks', screen: 'notificationSettings' },
       // PR-31: STRICTLY the Owner (OWNER_ONLY_SCREENS) — hidden from everyone else.
       { href: '/admin/settings/tuitions', label: 'Tuition postings', icon: 'pause', screen: 'tuitionSettings' },
+      // PR-35: STRICTLY the Owner (OWNER_ONLY_SCREENS) — hidden from everyone else.
+      { href: '/admin/settings/tutor-onboarding', label: 'Tutor onboarding', icon: 'listChecks', screen: 'onboardingSettings' },
       { href: '/admin/plans', label: 'Plans', icon: 'card', screen: 'plans' },
     ],
   },
@@ -229,6 +232,8 @@ export const SECTION_LABELS: Record<string, string> = {
   ledger: "Partners' ledger",
   // /admin/settings/tuitions (PR-31): the menu's own words, not the bare segment (PR-32 Part G).
   tuitions: 'Tuition postings',
+  // /admin/settings/tutor-onboarding (PR-35).
+  'tutor-onboarding': 'Tutor onboarding',
   overview: 'Overview',
   'search-words': 'Search words',
   subjects: 'Subjects',

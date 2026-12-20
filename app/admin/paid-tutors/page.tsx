@@ -52,7 +52,7 @@ export default async function PaidTutorsPage({ searchParams }: { searchParams: P
   const imageFacts = svc ? await loadImageProfileFacts(svc, rows.map((r) => r.id)) : new Map()
   const statusKey = (id: string): string | null => {
     const f = imageFacts.get(id)
-    return f?.verified ? imageVersionKey(f, STATUS_DRAW) : null
+    return f?.statusAllowed ? imageVersionKey(f, STATUS_DRAW) : null
   }
 
   const href = (o: { staff?: string; show?: PaidFilter }) => {

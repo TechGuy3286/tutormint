@@ -6,6 +6,7 @@ import { adminFetch } from '@/components/admin/adminFetch'
 import { useToast } from '@/components/ui/Toast'
 import { useAdminReadOnly } from '@/components/admin/ReadOnly'
 import { STATUS_ATTACH_HINT, statusImageFileName } from '@/lib/social/statusImageCore'
+import { STATUS_IMAGE_FAILED } from '@/lib/social/eligibilityCore'
 
 // "Send status image" (owner, 26 Oct 2026) — on a tutor's admin page and their
 // Paid tutors row. One tap: the "I'm a Verified Tutor" Story PNG downloads,
@@ -38,7 +39,7 @@ export default function SendStatusImageButton({
       const img = await fetch(`/api/admin/social/status-image?memberId=${memberId}&k=${encodeURIComponent(imageKey)}`)
       if (!img.ok) {
         tab?.close()
-        toast.error((await img.text().catch(() => '')) || 'The image did not load. Please try again.')
+        toast.error((await img.text().catch(() => '')) || STATUS_IMAGE_FAILED)
         return
       }
       const blob = await img.blob()

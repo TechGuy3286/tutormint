@@ -32,7 +32,8 @@ test('the facts sheet states the owner’s facts, built from the plan rows', () 
   assert.ok(t.includes('mobile number is verified and their city, area, subjects and gender are set'))
   assert.ok(t.includes('“Verification Fee”') || t.includes('"Verification Fee"'))
   assert.ok(/Never write any amount or price/.test(t))
-  assert.ok(/Verified badge comes from the Verification Fee plus our team approving the tutor's CNIC\. A profile photo, a selfie, a degree/.test(t)) // PR-23
+  assert.ok(/Verified badge comes from the Verification Fee plus the tutor completing the profile steps TutorMint asks for before the fee, including their CNIC number\. Verified means/.test(t)) // PR-35
+  assert.ok(/A profile photo, a selfie, a degree/.test(t))
   assert.ok(/degree, certificates and an introduction video are OPTIONAL/.test(t))
   assert.ok(t.includes('Tutor plans: Featured, Premium and Basic'))
   assert.ok(t.includes('Search order: Featured, then Premium, then Verified, then everyone else.'))

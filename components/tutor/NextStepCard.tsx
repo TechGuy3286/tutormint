@@ -40,6 +40,8 @@ export default function NextStepCard({
   const next = nextItem(items)
   if (!next) return null
   const prog = stepProgress(items)
+  // Hidden once the fee is paid: what is left is the Phase 2 card (PR-35).
+  if (prog.feePaid) return null
   const waiting =
     tuitions > 0
       ? `${tuitions} ${tuitions === 1 ? 'tuition' : 'tuitions'}${city ? ` in ${city}` : ''} ${tuitions === 1 ? 'is' : 'are'} waiting for you`

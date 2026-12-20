@@ -3,6 +3,7 @@ import PremiumBadge from './PremiumBadge'
 import FeaturedBadge from './FeaturedBadge'
 import type { BadgeName } from '@/lib/planBadges'
 import type { BadgeSize } from './BadgeBase'
+import { VERIFIED_MEANING_LINE } from '@/lib/paymentDisclaimerCore'
 
 // Renders granted badges in the fixed order Verified -> Premium -> Featured.
 //
@@ -14,7 +15,7 @@ const ORDER: BadgeName[] = ['Verified', 'Premium', 'Featured']
 // Desktop-only hover meaning for each badge (PR27 §2). The badge glyph already
 // carries a label option; this adds the plain-English "what it means".
 const TIP: Record<BadgeName, string> = {
-  Verified: 'Verified tutor — identity and documents checked',
+  Verified: VERIFIED_MEANING_LINE,
   Premium: 'Premium tutor',
   Featured: 'Featured tutor — shown at the top of search',
 }

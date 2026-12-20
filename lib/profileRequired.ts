@@ -23,6 +23,7 @@
 // PURE — no I/O. (scripts/test-profile-required.ts)
 
 import { stepDone, type FlowFacts, type FlowStepKey } from './tutorFlow'
+import { DOCUMENT_KEYS, requiredItemKeys, type OnboardingSplit, type SwitchKey } from './onboardingSettingsCore'
 
 /** The Edit Profile card that fixes an item (tutor Edit Profile card keys). */
 export type TutorCardKey =
@@ -41,8 +42,9 @@ export type RequiredItem = {
    *  for it (gender, the Verification Fee): the button then opens `href`. */
   card: TutorCardKey | null
   done: boolean
-  /** PR-26: a Required step (Verified/applying/listing/matching need it) or an
-   *  Optional one (never blocks reaching the fee step) — REQUIRED_ITEM_KEYS. */
+  /** PR-35: Before fee (Required — the badge and reaching the fee screen need
+   *  it) or After fee (Optional, done later from the dashboard) — decided ONLY
+   *  by the Owner's Tutor onboarding settings (lib/onboardingSettingsCore). */
   required: boolean
 }
 
@@ -74,26 +76,19 @@ const TUTOR_DEFS: Def[] = [
 ]
 
 /**
- * PR-26 (owner, 2 Dec 2026) — THE Required / Optional split of the onboarding
- * steps: one list for the dashes, the "Required: X of Y done" line, the
- * dashboard's "Your next step" card, the bell and the resume rule
- * (lib/tutorFlow OPTIONAL_STEPS mirrors it — test:pr26 checks both).
- * Required = what being found, matched to tuitions, applying and the Verified
- * badge need: gender, city, areas, subjects, job type (tuitions match on it),
- * a verified mobile, WhatsApp, the CNIC number and photos — then the
- * Verification Fee, always the last step and never counted in "X of Y".
- * Everything else is Optional. Profile completion % (profiles.profile_completion,
- * ranking, People "Profile X%") is NOT changed by this split.
+ * PR-35 (owner, 20 Dec 2026) — the Required / Optional split is no longer a
+ * constant here: it is the Owner's Tutor onboarding settings
+ * (lib/onboardingSettingsCore requiredItemKeys), passed in as `split`. The
+ * Verification Fee is always the last required step and never counted in
+ * "X of Y". Profile completion % counts every item on both sides (the missing
+ * selfie, email and the intro video excepted, as before).
  */
-export const REQUIRED_ITEM_KEYS: ReadonlySet<string> = new Set([
-  'gender', 'city', 'area', 'subjects', 'jobtype', 'mobile', 'whatsapp', 'cnic_number', 'cnic_photos', 'verify',
-])
-
 /** Every step's item, done or not, Required or Optional, in onboarding order —
  *  the dashes and the Required/Optional counts read this (the optional selfie
  *  is always here, as an optional dash). */
-export function tutorProgressItems(f: FlowFacts): RequiredItem[] {
-  return TUTOR_DEFS.map(({ done, ...d }) => ({ ...d, done: done(f), required: REQUIRED_ITEM_KEYS.has(d.key) }))
+export function tutorProgressItems(f: FlowFacts, split: OnboardingSplit): RequiredItem[] {
+  const req = requiredItemKeys(split)
+  return TUTOR_DEFS.map(({ done, ...d }) => ({ ...d, done: done(f), required: req.has(d.key) }))
 }
 
 /** Keys that are never completion items, whatever else changes. */
@@ -102,8 +97,8 @@ export const NEVER_COUNTED = ['email', 'video'] as const
 /** Optional items: counted only once done, never listed as missing. */
 export const OPTIONAL_ITEM_KEYS: ReadonlySet<string> = new Set(['selfie'])
 
-export function tutorRequiredItems(f: FlowFacts): RequiredItem[] {
-  return tutorProgressItems(f).filter((i) => i.done || !OPTIONAL_ITEM_KEYS.has(i.key))
+export function tutorRequiredItems(f: FlowFacts, split: OnboardingSplit): RequiredItem[] {
+  return tutorProgressItems(f, split).filter((i) => i.done || !OPTIONAL_ITEM_KEYS.has(i.key))
 }
 
 export type RequiredSummary<T extends { done: boolean } = RequiredItem> = {
@@ -126,8 +121,59 @@ export function summariseRequired<T extends { done: boolean }>(items: T[]): Requ
   return { items, missing, done, total: items.length, percent: requiredPercent(done, items.length) }
 }
 
-export function tutorRequired(f: FlowFacts): RequiredSummary {
-  return summariseRequired(tutorRequiredItems(f))
+export function tutorRequired(f: FlowFacts, split: OnboardingSplit): RequiredSummary {
+  return summariseRequired(tutorRequiredItems(f, split))
+}
+
+/** An item as the completion % reads it — Before or After fee does not matter. */
+export type CompletionItem = Omit<RequiredItem, 'required'>
+
+/** The profile completion % (PR-35 B.7): every item on both sides of the fee,
+ *  so it never depends on the Owner's split (the missing selfie, email and the
+ *  intro video are not counted, as before). The stored profile_completion,
+ *  Edit Profile's line and the Phase 2 card's "X%" read this. */
+export function tutorCompletion(f: FlowFacts): RequiredSummary<CompletionItem> {
+  return summariseRequired(
+    TUTOR_DEFS.map(({ done, ...d }) => ({ ...d, done: done(f) })).filter((i) => i.done || !OPTIONAL_ITEM_KEYS.has(i.key)),
+  )
+}
+
+// ---------------------------------------------------------------------------
+// PR-35: the Verified badge's "every Before-fee step completed"
+// ---------------------------------------------------------------------------
+
+/** Staff approval of the documents (a Before-fee document counts for the
+ *  badge only once APPROVED — owner, 20 Dec 2026). */
+export type DocApprovals = {
+  cnicPhotosApproved: boolean
+  photoApproved: boolean
+  selfieApproved: boolean
+  /** Staff rejected the CNIC or the profile photo (lib/badgeRule docBlocks):
+   *  the badge is paused, as today. */
+  rejected: boolean
+}
+
+const APPROVAL_OF: Record<string, Exclude<keyof DocApprovals, 'rejected'>> = { cnic_photos: 'cnicPhotosApproved', photo: 'photoApproved', selfie: 'selfieApproved' }
+
+export type BeforeFeeStatus = { done: boolean; missing: string[] }
+
+/** Is every Before-fee step completed (the fee itself not counted)? Documents
+ *  set to Before fee must be approved; everything else must be filled in. A
+ *  rejected CNIC or photo makes it false ('rejected'). */
+export function beforeFeeStatus(f: FlowFacts, approvals: DocApprovals, split: OnboardingSplit): BeforeFeeStatus {
+  const missing = tutorProgressItems(f, split)
+    .filter((i) => i.required && i.key !== 'verify')
+    .filter((i) => !i.done || (DOCUMENT_KEYS.has(i.key as SwitchKey) && !approvals[APPROVAL_OF[i.key]]))
+    .map((i) => i.key)
+  if (approvals.rejected) missing.push('rejected')
+  return { done: missing.length === 0, missing }
+}
+
+/** The Phase 2 card (PR-35 B.6): "Complete your profile: X%" with each item
+ *  still to do as a tap-to-finish button (After-fee items, and any counted
+ *  item a paid tutor still lacks), in onboarding order; empty at 100%. */
+export function phaseTwoItems(f: FlowFacts, split: OnboardingSplit): RequiredItem[] {
+  return tutorRequiredItems(f, split).filter((i) => !i.done && i.key !== 'verify')
 }
 
 // ---------------------------------------------------------------------------
@@ -188,7 +234,7 @@ export function parentItemHref(item: Pick<ParentRequiredItem, 'card'>): string {
 }
 
 /** The missing tutor items as the line's buttons. */
-export function tutorLineItems(missing: RequiredItem[]): { key: string; label: string; button: string; href: string; card: string | null }[] {
+export function tutorLineItems(missing: CompletionItem[]): { key: string; label: string; button: string; href: string; card: string | null }[] {
   return missing.map((m) => ({ key: m.key, label: m.label, button: m.button, href: tutorItemHref(m), card: m.card }))
 }
 

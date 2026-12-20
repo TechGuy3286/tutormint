@@ -14,6 +14,7 @@ import { itemState } from '@/lib/tutorDocSummaryCore'
 import type { CardDocState, CardStatuses } from '@/lib/tutorDocQueueCore'
 import type { Welcome } from '@/lib/paidWelcomeCore'
 import type { NiMark } from '@/lib/notInterestedCore'
+import type { OnboardingSplit } from '@/lib/onboardingSettingsCore'
 import {
   ATTEMPT_LABEL,
   docsReadyForReview,
@@ -27,6 +28,7 @@ import {
   type PipeKind,
   isFollowStage,
   missingDocs,
+  paidNudges,
   photoMissing,
   pendingDocs,
   pipelineStage,
@@ -48,6 +50,9 @@ export type PipeCard = {
   /** 'not' / 'done' for a stage that is followed up; null otherwise. */
   section: 'not' | 'done' | null
   missing: string[]
+  /** PR-35 B.4: a paid tutor's items still to finish — "No photo", "No
+   *  degree" — nudges, never blockers. Older stored rows have none. */
+  nudges?: string[]
   /** PR-23: no profile photo on file — the small "Photo missing" tag (never a
    *  stage). Older stored rows have none until the next summary run. */
   photoMissing?: boolean
@@ -176,11 +181,19 @@ export function pipeCardFrom(a: {
   plan?: UpgradeHeld | null
   /** lib/paymentAttemptsCore triedToPay. */
   triedToPay?: boolean
+  /** PR-35: the Owner's Tutor onboarding settings (absent = the defaults). */
+  split?: OnboardingSplit
+  /** PR-35: a CNIC number is on file. */
+  cnicNumber?: boolean
+  /** PR-35: every Before-fee step completed (the stored flag). */
+  beforeFeeDone?: boolean
+  /** PR-35: completion items still to do (tutor_onboarding_state.incomplete). */
+  incomplete?: string[] | null
 }): PipeCard {
   const d = pipeDocsOf(a.docs)
   const completion = a.completion ?? 0
-  const stage = pipelineStage({ ...d, feePaid: a.feePaid, completion })
-  const missing = missingDocs(d)
+  const stage = pipelineStage({ ...d, feePaid: a.feePaid, completion, split: a.split, cnicNumber: a.cnicNumber })
+  const missing = missingDocs({ ...d, split: a.split, cnicNumber: a.cnicNumber })
   const rejected = rejectedDocs(d, d.reasons)
   const enteredAt = stageEnteredAt(stage, a.docs)
   const follow = isFollowStage(stage) ? followState(stage, a.contacts, a.nowMs, enteredAt) : null
@@ -189,6 +202,7 @@ export function pipeCardFrom(a: {
     stage,
     section: follow ? follow.section : null,
     missing,
+    nudges: a.feePaid ? paidNudges(a.incomplete) : [],
     photoMissing: photoMissing(d),
     pending: pendingDocs(d),
     completion,
@@ -210,8 +224,9 @@ export function pipeCardFrom(a: {
     lastActiveAt: a.lastActiveAt,
     oldestUploadAt: a.docs?.oldestUploadAt ?? null,
     paidAt: a.feePaid ? (a.paidAt ?? null) : null,
-    // PR-23: Verified = fee paid + CNIC approved (lib/badgeRule).
-    badge: a.feePaid && d.cnic === 'approved',
+    // PR-35: Verified = fee paid + (CNIC approved, or every Before-fee step
+    // completed — the stored flag; lib/badgeRule).
+    badge: a.feePaid && (d.cnic === 'approved' || (!!a.beforeFeeDone && d.cnic !== 'rejected' && d.photo !== 'rejected')),
     selfieChecked: d.selfie === 'approved',
     welcome: a.feePaid ? (a.welcome ?? null) : null,
     plan: a.feePaid ? (a.plan ?? null) : null,
@@ -380,11 +395,15 @@ export function paidNotVerified(p: Pick<PipeCard, 'stage' | 'badge'>): boolean {
 
 /** Why a paid tutor is not Verified, from the card: "CNIC rejected" /
  *  "CNIC not uploaded" / "CNIC waiting". null when Verified or not paid. */
-export function paidNotVerifiedReason(p: Pick<PipeCard, 'stage' | 'badge' | 'missing' | 'rejected'>): string | null {
+export function paidNotVerifiedReason(p: Pick<PipeCard, 'stage' | 'badge' | 'missing' | 'rejected' | 'pending'>): string | null {
   if (!paidNotVerified(p)) return null
   if ((p.rejected ?? []).some((r) => r.name === 'CNIC')) return 'CNIC rejected'
+  if ((p.rejected ?? []).some((r) => r.name === 'Profile photo')) return 'Photo rejected'
+  // PR-35: the Before-fee steps (Owner's Tutor onboarding settings).
+  if ((p.missing ?? []).includes('CNIC number')) return 'No CNIC number'
   if ((p.missing ?? []).includes('CNIC')) return 'CNIC not uploaded'
-  return 'CNIC waiting'
+  if ((p.pending ?? []).includes('CNIC')) return 'CNIC waiting'
+  return 'Required steps missing'
 }
 
 /** A re-upload sorts before everyone when the list is in sort-time order. */

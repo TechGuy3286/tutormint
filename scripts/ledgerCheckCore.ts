@@ -65,6 +65,16 @@ export const LEDGER_PR34 = {
   salariesAvg3Dec: 15_000,
 } as const
 
+/** PR-35 (Part E): a year's per-month averages divide by the months from the
+ *  first month with any entry (Aug 2026), not from January. */
+export const LEDGER_PR35 = {
+  infraYear: 169_359,
+  salariesYear: 45_000,
+  avgMonths2026: 5,
+  infraPerMonth2026: 33_871, // 169,359 / 5, rounded down
+  salariesPerMonth2026: 9_000, // 45,000 / 5
+} as const
+
 type Plain = {
   spending: number
   byCategory: Record<string, number>
@@ -130,6 +140,19 @@ function periodsFor(entries: LedgerEntry[], today: string) {
 
 /** PR-34, plain: expenses in these categories over the three calendar months
  *  ending with `to`'s month, ÷ 3 rounded down. */
+/** PR-35, recomputed independently: whole months from the later of the
+ *  period's first month and the first month with any non-voided entry, to the
+ *  period's last month (at least 1); the per-month average only for a period
+ *  longer than one month. */
+function plainPerMonth(entries: LedgerEntry[], from: string, to: string, total: number): number | null {
+  const ym = (d: string) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)) - 1
+  if (ym(to) - ym(from) < 1) return null
+  const dates = entries.filter((e) => !e.voidedAt).map((e) => e.date).sort()
+  const start = dates.length ? Math.max(ym(from), ym(dates[0])) : ym(from)
+  const n = Math.max(1, ym(to) - start + 1)
+  return Math.floor(total / n)
+}
+
 function plainAvg3(entries: LedgerEntry[], to: string, cats: (c: string) => boolean): number {
   let [y, m] = to.slice(0, 7).split('-').map(Number)
   const months: string[] = []
@@ -191,7 +214,9 @@ export function checkLedger(
       t.infra.byCategory.reduce((s, c) => s + c.amount, 0) === p.infra &&
       t.salaries.entries.reduce((s, e) => s + e.amount, 0) === p.salaries &&
       t.infra.avg3 === plainAvg3(entries, period.to, (c) => infraCats.includes(c)) &&
-      t.salaries.avg3 === plainAvg3(entries, period.to, (c) => c === 'Staff salaries')
+      t.salaries.avg3 === plainAvg3(entries, period.to, (c) => c === 'Staff salaries') &&
+      t.infra.perMonthAvg === plainPerMonth(entries, period.from, period.to, p.infra) &&
+      t.salaries.perMonthAvg === plainPerMonth(entries, period.from, period.to, p.salaries)
     compared++
     if (!same) {
       failed++
@@ -239,6 +264,12 @@ export function checkLedger(
     ['Monthly salaries October 2026', oct.salaries.total, r.salaries['2026-10']],
     ['Salaries avg last 3 months (Dec)', dec.salaries.avg3, r.salariesAvg3Dec],
     ['December spending = infrastructure + salaries + Equipment 22,000', dec.spending, dec.infra.total + dec.salaries.total + 22_000],
+    // PR-35: the year's per-month averages, from the first month with an entry.
+    ['Infrastructure total 2026', y.infra.total, LEDGER_PR35.infraYear],
+    ['Salaries total 2026', y.salaries.total, LEDGER_PR35.salariesYear],
+    ['Months the 2026 averages divide by (Aug–Dec)', y.infra.avgMonths, LEDGER_PR35.avgMonths2026],
+    ['Infrastructure per month 2026', y.infra.perMonthAvg, LEDGER_PR35.infraPerMonth2026],
+    ['Salaries per month 2026', y.salaries.perMonthAvg, LEDGER_PR35.salariesPerMonth2026],
   )
   for (const [name, got, want] of checks) {
     const ok = got === want

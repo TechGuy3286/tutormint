@@ -138,6 +138,8 @@ export default function PipelineCardBody({
   const pctTag = pipe.stage !== 'paid' ? profilePctTag(pipe.completion ?? m.completion) : null
   const photoTag = !!pipe.photoMissing
   const notVerified = paidNotVerifiedReason(pipe)
+  // PR-35 B.4: a paid tutor's After-fee items still to finish — nudges only.
+  const nudges = pipe.stage === 'paid' ? (pipe.nudges ?? []) : []
   const outcome = followable && !pipe.noMobile ? lastOutcomeLine(pipe, formatDayMonth, now) : null
   const contact = !readOnly && followable && !pipe.noMobile && follow && isFollowStage(pipe.stage)
 
@@ -162,8 +164,13 @@ export default function PipelineCardBody({
 
         {/* "Selfie checked" is not on People cards (owner, 15 Nov 2026) — it
             stays on the member page and the tutor's own dashboard. */}
-        {(pipe.reuploaded || approvedToday || (pipe.stage === 'approved' && pipe.triedToPay) || pctTag || photoTag || notVerified) && (
+        {(pipe.reuploaded || approvedToday || (pipe.stage === 'approved' && pipe.triedToPay) || pctTag || photoTag || notVerified || nudges.length > 0) && (
           <p className="flex flex-wrap gap-1">
+            {nudges.map((n) => (
+              <span key={n} data-paid-nudge="" className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                {n}
+              </span>
+            ))}
             {notVerified && (
               <span data-paid-not-verified="" className="rounded-full bg-tm-tint-red px-2 py-0.5 text-[10px] font-bold text-tm-red">
                 {PAID_UNVERIFIED_LABEL} · {notVerified}
@@ -174,7 +181,7 @@ export default function PipelineCardBody({
                 {pctTag}
               </span>
             )}
-            {photoTag && (
+            {photoTag && !nudges.includes('No photo') && (
               <span data-photo-missing="" className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
                 {PHOTO_MISSING_TAG}
               </span>

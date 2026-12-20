@@ -29,6 +29,7 @@ import { pageAllIn } from '@/lib/pageAll'
 import type { AdminActor } from '@/lib/adminAuth'
 import { flowFactsByTutor } from '@/lib/onboardingStop'
 import { tutorProgressItems } from '@/lib/profileRequired'
+import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 import { stepProgress } from '@/lib/onboarding/progressCore'
 import {
   alertEmail,
@@ -100,10 +101,11 @@ async function membersFor(admin: Admin, ids: string[]): Promise<Map<string, Aler
   )
   const tutorIds = rows.filter((r) => r.role === 'tutor').map((r) => r.id as string)
   const facts = tutorIds.length ? await flowFactsByTutor(admin, tutorIds).catch(() => new Map()) : new Map()
+  const split = await loadOnboardingSplit()
   for (const r of rows) {
     const role = r.role === 'tutor' ? 'tutor' : 'parent'
     const f = facts.get(r.id as string)
-    const prog = f ? stepProgress(tutorProgressItems(f)) : null
+    const prog = f ? stepProgress(tutorProgressItems(f, split)) : null
     out.set(r.id as string, {
       id: r.id as string,
       name: formatName(((r.display_name as string | null) || (r.full_name as string | null)) ?? '') || 'New member',

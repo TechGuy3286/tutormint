@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path'
 import { parseOnboardingMode, showNewOnboarding } from '../lib/onboardingMode'
 import { payproModeFrom } from '../lib/payments/paymentOpen'
 import { NEW_FLOW_ORDER, FLOW_ORDER, firstMissingStep, stepDone } from '../lib/tutorFlow'
+import { PR26_SPLIT } from '../lib/onboardingSettingsCore'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
@@ -72,8 +73,8 @@ test('a brand-new tutor opens at Gender in the new flow, at City in the current 
     isTeamAccount: false, isBanned: false, isSuspended: false, underReview: false, verificationStatus: null,
     imported: false, claimedAt: null,
   } as never
-  assert.equal(firstMissingStep(blank, NEW_FLOW_ORDER), 'gender')
-  assert.equal(firstMissingStep(blank, FLOW_ORDER), 'city')
+  assert.equal(firstMissingStep(blank, PR26_SPLIT, NEW_FLOW_ORDER), 'gender')
+  assert.equal(firstMissingStep(blank, PR26_SPLIT, FLOW_ORDER), 'city')
   assert.equal(stepDone({ gender: 'trans' } as never, 'gender'), true)
   assert.equal(stepDone({ gender: null } as never, 'gender'), false)
 })

@@ -15,6 +15,7 @@ import { classify, countedInMonth, methodLabel, summarise, typeLabel, type Finan
 import { funnelSets, isWaitingPayment } from '../lib/overviewItemsCore'
 import { stoppedAtLabel, EMAIL_NOT_CONFIRMED, MOBILE_NOT_VERIFIED } from '../lib/onboardingStopCore'
 import type { FlowFacts } from '../lib/tutorFlow'
+import { PR26_SPLIT } from '../lib/onboardingSettingsCore'
 
 test('a Partner may open every screen (what it may CHANGE is in test-partner-areas)', () => {
   for (const [key, roles] of Object.entries(SCREEN_ACCESS)) {
@@ -171,9 +172,9 @@ const base: FlowFacts = {
 }
 
 test('Stopped at: unconfirmed email and unverified mobile come before Gender (items 7–8)', () => {
-  assert.equal(stoppedAtLabel(base), 'Gender')
-  assert.equal(stoppedAtLabel({ ...base, phoneVerified: false }), MOBILE_NOT_VERIFIED)
-  assert.equal(stoppedAtLabel({ ...base, phoneVerified: false }, { emailConfirmed: false }), EMAIL_NOT_CONFIRMED)
-  assert.equal(stoppedAtLabel(base, { emailConfirmed: true }), 'Gender')
+  assert.equal(stoppedAtLabel(base, PR26_SPLIT), 'Gender')
+  assert.equal(stoppedAtLabel({ ...base, phoneVerified: false }, PR26_SPLIT), MOBILE_NOT_VERIFIED)
+  assert.equal(stoppedAtLabel({ ...base, phoneVerified: false }, PR26_SPLIT, { emailConfirmed: false }), EMAIL_NOT_CONFIRMED)
+  assert.equal(stoppedAtLabel(base, PR26_SPLIT, { emailConfirmed: true }), 'Gender')
 })
 

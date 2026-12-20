@@ -45,6 +45,7 @@ import { tutorRequiredItems, type RequiredItem } from '../lib/profileRequired'
 import { NEW_FLOW_ORDER, firstMissingStep, type FlowFacts } from '../lib/tutorFlow'
 import { HOME_CARDS } from '../lib/siteIdentity'
 import { FAQ_GROUPS as FAQ } from '../lib/faqContent'
+import { PR26_SPLIT } from '../lib/onboardingSettingsCore'
 
 const read = (p: string) => readFileSync(p, 'utf8')
 /** Source without comments, so a rule cannot pass on a comment. */
@@ -150,10 +151,10 @@ async function main() {
   console.log('PR-17 Part C — onboarding resume')
   await t('an email sign-up at 9 of 16 resumes at its first gap, not the mobile screen', () => {
     const f: FlowFacts = { ...baseFacts, gender: 'female', city: 'Lahore', area: 'DHA', subjectCount: 3, jobTypes: ['Home Tutor'], hourlyRate: 5000, experienceYears: 2, degreesCount: 1, availabilityCount: 2 }
-    const items = tutorRequiredItems(f)
+    const items = tutorRequiredItems(f, PR26_SPLIT)
     assert.equal(items.length, 16)
     assert.equal(items.filter((i) => i.done).length, 9)
-    assert.equal(firstMissingStep(f, NEW_FLOW_ORDER), 'contact')
+    assert.equal(firstMissingStep(f, PR26_SPLIT, NEW_FLOW_ORDER), 'contact')
     const dashes = progressDashes(items, 'contact')
     assert.equal(dashes.filter((d) => d.done).length, 9, 'dashes and the card agree')
     assert.equal(dashes.findIndex((d) => d.current), 9, 'current dash = the mobile item (10th)')
@@ -162,12 +163,12 @@ async function main() {
   })
   await t('a verified mobile is never asked again (contact needs only WhatsApp)', () => {
     const f: FlowFacts = { ...baseFacts, phoneVerified: true, gender: 'male', city: 'Lahore', area: 'X', subjectCount: 1, jobTypes: ['a'], hourlyRate: 1, experienceYears: 0, degreesCount: 1, availabilityCount: 1 }
-    const dashes = progressDashes(tutorRequiredItems(f), 'contact')
+    const dashes = progressDashes(tutorRequiredItems(f, PR26_SPLIT), 'contact')
     assert.equal(dashes.find((d) => d.current)?.key, 'whatsapp')
     assert.ok(dashes.find((d) => d.key === 'mobile')?.done)
   })
   await t('the level screen highlights the subjects dash; final highlights none', () => {
-    const items = tutorRequiredItems(baseFacts)
+    const items = tutorRequiredItems(baseFacts, PR26_SPLIT)
     assert.equal(progressDashes(items, 'level').find((d) => d.current)?.key, 'subjects')
     assert.equal(progressDashes(items, 'final').some((d) => d.current), false)
   })
@@ -179,14 +180,14 @@ async function main() {
     assert.match(shell, /Save and finish later/)
     assert.equal(NEXT_HINTS.mobile, 'Enter an 11-digit mobile number')
     const flow = read('components/tutor/NewOnboardingFlow.tsx')
-    assert.match(flow, /nextHint=\{opts\.nextHint \?\? \(stepKey !== 'final' \? NEXT_HINTS\[stepKey\] : undefined\)\}/)
+    assert.match(flow, /nextHint=\{opts\.nextHint \?\? \(stepKey !== 'final' \? nextHint\(stepKey, isOptionalStep\(stepKey, split\)\) : undefined\)\}/)
     assert.match(flow, /useStepDraft\('contact\.whatsapp'/, 'typed WhatsApp survives Back')
   })
   await t('one progress line (PR-26 wording): "Required: X of Y done"', () => {
     const p = { requiredDone: 6, requiredTotal: 9, optionalLeft: 3, allRequiredDone: false }
     assert.equal(requiredProgressLine(p), 'Required: 6 of 9 done')
     assert.equal(continueOnboardingLabel(p), 'Continue onboarding · Required: 6 of 9 done')
-    assert.equal(stepProgress(tutorRequiredItems(baseFacts)).requiredTotal, 9)
+    assert.equal(stepProgress(tutorRequiredItems(baseFacts, PR26_SPLIT)).requiredTotal, 9)
   })
   await t('the bell keeps ONE current "Continue onboarding" line', () => {
     assert.deepEqual(onboardingNoticeChange({ finished: false, title: 'Continue onboarding (9 of 16)', body: null, open: [] }), { insert: { title: 'Continue onboarding (9 of 16)', body: null }, update: null, markRead: [] })
@@ -274,7 +275,7 @@ async function main() {
   })
   await t('next step: the first gap with its position; chips skip tagline + fee; fee last', () => {
     const f: FlowFacts = { ...baseFacts, gender: 'female', city: 'Lahore', area: 'DHA', subjectCount: 3 }
-    const items = tutorRequiredItems(f)
+    const items = tutorRequiredItems(f, PR26_SPLIT)
     const n = nextItem(items)!
     assert.equal(n.item.key, 'jobtype')
     assert.equal(continueStepLabel(n), 'Continue: Choose the work you want (required step 5 of 9)') // PR-26 wording

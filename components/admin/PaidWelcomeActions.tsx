@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation'
 import { Check, ImageDown, MessageCircle, Undo2 } from 'lucide-react'
 
 import { adminFetch } from '@/components/admin/adminFetch'
-import { useAdminReadOnly } from '@/components/admin/ReadOnly'
+import { useAdminReadOnly, useCanStatusImage } from '@/components/admin/ReadOnly'
+import { STATUS_IMAGE_FAILED } from '@/lib/social/eligibilityCore'
 import { useToast } from '@/components/ui/Toast'
 import { formatDate } from '@/lib/datetime'
 import { UNDO_MS } from '@/lib/tutorFollowUpTabsCore'
@@ -18,8 +19,10 @@ import { showSendWelcome, showWelcomeUndo, shownWelcome, welcomedLine, type Welc
 //                   2026); the card reads "Welcomed ✓ by <name>, <date>" with an
 //                   Undo while the window is open, and Undo brings it back.
 //   "Status image"  downloads the 1080×1920 status PNG with the tutor's highest
-//                   active plan badge — only when CNIC, photo and selfie are
-//                   approved, because the picture carries the badge.
+//                   active plan badge — once the tutor has the Verified badge
+//                   (PR-35: no photo → the default gender picture), for the
+//                   Owner, Project Manager and Backend Support only; a failure
+//                   is a plain message.
 
 const BTN = 'inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl px-2 text-[11px] font-bold'
 
@@ -37,6 +40,33 @@ export default function PaidWelcomeActions({
 }) {
   const router = useRouter()
   const toast = useToast()
+  const canStatus = useCanStatusImage()
+  const [downloading, setDownloading] = useState(false)
+  // PR-35: fetch the image so a refusal or a failure is a plain message, never
+  // a broken file. The server logs the technical cause; nothing personal here.
+  const downloadStatus = async () => {
+    setDownloading(true)
+    try {
+      const res = await fetch(`/api/admin/social/status-image?memberId=${memberId}`)
+      if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) {
+        toast.error(res.status === 500 ? STATUS_IMAGE_FAILED : ((await res.text().catch(() => '')) || STATUS_IMAGE_FAILED))
+        return
+      }
+      const url = URL.createObjectURL(await res.blob())
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'TutorMint-status.png'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      toast.success('Status image downloaded.')
+    } catch {
+      toast.error(STATUS_IMAGE_FAILED)
+    } finally {
+      setDownloading(false)
+    }
+  }
   const readOnly = useAdminReadOnly()
   const [busy, setBusy] = useState(false)
   const [local, setLocal] = useState<WelcomeLocal>({ kind: 'none' })
@@ -116,17 +146,19 @@ export default function PaidWelcomeActions({
             <MessageCircle aria-hidden size={13} /> {busy ? 'Opening…' : 'Send welcome'}
           </button>
         )}
-        {badge && !hideStatus && (
-          <a
-            href={`/api/admin/social/status-image?memberId=${memberId}`}
-            download="TutorMint-status.png"
-            className={`${BTN} border border-tm-green-deep text-tm-green-deep hover:bg-tm-tint-green`}
+        {badge && !hideStatus && canStatus && (
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={() => void downloadStatus()}
+            className={`${BTN} border border-tm-green-deep text-tm-green-deep hover:bg-tm-tint-green disabled:opacity-50`}
+            data-status-download=""
           >
-            <ImageDown aria-hidden size={13} /> Status image
-          </a>
+            <ImageDown aria-hidden size={13} /> {downloading ? 'Making…' : 'Status image'}
+          </button>
         )}
       </div>
-      {!badge && !hideStatus && <p className="text-[10px] text-gray-500">Status image: after the CNIC and the profile photo are approved (the image needs a real photo).</p>}
+      {!badge && !hideStatus && canStatus && <p className="text-[10px] text-gray-500">Status image: once the tutor has the Verified badge.</p>}
     </div>
   )
 }

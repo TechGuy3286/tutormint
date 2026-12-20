@@ -104,7 +104,7 @@ test('an under-80% tutor with a pending CNIC is in Waiting; the status line name
   const low = card({ cnic: 'waiting', photo: 'waiting', selfie: 'approved', completion: 79 })
   assert.equal(low.stage, 'waiting')
   assert.equal(pipeStatusLine(low), 'Waiting approval: CNIC, Profile photo · Profile 79%')
-  assert.equal(pipeStatusLine(card({ cnic: 'none', selfie: 'none', completion: 64 })), 'Missing: CNIC · Profile 64%', 'never "Selfie" missing')
+  assert.equal(pipeStatusLine(card({ cnic: 'none', selfie: 'none', completion: 64 })), 'Missing: CNIC number · Profile 64%', 'never "Selfie" missing (PR-35 defaults)')
   assert.equal(pipeStatusLine(card({ cnic: 'waiting', completion: 85 })), 'Waiting approval: CNIC · Profile 85%')
   assert.equal(pipeStatusLine(card({ completion: 95 })), 'Documents approved · fee pending · Profile 95%')
   // PR-25: the CNIC decides the summary; a waiting CNIC still reads waiting

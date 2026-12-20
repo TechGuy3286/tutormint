@@ -21,6 +21,7 @@ import { tutorProfileIndexable } from '../lib/seo/indexable'
 import { socialEligible } from '../lib/social/eligibilityCore'
 import { deriveCnicStatus } from '../lib/cnicStatus'
 import { pageAll, pageAllIn } from '../lib/pageAll'
+import { PR26_SPLIT } from '../lib/onboardingSettingsCore'
 
 type P = Record<string, unknown> & { id: string }
 
@@ -66,11 +67,11 @@ async function main() {
       const oldFirst = NEW_FLOW_ORDER.find((k) => !stepDoneIn(f, k, NEW_FLOW_ORDER)) ?? null
       if (oldFirst === 'selfie') {
         count.stuckSelfie++
-        if (firstMissingStep(f, NEW_FLOW_ORDER) !== 'selfie' && onboardingStepsComplete(f)) count.stuckSelfieNowDone++
+        if (firstMissingStep(f, PR26_SPLIT, NEW_FLOW_ORDER) !== 'selfie' && onboardingStepsComplete(f, PR26_SPLIT)) count.stuckSelfieNowDone++
       }
       const oldDone = f.phoneVerified && NEW_FLOW_ORDER.filter((k) => k !== 'verify').every((k) => stepDoneIn(f, k, NEW_FLOW_ORDER))
       if (oldDone) count.onboardOld++
-      if (onboardingStepsComplete(f)) count.onboardNew++
+      if (onboardingStepsComplete(f, PR26_SPLIT)) count.onboardNew++
     }
     const statuses = tutorCardStatuses({
       verification_state: p.verification_state as string | null,

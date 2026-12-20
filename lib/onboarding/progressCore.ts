@@ -168,3 +168,15 @@ export const NEXT_HINTS: Partial<Record<FlowStepKey | 'mobile' | 'otp' | 'whatsa
   cnic_photos: 'Add both sides of your CNIC',
   tagline: 'Write a tagline and a short bio, or tap Add later',
 }
+
+const ADD_LATER_TAIL = ', or tap Add later'
+
+/** PR-35: the hint under a disabled Next, with ", or tap Add later" exactly
+ *  when the step is After fee in the Owner's settings (never on a Before-fee
+ *  step, which has no Add later button). */
+export function nextHint(key: keyof typeof NEXT_HINTS, optional: boolean): string | undefined {
+  const base = NEXT_HINTS[key]
+  if (!base) return undefined
+  const plain = base.endsWith(ADD_LATER_TAIL) ? base.slice(0, -ADD_LATER_TAIL.length) : base
+  return optional ? plain + ADD_LATER_TAIL : plain
+}

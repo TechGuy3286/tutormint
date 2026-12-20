@@ -7,6 +7,8 @@ import CvCard from '@/components/tutor/CvCard'
 import SavedJobsSection from '@/components/tutor/SavedJobsSection'
 import TutorHeaderCard from '@/components/tutor/TutorHeaderCard'
 import NextStepCard from '@/components/tutor/NextStepCard'
+import PhaseTwoCard from '@/components/tutor/PhaseTwoCard'
+import { showPhaseTwo } from '@/lib/onboarding/phaseTwoCore'
 import { syncOnboardingNotice } from '@/lib/onboardingNotice'
 import Link from 'next/link'
 import { quotaCounter } from '@/lib/tutorDashboard'
@@ -140,6 +142,10 @@ export default async function TutorDashboardPage() {
   // C.6: the bell's one "Continue onboarding · Required: X of Y done" line, kept current.
   if (stepItems.length > 0) await syncOnboardingNotice(userId, stepItems)
   const publicHref = directoryListed && tutorProfile?.slug ? `/tutor/${tutorProfile.slug}` : null
+  // PR-35 B.6: the Phase 2 card for a paid tutor — "Complete your profile: X%"
+  // with each item still to do (the shared completion rule, fee left out).
+  const phaseTwo = (whatsMissing?.summary.missing ?? []).filter((m) => m.key !== 'verify').map((m) => ({ key: m.key, step: m.step, button: m.button }))
+  const feePaidNow = stepItems.some((i) => i.key === 'verify' && i.done)
 
   // "Find tuitions to apply for" bar (PR42 §2, PR71 §2). The count uses the same
   // city+areas default as /browse/tuitions, so the number here matches the list
@@ -216,6 +222,10 @@ export default async function TutorDashboardPage() {
             completion chips, the "N tuitions waiting" card and the duplicate
             prompts. Hidden when nothing is left. */}
         <NextStepCard items={stepItems} tuitions={boardCount} city={city} feeUnderReview={feeUnderReview} />
+
+        {/* PR-35 B.6: after the fee — "Complete your profile: X%", each item a
+            tap-to-finish button; gone at 100%. */}
+        {showPhaseTwo(feePaidNow, percent, phaseTwo.length) && <PhaseTwoCard percent={percent} items={phaseTwo} />}
 
         {/* PR106-H4 §2: a required document was rejected — the badge is paused and
             new activity is blocked. ONE screen, naming the document, with a button

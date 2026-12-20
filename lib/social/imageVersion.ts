@@ -3,7 +3,8 @@ import 'server-only'
 import { chunk } from '@/lib/pageAll'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { formatName } from '@/lib/formatName'
-import { PROFILE_COLS, socialEligible, toFacts, type ProfileRow } from './eligibilityCore'
+import { PROFILE_COLS, socialEligible, statusImageEligible, toFacts, type ProfileRow } from './eligibilityCore'
+import { loadVerifiedBadgeOk } from '@/lib/badgeFacts'
 import { imageVersionKey, type ImageDrawFacts, type ImageProfileFacts } from './imageVersionCore'
 import { statusPlanFor } from './statusPlanCore'
 import { readStoredMain } from '@/lib/mainSubject'
@@ -42,6 +43,8 @@ export async function loadImageProfileFacts(admin: Admin, ids: string[]): Promis
     }
     // PR-24: the main subject leads the chips and the short line — a change is a new image.
     const mains = await readStoredMain(admin, part)
+    // PR-35: the status image follows the Verified badge (no photo needed).
+    const badgeOk = await loadVerifiedBadgeOk(part)
     const tpById = new Map((tps ?? []).map((t) => [t.id as string, t as Record<string, unknown>]))
     const subjectsBy = new Map<string, number[]>()
     for (const s of subs ?? []) {
@@ -60,6 +63,7 @@ export async function loadImageProfileFacts(admin: Admin, ids: string[]): Promis
         city: ((p.city as string | null) || (tp.city as string | null)) ?? null,
         headline: (tp.headline as string | null) ?? null,
         verified: socialEligible(facts),
+        statusAllowed: statusImageEligible(facts, badgeOk.has(p.id)),
         plan: statusPlanFor(plansBy.get(p.id) ?? [], now),
       })
     }

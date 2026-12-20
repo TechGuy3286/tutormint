@@ -11,13 +11,13 @@
 // and listings, not the percentage.
 
 import { COMPLETION_KEY_TO_STEP, type FlowFacts } from '@/lib/tutorFlow'
-import { parentRequiredItems, requiredPercent, tutorItemHref, tutorRequiredItems, type RequiredItem } from '@/lib/profileRequired'
+import { parentRequiredItems, requiredPercent, tutorCompletion, tutorItemHref, type CompletionItem } from '@/lib/profileRequired'
 
 /** A tutor item by key, for links (built from an empty profile — only the
  *  static parts, card and step, are read). */
-function tutorItemByKey(key: string): RequiredItem | undefined {
+function tutorItemByKey(key: string): CompletionItem | undefined {
   // selfieDone so the optional selfie item is in the list (it is listed only once done).
-  return tutorRequiredItems(completionInputToFacts({ selfieDone: true })).find((i) => i.key === key)
+  return tutorCompletion(completionInputToFacts({ selfieDone: true })).items.find((i) => i.key === key)
 }
 import { isSyntheticEmail } from '@/lib/phone'
 
@@ -187,7 +187,7 @@ export function completionInputToFacts(input: TutorCompletionInput): FlowFacts {
 
 /** The shared rule over the flow's facts, as a checklist. */
 export function tutorCompletionFromFacts(f: FlowFacts): Completion {
-  const items: ChecklistItem[] = tutorRequiredItems(f).map((i, n) => ({
+  const items: ChecklistItem[] = tutorCompletion(f).items.map((i, n) => ({
     key: i.key,
     label: i.label,
     done: i.done,

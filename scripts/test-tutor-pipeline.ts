@@ -106,7 +106,8 @@ test('every tutor lands in exactly one stage, with the right precedence', () => 
   assert.equal(pipelineStage({ cnic: 'waiting', photo: 'approved', selfie: 'none', feePaid: false, completion: 90 }), 'waiting', 'no selfie needed')
   // The card says what is missing / rejected.
   const m = card({ cnic: 'none', selfie: 'none' })
-  assert.deepEqual(m.missing, ['CNIC'], 'never "Selfie" missing')
+  // PR-35 defaults: the CNIC number is Before fee, the CNIC photos After fee.
+  assert.deepEqual(m.missing, ['CNIC number'], 'never "Selfie" missing')
   const r = card({ photo: 'rejected' })
   assert.deepEqual(r.rejected, [{ name: 'Profile photo', reason: 'Face not clear' }])
 })

@@ -163,7 +163,9 @@ test('A2: a longer period shows the total and the per-month average; a month sho
   const y = ledgerTotals(imported, parsePeriod({ p: 'year', y: '2026' }, 'x'))
   assert.equal(focusTitle('Monthly salaries', y.period), 'Monthly salaries · Year 2026')
   assert.equal(y.salaries.total, 45_000)
-  assert.equal(y.salaries.perMonthAvg, Math.floor(45_000 / 12))
+  // PR-35: from the first month with an entry (Aug 2026), not from January.
+  assert.equal(y.salaries.perMonthAvg, 9_000)
+  assert.equal(y.infra.perMonthAvg, 33_871)
 })
 
 // ------------------------------------------------------------------ Part C: order and colours

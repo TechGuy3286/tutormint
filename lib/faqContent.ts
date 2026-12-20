@@ -24,6 +24,7 @@
 import { SUPPORT_EMAIL_FALLBACK, SUPPORT_WHATSAPP_DISPLAY } from '@/lib/supportContacts'
 import { PARENT_SIGNUP_HREF, POST_TUITION_HREF } from '@/lib/signupLinks'
 import { DOUBLE_CHARGE_LINE, NON_REFUNDABLE_NOTICE } from '@/lib/nonRefundableCore'
+import { MEMBER_PAYMENTS_FAQ_A, MEMBER_PAYMENTS_FAQ_Q } from '@/lib/paymentDisclaimerCore'
 
 export type FaqLink = { label: string; href: string }
 
@@ -90,7 +91,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'How are tutors verified?',
-        a: 'A tutor pays the one-time Verification Fee and sends a CNIC, which our staff check (a profile photo and a selfie are optional). A tutor who passes carries the Verified badge. It means the person in the profile is the person in the documents; it does not mean we have watched them teach.',
+        a: 'A tutor pays the one-time Verification Fee and completes the profile steps we ask for before the fee, including their CNIC number (a profile photo and a selfie are optional). That earns the Verified badge. Verified means the tutor paid the Verification Fee and gave their CNIC number. It is not a guarantee of service, and it does not mean we have watched them teach.',
         links: [{ label: 'Find tutors', href: '/browse/tutors' }],
       },
       {
@@ -146,6 +147,12 @@ export const FAQ_GROUPS: FaqGroup[] = [
         ],
       },
       {
+        // PR-35: payments between members (based on the Terms clause).
+        q: MEMBER_PAYMENTS_FAQ_Q,
+        a: MEMBER_PAYMENTS_FAQ_A,
+        links: [{ label: 'The Terms', href: '/terms#member-payments' }],
+      },
+      {
         q: 'What do I need before I can post a job?',
         a: 'Only a verified mobile number. Verify it with a one-time code and you can post tuitions, message tutors and request demo lessons straight away. Sending your CNIC and home address is optional: once our team approves both, you get the green Verified badge, which tells a tutor — often a woman travelling alone to a stranger’s house — that the person who posted is a real, identifiable household. Browsing needs nothing at all.',
         links: [
@@ -155,7 +162,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'What does the Verified badge on a tutor mean?',
-        a: 'It means the tutor paid the one-time Verification Fee and our team approved their CNIC (a profile photo and a selfie are optional). A degree, certificates and an introduction video are optional and not needed for the badge. It does not mean we have watched them teach or that we guarantee results. It means the person in the profile is the person in the documents.',
+        a: 'Verified means the tutor paid the one-time Verification Fee and gave their CNIC number (a profile photo and a selfie are optional). It is not a guarantee of service. A degree, certificates and an introduction video are optional and not needed for the badge. It does not mean we have watched them teach or that we guarantee results.',
         links: [
           { label: 'Verified tutors', href: '/browse/tutors' },
           { label: 'How verification works', href: '/faq#choosing' },
@@ -163,7 +170,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'How are degrees and videos actually checked?',
-        a: 'Both are optional. A tutor who adds an introduction video uploads it to our own YouTube channel as a private video, and an administrator reviews it before anything is shown to you; a tutor gets three attempts. A tutor who adds degree certificates uploads them as images, and you see watermarked, downscaled previews — never the original file, which stays in private storage. Neither is needed for the Verified badge, which comes from the Verification Fee plus an approved CNIC (a profile photo and a selfie are optional).',
+        a: 'Both are optional. A tutor who adds an introduction video uploads it to our own YouTube channel as a private video, and an administrator reviews it before anything is shown to you; a tutor gets three attempts. A tutor who adds degree certificates uploads them as images, and you see watermarked, downscaled previews — never the original file, which stays in private storage. Neither is needed for the Verified badge, which comes from the Verification Fee plus the required profile steps, including the tutor’s CNIC number (a profile photo and a selfie are optional).',
         links: [
           { label: 'Browse verified tutors', href: '/browse/tutors' },
           { label: 'Privacy Policy', href: '/privacy' },
@@ -233,7 +240,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'How do I get Verified?',
-        a: 'Pay the one-time Verification Fee and send your CNIC; once our team approves it, you are Verified (a profile photo and a selfie are optional). That is all the Verified badge needs. A degree, certificates and an introduction video are optional extras that help parents trust you, but none of them is needed for any badge.',
+        a: 'Complete the steps your onboarding marks as required (they include your CNIC number), then pay the one-time Verification Fee, and you are Verified (a profile photo and a selfie are optional). That is all the Verified badge needs. A degree, certificates and an introduction video are optional extras that help parents trust you, but none of them is needed for any badge.',
         links: [
           { label: 'Complete your profile', href: '/tutor/complete-profile' },
           { label: 'Tutor memberships', href: '/membership-plans?for=tutors' },
@@ -247,7 +254,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'Why is my profile not appearing in search?',
-        a: 'You show in search once your mobile number is verified and your city, area, subjects and gender are set. Paying the Verification Fee and having your CNIC approved by our team earns the Verified badge (a profile photo and a selfie are optional), which puts you above tutors who are not verified. Your dashboard names anything still missing at the top of the page. A fuller profile ranks higher.',
+        a: 'You show in search once your mobile number is verified and your city, area, subjects and gender are set. Completing your required steps and paying the Verification Fee earns the Verified badge, which puts you above tutors who are not verified. Your dashboard names anything still missing at the top of the page. A fuller profile ranks higher.',
         links: [
           { label: 'Your dashboard', href: '/tutor/dashboard' },
           { label: 'Complete your profile', href: '/tutor/complete-profile' },
@@ -302,7 +309,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'How do I check a tutor’s degree is genuine?',
-        a: 'The Verified badge means the tutor paid the Verification Fee and our team approved their CNIC (a profile photo and a selfie are optional). A degree is optional: when a tutor adds certificates, you can see watermarked previews on their profile — the originals stay in private storage and are never handed out. We do not contact universities to confirm a degree, and we will not claim otherwise. If something looks wrong, report the profile and a person looks at it.',
+        a: 'The Verified badge means the tutor paid the Verification Fee and gave their CNIC number (a profile photo and a selfie are optional). It is not a guarantee of service. A degree is optional: when a tutor adds certificates, you can see watermarked previews on their profile — the originals stay in private storage and are never handed out. We do not contact universities to confirm a degree, and we will not claim otherwise. If something looks wrong, report the profile and a person looks at it.',
         links: [
           { label: 'Verified tutors', href: '/browse/tutors' },
           { label: 'Contact support', href: '/support' },

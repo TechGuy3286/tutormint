@@ -30,6 +30,9 @@ export type TutorIndexFacts = {
   completion?: number | null | undefined
   /** CNIC approved by staff — deriveCnicStatus(...) === 'approved'. */
   cnicApproved: boolean | null | undefined
+  /** PR-35: every step the Owner set to "Before fee" is completed (the stored
+   *  flag, lib/onboardingState — false while a CNIC or photo is rejected). */
+  beforeFeeDone?: boolean | null
   /** profiles.profile_pic_status === 'approved' (staff review). */
   profilePicApproved: boolean | null | undefined
   /** profiles.selfie_status === 'approved'. Accepted for older callers; the
@@ -67,9 +70,9 @@ export function tutorProfileIndexable(f: TutorIndexFacts): boolean {
   if (f.isSeed) return false
   if (f.underReview) return false
   if (!f.feePaid) return false
-  if (!f.cnicApproved) return false
-  // PR-23: the profile photo is optional (the Verified rule: fee + CNIC).
-  return true
+  // PR-35: the Verified rule — fee + (CNIC approved, or every Before-fee step
+  // completed). SQL mirror: listed_tutor_slugs() (migration 258).
+  return !!f.cnicApproved || !!f.beforeFeeDone
 }
 
 export type IndexRequirement = { key: 'fee' | 'cnic' | 'photo'; label: string; met: boolean }
@@ -84,7 +87,9 @@ export type IndexRequirement = { key: 'fee' | 'cnic' | 'photo'; label: string; m
 export function tutorIndexRequirements(f: TutorIndexFacts): IndexRequirement[] {
   return [
     { key: 'fee', label: 'the Verification Fee is paid', met: !!f.feePaid },
-    { key: 'cnic', label: 'our team has approved your CNIC', met: !!f.cnicApproved },
+    // PR-35: the Before-fee steps (with the default settings: your CNIC number
+    // and contact details); an approved CNIC meets it too.
+    { key: 'cnic', label: 'your required profile steps are complete', met: !!f.cnicApproved || !!f.beforeFeeDone },
   ]
 }
 

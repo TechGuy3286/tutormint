@@ -80,7 +80,7 @@
     "test:formchecklist": "tsx --test scripts/test-formchecklist.ts",
     "test:taxonomy:live": "tsx --test scripts/test-taxonomy-live.ts",
     "test:onboarding": "tsx --test scripts/test-onboarding.ts",
-    "test:onboardingdone": "tsx --test scripts/test-onboarding-done.ts",
+    "test:onboardingdone": "tsx --conditions=react-server --test scripts/test-onboarding-done.ts",
     "test:activity": "tsx --test scripts/test-activity.ts",
     "test:timeline": "tsx --test scripts/test-timeline.ts",
     "test:paypro": "tsx --test scripts/test-paypro.ts",
@@ -312,6 +312,8 @@
     "test:pr32": "tsx --conditions=react-server --test scripts/test-pr32.ts",
     "test:pr33": "tsx --conditions=react-server --test scripts/test-pr33.ts",
     "test:pr34": "tsx --conditions=react-server --test scripts/test-pr34.ts",
+    "test:pr35": "tsx --test scripts/test-pr35.ts",
+    "check:onboarding": "tsx scripts/check-onboarding.ts",
     "test:ledgerpdf": "tsx --test scripts/test-ledger-pdf.mts"
   },
   "dependencies": {
