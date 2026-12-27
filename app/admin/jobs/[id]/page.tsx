@@ -6,7 +6,9 @@ import { ExternalLink, Flag, MapPin, Wallet, Clock, GraduationCap, Phone, Mail, 
 import AdminAvatar from '@/components/admin/AdminAvatar'
 import BadgeRow from '@/components/badges/BadgeRow'
 import TimeAgo from '@/components/TimeAgo'
-import { requireAdminRole, SCREEN_ACCESS, roleMayWrite } from '@/lib/adminAuth'
+import { requireAdminRole, SCREEN_ACCESS, roleMayWrite, roleSatisfies } from '@/lib/adminAuth'
+import MatchingTutorsBox from '@/components/admin/MatchingTutorsBox'
+import { NOT_OPEN_LINE } from '@/lib/matchingTutorsCore'
 import { backendSupportMayEditTuition } from '@/lib/adminAccessCore'
 import { tuitionPosters } from '@/lib/supervisorScope'
 import { postedAsParent } from '@/lib/convertAccountCore'
@@ -493,6 +495,20 @@ export default async function AdminJobDetailPage({ params }: { params: Promise<{
           </ul>
         )}
       </section>
+
+      {/* ------------------------------------------------ matching tutors */}
+      {/* PR-37: loads on its own (the page never waits for it); Owner, Project
+          Manager, Backend Support, Manager and Tuitions staff only — the API
+          refuses everyone else. */}
+      {roleSatisfies(actor.adminRole, SCREEN_ACCESS.matchingTutors) &&
+        (job.status === 'open' ? (
+          <MatchingTutorsBox jobId={job.id as string} />
+        ) : (
+          <section className="space-y-2 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
+            <h2 className="text-xs font-black uppercase tracking-wide text-gray-500">Matching tutors</h2>
+            <p className="text-xs text-gray-500">{NOT_OPEN_LINE}.</p>
+          </section>
+        ))}
 
       {/* -------------------------------------------------------- reports */}
       {(reports ?? []).length > 0 && (

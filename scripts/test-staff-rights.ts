@@ -324,7 +324,8 @@ test('Tried to pay: the chip tag, the count and the sort', () => {
     [false, iso(T0 - 2 * DAY)],
   ])
   // Only in Approved, fee pending.
-  const waiting = pipeCardFrom({ ...{ name: 'X', feePaid: false, completion: 90, mobileOk: true, contacts: [], notInterested: false, paused: false, lastActiveAt: null, support: null, nowMs: T0 }, docs: { statuses: { cnic: cs('waiting'), profilePic: cs('approved'), selfie: cs('none') }, oldestUploadAt: null }, triedToPay: true })
+  // (PR-37: a waiting upload no longer makes a stage, so a Rejected card stands in.)
+  const waiting = pipeCardFrom({ ...{ name: 'X', feePaid: false, completion: 90, mobileOk: true, contacts: [], notInterested: false, paused: false, lastActiveAt: null, support: null, nowMs: T0 }, docs: { statuses: { cnic: cs('rejected'), profilePic: cs('approved'), selfie: cs('none') }, oldestUploadAt: null }, triedToPay: true })
   assert.equal(waiting.triedToPay, false)
   // The People page offers the chip in that stage's row, and the card shows it.
   assert.match((read('app/admin/users/PeopleTabs.tsx') + read('lib/peopleListQuery.ts')), /stageSel === 'approved'[\s\S]{0,300}\{ key: FU_TRIED, label: FU_TRIED_LABEL(, hint: CHIP_HINT\.tried)? \}/)

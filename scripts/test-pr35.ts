@@ -166,9 +166,10 @@ test('B.3: stages — a paid tutor is Paid; Waiting means documents uploaded and
   assert.equal(pipelineStage({ ...base, feePaid: true, cnicNumber: false }), 'paid', 'missing only After-fee items → never Documents missing')
   assert.equal(pipelineStage({ ...base, feePaid: false, cnicNumber: false }), 'missing', 'no CNIC number (Before fee)')
   assert.equal(pipelineStage({ ...base, feePaid: false, cnicNumber: true }), 'approved', 'CNIC photos After fee → ready for the fee')
-  assert.equal(pipelineStage({ ...base, cnic: 'waiting', feePaid: false, cnicNumber: true }), 'waiting', 'uploaded and waiting')
+  // PR-37: an unpaid tutor's upload is reviewed after payment — the fee is next.
+  assert.equal(pipelineStage({ ...base, cnic: 'waiting', feePaid: false, cnicNumber: true }), 'approved', 'uploaded, reviewed after payment')
   assert.equal(pipelineStage({ ...base, photo: 'waiting', feePaid: false, cnicNumber: true }), 'approved', 'an After-fee photo waiting is not a stage')
-  assert.equal(pipelineStage({ ...base, photo: 'waiting', feePaid: false, cnicNumber: true, split: { ...DEFAULT_SPLIT, photo: 'before' } }), 'waiting')
+  assert.equal(pipelineStage({ ...base, photo: 'waiting', feePaid: false, cnicNumber: true, split: { ...DEFAULT_SPLIT, photo: 'before' } }), 'approved')
   assert.equal(pipelineStage({ ...base, cnic: 'none', feePaid: false, cnicNumber: true, split: PR26_SPLIT }), 'missing', 'CNIC photos Before fee')
 })
 

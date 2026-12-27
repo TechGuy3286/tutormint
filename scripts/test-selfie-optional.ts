@@ -82,14 +82,15 @@ test('People stages read CNIC + photo only', () => {
   const s = (c: DocState, p: DocState, self: DocState, completion = 90) => pipelineStage({ cnic: c, photo: p, selfie: self, feePaid: false, completion })
   assert.equal(s('approved', 'approved', 'none'), 'approved')
   assert.equal(s('approved', 'approved', 'rejected'), 'approved')
-  assert.equal(s('waiting', 'approved', 'none'), 'waiting')
-  assert.equal(s('waiting', 'waiting', 'none', 79), 'waiting', 'PR-23: the completion no longer decides')
+  // PR-37: an unpaid tutor's waiting upload is reviewed after payment.
+  assert.equal(s('waiting', 'approved', 'none'), 'approved')
+  assert.equal(s('waiting', 'waiting', 'none', 79), 'approved', 'PR-23: the completion no longer decides')
   assert.equal(s('none', 'approved', 'approved'), 'missing')
   assert.equal(s('rejected', 'approved', 'none'), 'rejected')
   assert.deepEqual(missingDocs({ cnic: 'approved', photo: 'none', selfie: 'none' }), [], 'PR-23: never "Profile photo" or "Selfie" missing')
   // A selfie added later still goes to review (Documents to approve).
-  assert.equal(docsReadyForReview({ cnic: 'approved', photo: 'approved', selfie: 'waiting' }, CB, 90), true)
-  assert.equal(docsReadyForReview({ cnic: 'approved', photo: 'approved', selfie: 'none' }, CB, 90), false)
+  assert.equal(docsReadyForReview({ cnic: 'approved', photo: 'approved', selfie: 'waiting' }, CB, true), true)
+  assert.equal(docsReadyForReview({ cnic: 'approved', photo: 'approved', selfie: 'none' }, CB, true), false)
   assert.ok(!/Selfie/.test(pipeStatusLine(pipe(['pending', false], ['approved', true], ['none', false]))), 'no "Selfie missing" line')
 })
 

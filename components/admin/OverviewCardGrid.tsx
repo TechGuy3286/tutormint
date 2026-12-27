@@ -34,6 +34,8 @@ import {
   docFilterLabel,
   isDocFilter,
   DOC_KIND_TONE,
+  REVIEWED_AFTER_PAYMENT,
+  reviewedAfterPaymentNote,
   withoutJoined,
   type DocFilter,
   type DocSummary,
@@ -525,7 +527,7 @@ function MemberBody({
       </dl>
 
       {it.dupes && it.dupes.length > 0 && <DupesLine it={it} />}
-      {it.docs && <DocsRow docs={it.docs} />}
+      {it.docs && <DocsRow docs={it.docs} paid={m.paid} />}
       {it.docs?.selfieLooksLikePhoto && <SelfieMatchWarning compact />}
       {/* Only a paid tutor's profile is public (owner, 9 Nov 2026). */}
       {m.role === 'tutor' && it.share && showProfileShare(m.paid) && <ProfileShareButtons share={it.share} />}
@@ -665,7 +667,7 @@ const PARENT_TONE: Record<GridParent['verificationTone'], string> = {
 }
 
 /** The combined Documents status; tap to see each item (owner, 19 Oct 2026). */
-function DocsRow({ docs }: { docs: DocSummary }) {
+function DocsRow({ docs, paid }: { docs: DocSummary; paid: boolean | null }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="text-[11px]">
@@ -676,7 +678,11 @@ function DocsRow({ docs }: { docs: DocSummary }) {
         className="flex min-h-[32px] w-full items-center justify-between gap-2 rounded-lg border border-gray-200 px-2 text-left hover:border-tm-navy"
       >
         <span className="text-gray-500">Documents</span>
-        <span className={`font-bold ${DOC_TONE[docs.kind]}`}>{docs.label}</span>
+        <span className="text-right">
+          <span className={`font-bold ${DOC_TONE[docs.kind]}`}>{docs.label}</span>
+          {/* PR-37: an unpaid tutor's documents are reviewed after payment. */}
+          {reviewedAfterPaymentNote(docs.kind, paid) && <span className="block text-[10px] font-semibold text-gray-500">{REVIEWED_AFTER_PAYMENT}</span>}
+        </span>
       </button>
       {open && <p className="mt-1 px-2 font-semibold text-slate-700">{docs.breakdown}</p>}
     </div>

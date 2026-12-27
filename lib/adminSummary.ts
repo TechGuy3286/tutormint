@@ -448,7 +448,7 @@ async function rebuildOnce(opts: { force?: boolean }): Promise<{ ran: boolean; m
       tutors && parents && docs
         ? waitingBadge(
             // The new rule (owner, 9 Nov 2026): all three uploaded, one waiting, none rejected, profile 80%+.
-            tutors.map((t) => (readyForReviewFrom(docs.get(t.id), t.completion, split) ? 'waiting' : null)),
+            tutors.map((t) => (readyForReviewFrom(docs.get(t.id), t.completion, split, !!t.feePaidAt) ? 'waiting' : null)),
             parents.map((p) => p.parent?.verification ?? 'none'),
           )
         : (prev?.peopleWaiting ?? 0),

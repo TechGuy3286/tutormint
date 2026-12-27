@@ -69,6 +69,9 @@ export async function recordFollowUp(params: {
    *  progress snapshot when it was sent (lib/tutorFollowUpTabsCore). */
   reason?: string | null
   progress?: string | null
+  /** PR-37: plain, non-personal facts kept on the audit line and the timeline
+   *  event (the tuition reference, e.g. { ref: 'TM-4023' }). */
+  extra?: Record<string, string>
 }): Promise<{ ok: true; id: string } | { ok: false; status: number; error: string }> {
   const { memberId, channel, templateKey, source, actor } = params
   const reason = params.reason ?? null
@@ -101,14 +104,14 @@ export async function recordFollowUp(params: {
     action: 'member.follow_up',
     targetType: 'profile',
     targetId: memberId,
-    detail: { followUpId: data.id, channel, templateKey, source, ...(reason ? { reason } : {}) },
+    detail: { followUpId: data.id, channel, templateKey, source, ...(reason ? { reason } : {}), ...(params.extra ?? {}) },
   })
   await logActivity({
     userId: memberId,
     event: 'follow_up_sent',
     targetType: 'profile',
     targetId: memberId,
-    meta: { channel, templateKey, source, ...(reason ? { reason } : {}) },
+    meta: { channel, templateKey, source, ...(reason ? { reason } : {}), ...(params.extra ?? {}) },
   })
   return { ok: true, id: data.id as string }
 }

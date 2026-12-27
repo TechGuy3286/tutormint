@@ -131,21 +131,26 @@ test('"Not interested" leaves the normal lists and the counts; its Undo returns 
   assert.equal(badgeDelta(marked, prev, T0).pipelineDue, 1)
 })
 
-test('a document decision moves the card to its new stage and the waiting badge', () => {
-  const waitingDocs = docs('waiting', 'approved') // PR-25: the CNIC waiting (a photo waiting beside an approved CNIC is Approved, fee pending)
-  const prev = card(waitingDocs)
-  assert.equal(prev.stage, 'waiting')
-  assert.equal(cardReadyForReview(prev), readyForReviewFrom(waitingDocs, 90, AS_BUILT_TEST))
+test('a document decision moves the card out of Waiting for approval and the badge (PR-37: paid tutors only)', () => {
+  const waitingDocs = docs('waiting', 'approved') // PR-25: the CNIC waiting
+  const prev = card(waitingDocs, [], { feePaid: true })
+  assert.equal(prev.stage, 'paid')
+  assert.equal(cardReadyForReview(prev), readyForReviewFrom(waitingDocs, 90, AS_BUILT_TEST, true))
   assert.equal(cardReadyForReview(prev), true)
-  const next = mergeLiveCard(prev, card(docs('approved', 'approved')))
-  assert.equal(next.stage, 'approved')
-  assert.deepEqual(badgeDelta(prev, next, T0), { pipelineDue: 1, peopleWaiting: -1, rejectedUninformed: 0, approvedToday: 0 })
+  const next = mergeLiveCard(prev, card(docs('approved', 'approved'), [], { feePaid: true }))
+  assert.equal(next.stage, 'paid')
+  assert.deepEqual(badgeDelta(prev, next, T0), { pipelineDue: 0, peopleWaiting: -1, rejectedUninformed: 0, approvedToday: 0 })
   const view: ChipView = { stage: 'waiting', ni: false }
+  assert.equal(cardInView(prev, view), true)
   assert.equal(cardInView(next, view), false)
-  const s = chipCountShift(prev, next, view)
-  assert.deepEqual(s.stage, { waiting: -1, approved: 1 })
+  const sh = chipCountShift(prev, next, view)
+  assert.equal(sh.stage.waiting, -1)
+  // PR-37: an unpaid tutor's upload is reviewed after payment — not to approve.
+  const unpaid = card(waitingDocs)
+  assert.equal(unpaid.stage, 'approved')
+  assert.equal(cardReadyForReview(unpaid), false)
   // Rejected → no longer waiting either.
-  assert.equal(cardReadyForReview(card(docs('approved', 'rejected'))), false)
+  assert.equal(cardReadyForReview(card(docs('approved', 'rejected'), [], { feePaid: true })), false)
 })
 
 test('the live card keeps what only the summary job knows', () => {

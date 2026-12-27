@@ -64,6 +64,8 @@ const EDIT: Key[] = [
   'documentDecide', 'receiptStaffApprove', 'memberWarn', 'memberVerifyMobile', 'documentView',
   // PR-12: Applications "every row" + badge totals (the Partner by role).
   'applicationsAll',
+  // PR-37: the Matching tutors box on a tuition — the Project Manager sends too.
+  'matchingTutors',
 ]
 
 test('the Partner may open every screen, and change only the tutor, parent and tuition areas', () => {
@@ -242,6 +244,7 @@ const ROUTES: Record<string, 'edit' | 'view' | 'owner' | 'self' | 'mixed' | 'ret
   // Reply (POST) is an edit; editing a template (PUT) is refused inside the route.
   'inbox': 'mixed',
   'jobs/[id]/notify': 'edit',
+  'jobs/[id]/matching-tutors/send': 'edit', // PR-37
   'jobs/[id]': 'edit',
   'jobs/action': 'edit',
   'jobs/contact-number': 'edit',

@@ -199,9 +199,11 @@ test('People stages, the badge and Overview read the corrected status', () => {
     ),
   )
   const docs = pipeDocsOf({ statuses, oldestUploadAt: null })
-  assert.equal(pipelineStage({ ...docs, feePaid: false, completion: 90 }), 'waiting')
-  // PR-23: the completion no longer decides — under 80% is Waiting too.
-  assert.equal(pipelineStage({ ...docs, feePaid: false, completion: 50 }), 'waiting')
+  // PR-37: unpaid → reviewed after payment (Approved, fee pending); paid → in
+  // the review queue (docsReadyForReview), whatever the completion (PR-23).
+  assert.equal(pipelineStage({ ...docs, feePaid: false, completion: 90 }), 'approved')
+  assert.equal(pipelineStage({ ...docs, feePaid: false, completion: 50 }), 'approved')
+  assert.equal(pipelineStage({ ...docs, feePaid: true, completion: 50 }), 'paid')
   // Every loader passes the CNIC file fact.
   assert.match(read('lib/tutorDocSummaries.ts'), /hasCnicFile: mine\.some/)
   assert.match(read('lib/tutorDocuments.ts'), /hasCnicFile: cnicDoc/)

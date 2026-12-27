@@ -396,7 +396,7 @@ export async function loadOverviewList(
       const waiting = [
         // The ready-for-review rule (owner, 9 Nov 2026): all three uploaded,
         // one waiting, none rejected, profile 80% or more.
-        ...inTab(d.people, 'tutor', false).filter((p) => readyForReviewFrom(docs.get(p.id), p.completion, split)),
+        ...inTab(d.people, 'tutor', false).filter((p) => readyForReviewFrom(docs.get(p.id), p.completion, split, !!p.feePaidAt)),
         ...inTab(d.people, 'parent', false).filter((p) => p.parent?.verification === 'waiting'),
       ]
       return {

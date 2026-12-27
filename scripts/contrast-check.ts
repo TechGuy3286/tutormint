@@ -293,6 +293,11 @@ const PAIRS: Pair[] = [
   { fg: 'navy', bg: 'tintNavy', where: 'your-things tile value, navy tone' },
   { fg: 'greenDeep', bg: 'tintGreen', where: 'your-things tile value, green tone' },
   { fg: 'greenDeep', bg: 'tintGreen', where: 'People card "Approved today" label (PR-07)' },
+  // PR-37: the Matching tutors box on the admin tuition page.
+  { fg: 'greenDeep', bg: 'tintGreen', where: 'Matching tutors "Same area" chip (PR-37)' },
+  { fg: 'white', bg: 'greenDeep', where: 'Matching tutors "WhatsApp tutor" button (PR-37)' },
+  { fg: 'greenDeep', bg: 'white', where: 'Matching tutors "Sent ✓ by …" line (PR-37)' },
+  { fg: 'gray500', bg: 'white', where: 'Matching tutors last active, masked number; People card "Reviewed after payment" (PR-37)' },
   { fg: 'red', bg: 'tintRed', where: 'your-things tile value, red tone' },
   { fg: 'goldInk', bg: 'tintGold', where: 'your-things tile value, gold tone' },
   { fg: 'navy', bg: 'tintMint', where: 'your-things tile value, mint tone' },

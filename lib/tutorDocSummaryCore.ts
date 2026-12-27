@@ -156,6 +156,15 @@ export const DOC_KIND_TONE: Record<DocSummaryKind, string> = {
   not_needed: 'text-tm-green-deep',
 }
 
+/** PR-37: documents are reviewed after payment — the small note under an
+ *  unpaid tutor's "Waiting for approval" Documents label. */
+export const REVIEWED_AFTER_PAYMENT = 'Reviewed after payment'
+
+/** PR-37: show the note? An unpaid tutor whose Documents status reads waiting. */
+export function reviewedAfterPaymentNote(kind: DocSummaryKind | null | undefined, paid: boolean | null | undefined): boolean {
+  return kind === 'waiting' && paid === false
+}
+
 // ── The Tutors list's filter chips ────────────────────────────────────────
 
 export type DocFilter = 'all' | 'waiting' | 'approved' | 'rejected' | 'none' | 'not_needed'

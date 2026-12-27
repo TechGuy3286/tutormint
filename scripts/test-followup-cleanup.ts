@@ -223,12 +223,14 @@ test('a re-upload after a rejection is tagged, sorted first, and clears on the d
   assert.ok(reuploadedAfterRejection(reup.statuses))
   const c = card({ d: reup })
   assert.ok(c.reuploaded)
-  assert.equal(c.stage, 'waiting', 'meets the Waiting rule (both in, one pending, 80%+)')
-  assert.deepEqual(pipeTags(c).stages, ['waiting', REUPLOADED])
-  assert.equal(pipeSortAt(c), REUPLOAD_SORT_AT, 'first in the oldest-first Waiting list')
-  // PR-23: under 80% is Waiting too (the completion no longer decides).
+  // PR-37: unpaid — reviewed after payment: Approved, fee pending, tagged
+  // Re-uploaded and "Uploaded, not paid".
+  assert.equal(c.stage, 'approved', 'PR-37: an unpaid upload does not hold the tutor in Waiting')
+  assert.deepEqual(pipeTags(c).stages, ['approved', REUPLOADED, 'uploaded_unpaid'])
+  assert.equal(pipeSortAt(c), REUPLOAD_SORT_AT, 'a re-upload sorts first')
+  // PR-23: the completion never decides.
   const low = card({ d: reup, completion: 60 })
-  assert.equal(low.stage, 'waiting')
+  assert.equal(low.stage, 'approved')
   assert.ok(low.reuploaded)
   const sorted = pipelineOrder([
     { stage: 'missing' as const, section: 'not' as const, paused: false, lastActiveAt: iso(T0 + DAY), id: 'other' },

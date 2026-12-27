@@ -52,6 +52,19 @@
 // their card lists the items still to finish as nudges ("No photo",
 // "No degree"), never blockers.
 //
+// PR-37 (owner, 27 Dec 2026) — documents are reviewed for PAID tutors only:
+//   - "Waiting for approval" is no longer a stage an unpaid tutor sits in. An
+//     unpaid tutor's waiting upload does not hold them anywhere: they fall to
+//     their next stage (usually "Approved, fee pending") and are followed up
+//     to pay; the upload is under the low-priority "Uploaded, not paid" chip
+//     (UPLOADED_UNPAID) and nothing else counts it.
+//   - The "Waiting for approval" chip (key 'waiting', an overlay like
+//     "Re-uploaded") lists PAID tutors with a document ready for review —
+//     docsReadyForReview(d, split, feePaid), the rule behind the Overview
+//     "Documents to approve", the People badge and that chip. A tutor's
+//     uploads join it the moment they pay (their card is rebuilt then).
+//   - The stages that partition All are STAGE_PARTITION.
+//
 // Unit-tested by scripts/test-tutor-pipeline.ts and scripts/test-pr35.ts.
 
 import { siteLink } from '@/lib/waLinkCore'
@@ -72,6 +85,13 @@ export const REUPLOADED = 'reuploaded'
  *  Fee but no Verified badge (fee + CNIC approved) — the reason on each card. */
 export const PAID_UNVERIFIED = 'paid_unverified'
 export const PAID_UNVERIFIED_LABEL = 'Paid, not verified'
+/** PR-37: the low-priority "Uploaded, not paid" chip — an unpaid tutor with an
+ *  upload waiting. Reviewed after payment; counted nowhere else. */
+export const UPLOADED_UNPAID = 'uploaded_unpaid'
+export const UPLOADED_UNPAID_LABEL = 'Uploaded, not paid'
+/** PR-37: the stages each tutor is in exactly one of (they add up to All).
+ *  'waiting' is an overlay chip now (paid tutors with documents to review). */
+export const STAGE_PARTITION = ['missing', 'rejected', 'approved', 'paid'] as const
 export type PipeStage = (typeof PIPE_STAGES)[number]
 /** The stages staff follow up. */
 export const FOLLOW_STAGES = ['missing', 'rejected', 'approved'] as const
@@ -142,20 +162,33 @@ export function requiredReadyForReview(d: PipeDocs, _completion?: number): boole
  * After fee an uploaded photo or selfie waiting is a document to approve,
  * exactly as the Documents status reads "Waiting for approval".
  */
-export function docsReadyForReview(d: PipeDocs, split: OnboardingSplit, _completion?: number): boolean {
+export function docsReadyForReview(d: PipeDocs, split: OnboardingSplit, feePaid: boolean): boolean {
+  // PR-37: documents are reviewed after payment — an unpaid tutor's upload is
+  // "Uploaded, not paid" (docsUploadedNotPaid), never a document to approve.
+  return feePaid && docsUploadedForReview(d, split)
+}
+
+/** PR-37: an unpaid tutor's upload waiting — the "Uploaded, not paid" chip. The
+ *  same documents rule as docsReadyForReview, on the other side of the fee. */
+export function docsUploadedNotPaid(d: PipeDocs, split: OnboardingSplit, feePaid: boolean): boolean {
+  return !feePaid && docsUploadedForReview(d, split)
+}
+
+/** Something uploaded and waiting, nothing rejected (paid or not). */
+function docsUploadedForReview(d: PipeDocs, split: OnboardingSplit): boolean {
   if (d.cnic === 'none' && split.cnic_photos === 'before') return false
   if (REJECTABLE.some((k) => d[k] === 'rejected')) return false
   return d.cnic === 'waiting' || d.photo === 'waiting' || d.selfie === 'waiting'
 }
 
-/** The ONE stage — precedence Paid → Rejected → Missing → Waiting → Approved
- *  (PR-35: Missing = a Before-fee document step not done; Waiting = documents
- *  uploaded and waiting for review; the completion never decides a stage). */
+/** The ONE stage — precedence Paid → Rejected → Missing → Approved (PR-35:
+ *  Missing = a Before-fee document step not done; the completion never decides
+ *  a stage). PR-37: an unpaid tutor's waiting upload no longer makes a
+ *  "Waiting for approval" stage — it is reviewed after payment. */
 export function pipelineStage(f: PipeFacts): PipeStage {
   if (f.feePaid) return 'paid'
   if (REJECTABLE.some((k) => f[k] === 'rejected')) return 'rejected'
   if (beforeFeeDocsMissing(f).length > 0) return 'missing'
-  if (docsWaitingForReview(f)) return 'waiting'
   return 'approved'
 }
 
@@ -456,9 +489,10 @@ export const FU_DONE = 'done'
  * interested accounts are counted under their own chips.
  */
 export const CHIP_HINT = {
-  all: 'Every tutor, each in exactly one stage — the stages add up to this number.',
+  all: 'Every tutor, each in exactly one stage (Documents missing, Rejected, Approved fee pending, Paid) — they add up to this number.',
   missing: 'The CNIC is not uploaded yet. (The profile photo and selfie are optional.)',
-  waiting: 'CNIC uploaded and it (or an uploaded profile photo) waiting for our decision — whatever the profile completion.',
+  waiting: 'Paid tutors with a document uploaded and waiting for our decision. Unpaid uploads are reviewed after payment.',
+  uploadedUnpaid: 'Unpaid tutors with a document uploaded. Reviewed after payment — they join Waiting for approval when they pay. Not counted anywhere else.',
   rejected: 'The CNIC or profile photo was rejected and has not been uploaded again.',
   approved: 'CNIC approved; the Verification Fee is not paid yet. (The profile photo is optional.)',
   paid: 'The Verification Fee is paid.',
@@ -697,10 +731,11 @@ const TUTOR_FILTER_KEYS = ['stage', 'fu', 'q', 'ni', 'signed', 'deleted', 'all',
  * enough). "All" is written into the address as stage=all, so it stays one
  * click away. Any filter in the address wins.
  */
-export function tutorStageFromAddress(sp: Record<string, string | string[] | undefined>): PipeStage | 'all' | typeof REUPLOADED | typeof PAID_UNVERIFIED {
+export function tutorStageFromAddress(sp: Record<string, string | string[] | undefined>): PipeStage | 'all' | typeof REUPLOADED | typeof PAID_UNVERIFIED | typeof UPLOADED_UNPAID {
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
   const stage = one(sp.stage)
-  if (stage === 'all' || stage === REUPLOADED || stage === PAID_UNVERIFIED || isPipeStage(stage)) return stage as PipeStage | 'all' | typeof REUPLOADED | typeof PAID_UNVERIFIED
+  if (stage === 'all' || stage === REUPLOADED || stage === PAID_UNVERIFIED || stage === UPLOADED_UNPAID || isPipeStage(stage))
+    return stage as PipeStage | 'all' | typeof REUPLOADED | typeof PAID_UNVERIFIED | typeof UPLOADED_UNPAID
   const filtered = TUTOR_FILTER_KEYS.some((k) => one(sp[k]).trim() !== '')
   return filtered ? 'all' : 'approved'
 }

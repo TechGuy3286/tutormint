@@ -27,7 +27,7 @@
 
 import { auditLabel, actorFirstSentence } from '@/lib/timelineLabelsCore'
 import { formatTime, formatDate } from '@/lib/datetime'
-import { timelineSentence, type TimelineMeta } from '@/lib/timelineText'
+import { matchingTuitionSentence, timelineSentence, type TimelineMeta } from '@/lib/timelineText'
 
 export type TimelineGroup = 'all' | 'account' | 'activity' | 'money' | 'moderation'
 export const TIMELINE_TABS: { key: TimelineGroup; label: string }[] = [
@@ -142,6 +142,8 @@ export function auditSentence(action: string, detail: Record<string, unknown> | 
     case 'member.unban':
       return 'Ban lifted'
     case 'member.follow_up':
+      // PR-37: a matching tuition sent from the admin tuition page.
+      if (detail?.source === 'tuition_match') return matchingTuitionSentence(detail.ref)
       return 'Followed up'
     case 'document.rotate':
       return 'Turned a document image'

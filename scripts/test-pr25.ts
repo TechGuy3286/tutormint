@@ -66,8 +66,10 @@ test('A.3: the same rule on every surface — stage, follow-up facts, approved m
     const st = (d: DocState): CardDocState => (d === 'approved' ? A : d === 'waiting' ? W : d === 'rejected' ? R : N)
     const kind = tutorDocKind(S(st(cnic), st(photo), st(selfie)), CB)
     // Approved documents ⇔ the "Approved, fee pending" stage (unpaid) / Paid.
-    if (!feePaid) assert.equal(stage === 'approved', kind === 'approved', JSON.stringify({ cnic, photo, selfie }))
-    if (!feePaid) assert.equal(stage === 'waiting', kind === 'waiting', JSON.stringify({ cnic, photo, selfie }))
+    // PR-37: an unpaid tutor's waiting upload is reviewed after payment — the
+    // Documents label still reads waiting, the stage is Approved, fee pending.
+    if (!feePaid) assert.equal(stage === 'approved', kind === 'approved' || kind === 'waiting', JSON.stringify({ cnic, photo, selfie }))
+    assert.notEqual(stage, 'waiting', 'PR-37: Waiting for approval is never a stage')
     if (!feePaid) assert.equal(stage === 'missing', kind === 'none')
     const raw = (d: DocState) => (d === 'waiting' ? 'pending' : d)
     assert.equal(allDocumentsApproved({ cnic: raw(cnic), profilePic: raw(photo), selfie: raw(selfie) }), kind === 'approved')
@@ -78,7 +80,8 @@ test('A.3: the same rule on every surface — stage, follow-up facts, approved m
   // A photo waiting beside an approved CNIC: Approved, fee pending — but still in the review queue.
   const d = { cnic: 'approved' as const, photo: 'waiting' as const, selfie: 'none' as const }
   assert.equal(requiredReadyForReview(d), false)
-  assert.equal(docsReadyForReview(d, CB), true)
+  assert.equal(docsReadyForReview(d, CB, true), true)
+  assert.equal(docsReadyForReview(d, CB, false), false, 'PR-37: reviewed after payment')
   // Verified = fee paid + CNIC approved (lib/badgeRule), whatever the photo.
   const docs = (photo: string) => ({
     cnic: { present: true, rawStatus: 'approved' },

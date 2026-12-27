@@ -576,6 +576,10 @@ export const SCREEN_ACCESS = withSupervisor({
   // every route refuses another staff member's row. interestInboxAll = the
   // roles that see and send every row (and choose the staff filter).
   interestInbox: ['partner', 'backend_support', 'supervisor', 'tuitions_staff'] as AdminRole[],
+  // PR-37 (owner, 27 Dec 2026): the "Matching tutors" box on an open tuition's
+  // admin page, its API and its "WhatsApp tutor" send — the Owner, Project
+  // Manager, Backend Support, Manager and Tuitions staff. Everyone else 403.
+  matchingTutors: ['partner', 'backend_support', 'supervisor', 'tuitions_staff'] as AdminRole[],
   // PR-12 (owner, 20 Nov 2026): every row is the Owner's and the Project
   // Managers' by role, and named accounts' by grant (lib/staffAllRows —
   // 'staff.all_rows'; Mohsin). Other Backend Support staff see their own rows.

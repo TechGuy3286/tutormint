@@ -88,7 +88,7 @@ async function main() {
     const stage = pipelineStage({ ...pd, feePaid, completion: t.completion, split, cnicNumber })
     if (stage === 'missing') c.stageMissing++
     if (oldReady(s)) c.docsToApproveBefore++
-    if (readyForReviewFrom(cd, t.completion, split)) c.docsToApproveAfter++
+    if (readyForReviewFrom(cd, t.completion, split, feePaid)) c.docsToApproveAfter++
     if (ok === 'none') c.docsMissingChipBefore++
     if (nk === 'none') c.docsMissingChipAfter++
     if (nk === 'not_needed') c.docsNotNeededChipAfter++

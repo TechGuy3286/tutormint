@@ -171,6 +171,7 @@ const WA_REGISTRY: Record<string, 'parent-situation' | 'parent-specific' | 'not-
   'components/admin/SignupRows.tsx': 'parent-situation', // parent rows → AdminWhatsAppLink
   'lib/adminWhatsApp.ts': 'not-parent', // returns nothing for a parent
   'lib/adminWhatsAppCore.ts': 'not-parent', // tutors and staff only
+  'lib/matchingTutors.ts': 'not-parent', // PR-37: Matching tutors box — tutors only (matching tutors of a tuition)
   'app/admin/users/[id]/page.tsx': 'not-parent', // payment follow-up: tutors only
   'lib/mySignupsCore.ts': 'not-parent', // parent rows carry no step text
   'lib/followUpCore.ts': 'not-parent',

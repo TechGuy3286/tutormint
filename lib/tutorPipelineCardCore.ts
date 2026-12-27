@@ -14,16 +14,18 @@ import { adminTutorVerified, itemState } from '@/lib/tutorDocSummaryCore'
 import type { CardDocState, CardStatuses } from '@/lib/tutorDocQueueCore'
 import type { Welcome } from '@/lib/paidWelcomeCore'
 import type { NiMark } from '@/lib/notInterestedCore'
-import type { OnboardingSplit } from '@/lib/onboardingSettingsCore'
+import { DEFAULT_SPLIT, type OnboardingSplit } from '@/lib/onboardingSettingsCore'
 import {
   ATTEMPT_LABEL,
   docsReadyForReview,
+  docsUploadedNotPaid,
   followState,
   followTag,
   KIND_LABEL,
   retryPending,
   REUPLOADED,
   PAID_UNVERIFIED,
+  UPLOADED_UNPAID,
   type CallAttempt,
   type PipeKind,
   isFollowStage,
@@ -295,9 +297,39 @@ export function approvedTodayDue(p: Pick<PipeCard, 'stage' | 'section' | 'approv
 }
 
 /** Ready for review (lib/tutorPipelineCore docsReadyForReview) from the
- *  document facts and the profile completion. */
-export function readyForReviewFrom(docs: PipeDocFacts | null | undefined, completion: number, split: OnboardingSplit): boolean {
-  return docsReadyForReview(pipeDocsOf(docs), split, completion)
+ *  document facts — PR-37: paid tutors only (`feePaid`). `completion` is kept
+ *  for the callers; it never decides. */
+export function readyForReviewFrom(docs: PipeDocFacts | null | undefined, _completion: number, split: OnboardingSplit, feePaid: boolean): boolean {
+  return docsReadyForReview(pipeDocsOf(docs), split, feePaid)
+}
+
+/** The document states read back from a card (CNIC and photo exactly; the
+ *  selfie only matters when it is waiting). */
+export function docsFromCard(p: Pick<PipeCard, 'pending' | 'missing' | 'rejected'>): PipeDocs {
+  const st = (name: string, required: boolean): DocState => {
+    if ((p.pending ?? []).includes(name)) return 'waiting'
+    if (required && (p.missing ?? []).includes(name)) return 'none'
+    if (required && (p.rejected ?? []).some((r) => r.name === name)) return 'rejected'
+    return required ? 'approved' : 'none'
+  }
+  return { cnic: st('CNIC', true), photo: st('Profile photo', true), selfie: st('Selfie', false) }
+}
+
+/** A card was built with the Owner's settings already applied: its CNIC reads
+ *  back as 'none' only when "CNIC" is one of its Before-fee steps missing
+ *  (lib/tutorPipelineCore beforeFeeDocsMissing), so read back it is judged as
+ *  Before fee — the same answer the live rule gave when the card was built. */
+const AS_BUILT: OnboardingSplit = { ...DEFAULT_SPLIT, cnic_photos: 'before' }
+
+/** Counted in the People "documents waiting" badge, the Overview "Documents to
+ *  approve" and the "Waiting for approval" chip — PR-37: PAID tutors only. */
+export function cardReadyForReview(p: PipeCard): boolean {
+  return docsReadyForReview(docsFromCard(p), AS_BUILT, p.stage === 'paid')
+}
+
+/** PR-37: the "Uploaded, not paid" chip — an unpaid tutor's upload waiting. */
+export function cardUploadedNotPaid(p: PipeCard): boolean {
+  return docsUploadedNotPaid(docsFromCard(p), AS_BUILT, p.stage === 'paid')
 }
 
 const BLANK_NAME = { photo: 'Profile photo', selfie: 'Selfie' } as const
@@ -344,7 +376,8 @@ export function pipeStatusLine(p: PipeCard): string {
     if (pct) parts.push(pct)
     parts.push(`Informed: ${p.informed ? 'yes' : 'no'}`)
   } else if (p.stage === 'approved') {
-    parts.push('Documents approved · fee pending')
+    // PR-37: an unpaid upload is reviewed after payment.
+    parts.push(pending.length ? `${pending.join(', ')} uploaded · reviewed after payment · fee pending` : 'Documents approved · fee pending')
     if (pct) parts.push(pct)
   } else {
     parts.push('Fee paid', ...pending.map((n) => `${n} waiting approval`))
@@ -378,7 +411,15 @@ export function pipeTags(p: PipeCard, nowMs: number = Date.now()): {
 } {
   return {
     stage: p.stage,
-    stages: [p.stage, ...(p.reuploaded ? [REUPLOADED] : []), ...(paidNotVerified(p) ? [PAID_UNVERIFIED] : [])],
+    // PR-37: 'waiting' (paid, a document to review) and "Uploaded, not paid"
+    // are overlays on the stage, like "Re-uploaded".
+    stages: [
+      p.stage,
+      ...(cardReadyForReview(p) ? ['waiting'] : []),
+      ...(p.reuploaded ? [REUPLOADED] : []),
+      ...(paidNotVerified(p) ? [PAID_UNVERIFIED] : []),
+      ...(cardUploadedNotPaid(p) ? [UPLOADED_UNPAID] : []),
+    ],
     fu: p.section ?? 'na',
     fus: [
       ...followTag({ section: p.section, sent: p.follow?.sent ?? 0 }),
@@ -420,6 +461,8 @@ export function pipeSortAt(p: PipeCard): string | null {
   if (p.paused || p.noMobile) return null
   if (p.reuploaded) return REUPLOAD_SORT_AT
   if (p.stage === 'waiting') return p.oldestUploadAt
+  // PR-37: a paid tutor with a document to review — oldest upload first.
+  if (p.stage === 'paid' && cardReadyForReview(p)) return p.oldestUploadAt
   if (p.section === 'done') return p.follow?.dueAt ?? null
   return null
 }
@@ -480,6 +523,8 @@ export function pipeDetailLine(p: PipeCard, nowMs: number): string | null {
     // Approved today carries its own label (PR-07), so the line does not repeat it.
     const ago = approvedTodayLabel(p, nowMs) ? null : approvedAgoLine(p.approvedAt, nowMs)
     if (ago) parts.push(ago)
+    // PR-37: an unpaid upload waits for the payment.
+    if (pending.length) parts.push(`Uploaded: ${pending.join(', ')} (reviewed after payment)`)
   } else if (pending.length) {
     parts.push(`Waiting: ${pending.join(', ')}`)
   }

@@ -75,21 +75,27 @@ export type TeaserTutor = {
 /** Every paid tutor (or just `ids`) with the facts the teasers need. PR-08:
  *  `includeUnpaid` adds the unpaid tutors too (their block is then worked out
  *  with allowUnpaid — parent interest, views and new tuitions). */
-export async function loadTeaserTutors(admin: Admin, nowMs: number, ids?: string[], opts: { includeUnpaid?: boolean } = {}): Promise<TeaserTutor[]> {
+export async function loadTeaserTutors(admin: Admin, nowMs: number, ids?: string[], opts: { includeUnpaid?: boolean; onlyMasterIds?: readonly number[] } = {}): Promise<TeaserTutor[]> {
   const cols = 'id, verified_fee_paid_at, city, job_types, gender, whatsapp_updates, imported, claimed_at'
   const unpaidToo = !!opts.includeUnpaid
-  const tps: R[] = (
+  // PR-37: with the ids given and unpaid tutors wanted, every read can start at
+  // once (the facts of an id with no tutor row are simply never used) — one
+  // round trip instead of two for the admin Matching tutors box.
+  const early = ids && unpaidToo ? ids : null
+  const tpsLoad = (
     ids
-      ? await pageAllIn(ids, (part, f, t) => admin.from('tutor_profiles').select(cols).in('id', part).order('id').range(f, t), 100, READ_CONCURRENCY)
-      : await pageAll<R>((f, t) => {
+      ? pageAllIn(ids, (part, f, t) => admin.from('tutor_profiles').select(cols).in('id', part).order('id').range(f, t), 100, READ_CONCURRENCY)
+      : pageAll<R>((f, t) => {
           const q = admin.from('tutor_profiles').select(cols)
           return (unpaidToo ? q : q.not('verified_fee_paid_at', 'is', null)).order('id').range(f, t) as never
         })
-  ).filter((t) => unpaidToo || !!t.verified_fee_paid_at)
-  const tutorIds = tps.map((t) => t.id as string)
+  ) as Promise<R[]>
+  const tps: R[] = early ? [] : (await tpsLoad).filter((t) => unpaidToo || !!t.verified_fee_paid_at)
+  const tutorIds = early ?? tps.map((t) => t.id as string)
   if (tutorIds.length === 0) return []
 
-  const [ps, erasures, dismissals, areas, subjects] = await Promise.all([
+  const [tpsEarly, ps, erasures, dismissals, areas, subjects] = await Promise.all([
+    early ? tpsLoad : Promise.resolve(tps),
     pageAllIn(tutorIds, (part, f, t) =>
       admin
         .from('profiles')
@@ -101,7 +107,12 @@ export async function loadTeaserTutors(admin: Admin, nowMs: number, ids?: string
     pageAllIn(tutorIds, (part, f, t) => admin.from('account_erasures').select('id, member_id, status').in('member_id', part).in('status', ['scheduled', 'done', 'failed']).order('id').range(f, t), 100, READ_CONCURRENCY),
     pageAllIn(tutorIds, (part, f, t) => admin.from('follow_up_dismissals').select('id, member_id').in('member_id', part).is('undone_at', null).order('id').range(f, t), 100, READ_CONCURRENCY),
     pageAllIn(tutorIds, (part, f, t) => admin.from('tutor_areas').select('id, tutor_id, city').in('tutor_id', part).order('id').range(f, t), 100, READ_CONCURRENCY),
-    pageAllIn(tutorIds, (part, f, t) => admin.from('tutor_subjects').select('tutor_id, master_id').in('tutor_id', part).order('tutor_id').order('master_id').range(f, t), 100, READ_CONCURRENCY),
+    // PR-37: one tuition's matches need only that tuition's ids (jobMatches
+    // checks the overlap only) — a city's tutors teach ~33 rows each.
+    pageAllIn(tutorIds, (part, f, t) => {
+      const q = admin.from('tutor_subjects').select('tutor_id, master_id').in('tutor_id', part)
+      return (opts.onlyMasterIds ? q.in('master_id', [...opts.onlyMasterIds]) : q).order('tutor_id').order('master_id').range(f, t)
+    }, 100, READ_CONCURRENCY),
   ])
 
   const pBy = new Map(ps.map((p) => [p.id as string, p]))
@@ -116,7 +127,7 @@ export async function loadTeaserTutors(admin: Admin, nowMs: number, ids?: string
   const subs = new Map<string, number[]>()
   for (const s of subjects) subs.set(s.tutor_id as string, [...(subs.get(s.tutor_id as string) ?? []), Number(s.master_id)])
 
-  return tps
+  return tpsEarly
     .map((t) => {
       const id = t.id as string
       const p = pBy.get(id)

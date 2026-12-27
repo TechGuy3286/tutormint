@@ -10,11 +10,14 @@
 //   - Approved today ⊆ Not followed up (due now) (PR-07);
 //   - each chip's count equals the number of cards its list returns;
 //   - the badge's follow-up part and the Overview to-do rows equal their chips.
+//   - PR-37: "Waiting for approval" (an overlay now) holds paid tutors only and
+//     equals the cards with a document ready for review; "Uploaded, not paid"
+//     holds unpaid tutors only; the four STAGE_PARTITION stages add up to All.
 // Used by scripts/test-people-counts.ts (invented data) and the read-only
 // production script scripts/report-people-counts-check.ts. Counts only.
 
-import { FOLLOW_STAGES, FU_APPROVED_TODAY, FU_BUCKETS, FU_TRIED, PIPE_STAGES } from '@/lib/tutorPipelineCore'
-import { approvedTodayDue, feePendingDue, type PipeCard } from '@/lib/tutorPipelineCardCore'
+import { FOLLOW_STAGES, FU_APPROVED_TODAY, FU_BUCKETS, FU_TRIED, PIPE_STAGES, STAGE_PARTITION, UPLOADED_UNPAID } from '@/lib/tutorPipelineCore'
+import { approvedTodayDue, cardReadyForReview, cardUploadedNotPaid, feePendingDue, type PipeCard } from '@/lib/tutorPipelineCardCore'
 import { cardRejectedUninformed } from '@/lib/pipelineRowUpdateCore'
 
 export type CheckRow = { tags: Record<string, unknown>; card: PipeCard | null }
@@ -32,18 +35,21 @@ export type ChipCounts = {
   /** Per followed-up stage: not / f1 / f2 / f3 / tried / approved_today. */
   fu: Record<string, Record<string, number>>
   reuploaded: number
+  /** PR-37: the "Uploaded, not paid" chip. */
+  uploadedUnpaid: number
 }
 
 /** The chip counts worked out from the stored rows (what SQL should return). */
 export function countsFromRows(rows: CheckRow[]): ChipCounts {
   const live = rows.filter(inChips)
-  const out: ChipCounts = { all: live.length, stage: {}, fu: {}, reuploaded: 0 }
+  const out: ChipCounts = { all: live.length, stage: {}, fu: {}, reuploaded: 0, uploadedUnpaid: 0 }
   for (const s of PIPE_STAGES) out.stage[s] = 0
   for (const s of FOLLOW_STAGES) out.fu[s] = { not: 0, f1: 0, f2: 0, f3: 0, [FU_TRIED]: 0, [FU_APPROVED_TODAY]: 0 }
   for (const r of live) {
     const stages = arr(r.tags.stages)
     for (const s of PIPE_STAGES) if (stages.includes(s)) out.stage[s]++
     if (stages.includes('reuploaded')) out.reuploaded++
+    if (stages.includes(UPLOADED_UNPAID)) out.uploadedUnpaid++
     const st = stages.find((s) => (FOLLOW_STAGES as readonly string[]).includes(s))
     if (!st) continue
     const fus = arr(r.tags.fus)
@@ -60,9 +66,18 @@ export function structuralMismatches(rows: CheckRow[]): Mismatch[] {
   const live = rows.filter(inChips)
   const c = countsFromRows(rows)
   // Exactly one stage each.
-  const wrongStage = live.filter((r) => arr(r.tags.stages).filter((s) => (PIPE_STAGES as readonly string[]).includes(s)).length !== 1).length
+  const wrongStage = live.filter((r) => arr(r.tags.stages).filter((s) => (STAGE_PARTITION as readonly string[]).includes(s)).length !== 1).length
   if (wrongStage) out.push({ check: 'tutors not in exactly one stage', expected: 0, got: wrongStage })
-  const sumStages = PIPE_STAGES.reduce((n, s) => n + c.stage[s], 0)
+  const sumStages = STAGE_PARTITION.reduce((n, s) => n + c.stage[s], 0)
+  // PR-37: the two overlays sit on the right side of the fee, and match the cards.
+  const waitingUnpaid = live.filter((r) => arr(r.tags.stages).includes('waiting') && !arr(r.tags.stages).includes('paid')).length
+  if (waitingUnpaid) out.push({ check: 'Waiting for approval holds an unpaid tutor', expected: 0, got: waitingUnpaid })
+  const uploadedPaid = live.filter((r) => arr(r.tags.stages).includes(UPLOADED_UNPAID) && arr(r.tags.stages).includes('paid')).length
+  if (uploadedPaid) out.push({ check: 'Uploaded, not paid holds a paid tutor', expected: 0, got: uploadedPaid })
+  const ready = docsWaitingFromRows(rows)
+  if (ready !== c.stage.waiting) out.push({ check: 'Waiting for approval chip = cards ready for review', expected: ready, got: c.stage.waiting })
+  const unpaidUp = live.filter((r) => !!r.card && cardUploadedNotPaid(r.card)).length
+  if (unpaidUp !== c.uploadedUnpaid) out.push({ check: 'Uploaded, not paid chip = cards', expected: unpaidUp, got: c.uploadedUnpaid })
   if (sumStages !== c.all) out.push({ check: 'stages add up to All', expected: c.all, got: sumStages })
   for (const st of FOLLOW_STAGES) {
     const inStage = live.filter((r) => arr(r.tags.stages).includes(st))
@@ -91,6 +106,12 @@ export function feePendingFromRows(rows: CheckRow[]): number {
 /** Overview "Approved today, not contacted" (PR-07): the Approved today chip, from the cards. */
 export function approvedTodayFromRows(rows: CheckRow[], nowMs: number = Date.now()): number {
   return rows.filter((r) => inChips(r) && !!r.card && approvedTodayDue(r.card, nowMs)).length
+}
+
+/** PR-37: tutors with a document to approve (paid only), from the cards — the
+ *  tutor half of the People badge and of the Overview "Documents to approve". */
+export function docsWaitingFromRows(rows: CheckRow[]): number {
+  return rows.filter((r) => inChips(r) && !!r.card && cardReadyForReview(r.card)).length
 }
 
 /** Overview "Rejected, not informed", from the cards. */

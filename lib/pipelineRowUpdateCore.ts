@@ -10,9 +10,7 @@
 //
 // Pure: no I/O. lib/tutorPipeline.ts does the reads and writes.
 
-import { docsReadyForReview, type DocState, type PipeDocs } from '@/lib/tutorPipelineCore'
-import { DEFAULT_SPLIT, type OnboardingSplit } from '@/lib/onboardingSettingsCore'
-import { approvedTodayDue, feePendingDue, pipeSortAt, pipeTags, type PipeCard } from '@/lib/tutorPipelineCardCore'
+import { approvedTodayDue, cardReadyForReview, feePendingDue, pipeSortAt, pipeTags, type PipeCard } from '@/lib/tutorPipelineCardCore'
 import type { BadgesPayload } from '@/lib/adminSummaryCore'
 
 export type StoredPeopleRow = { tags: Record<string, unknown>; row: Record<string, unknown> & { pipe?: PipeCard } }
@@ -28,28 +26,9 @@ export function peopleRowFor(prev: StoredPeopleRow, next: PipeCard, nowMs: numbe
   }
 }
 
-/** The document states read back from a card (CNIC and photo exactly; the
- *  selfie only matters when it is waiting). */
-export function docsFromCard(p: PipeCard): PipeDocs {
-  const state = (name: string, required: boolean): DocState => {
-    if ((p.pending ?? []).includes(name)) return 'waiting'
-    if (required && p.missing.includes(name)) return 'none'
-    if (required && p.rejected.some((r) => r.name === name)) return 'rejected'
-    return required ? 'approved' : 'none'
-  }
-  return { cnic: state('CNIC', true), photo: state('Profile photo', true), selfie: state('Selfie', false) }
-}
-
-/** A card was built with the Owner's settings already applied: its CNIC reads
- *  back as 'none' only when "CNIC" is one of its Before-fee steps missing
- *  (lib/tutorPipelineCore beforeFeeDocsMissing), so read back it is judged as
- *  Before fee — the same answer the live rule gave when the card was built. */
-const AS_BUILT: OnboardingSplit = { ...DEFAULT_SPLIT, cnic_photos: 'before' }
-
-/** Counted in the People "documents waiting" badge. */
-export function cardReadyForReview(p: PipeCard): boolean {
-  return docsReadyForReview(docsFromCard(p), AS_BUILT, p.completion ?? 0)
-}
+// PR-37: the card's document rules live in lib/tutorPipelineCardCore (the
+// stored tags use them too); re-exported for the older importers.
+export { docsFromCard, cardReadyForReview } from '@/lib/tutorPipelineCardCore'
 
 export type BadgeDelta = { pipelineDue: number; peopleWaiting: number; rejectedUninformed?: number; approvedToday?: number }
 

@@ -135,16 +135,18 @@ const st = (cnic: DocState, photo: DocState, completion = 90, feePaid = false) =
 test('C: Documents missing = no CNIC only; Waiting whatever the completion', () => {
   assert.equal(st('none', 'approved'), 'missing')
   assert.equal(st('none', 'none'), 'missing')
-  assert.equal(st('waiting', 'none'), 'waiting', 'no photo needed')
-  assert.equal(st('waiting', 'none', 40), 'waiting', 'the under-80% case (the 14) goes to Waiting')
-  assert.equal(st('waiting', 'waiting', 10), 'waiting')
+  // PR-37: an unpaid tutor's waiting CNIC is reviewed after payment — they are
+  // Approved, fee pending (and under "Uploaded, not paid"), never Waiting.
+  assert.equal(st('waiting', 'none'), 'approved', 'no photo needed')
+  assert.equal(st('waiting', 'none', 40), 'approved', 'the completion never decides')
+  assert.equal(st('waiting', 'waiting', 10), 'approved')
   assert.equal(st('approved', 'none'), 'approved', 'CNIC approved, no photo → Approved, fee pending (the 7)')
   assert.equal(st('approved', 'waiting'), 'approved', 'PR-25: a photo waiting beside an approved CNIC is Approved, fee pending')
   assert.equal(st('rejected', 'none'), 'rejected')
   assert.equal(st('approved', 'rejected'), 'rejected')
   assert.equal(st('none', 'none', 0, true), 'paid')
   assert.deepEqual(missingDocs({ cnic: 'approved', photo: 'none', selfie: 'none' }), [], 'the photo is never "missing"')
-  assert.equal(docsReadyForReview({ cnic: 'waiting', photo: 'none', selfie: 'none' }, CB, 20), true)
+  assert.equal(docsReadyForReview({ cnic: 'waiting', photo: 'none', selfie: 'none' }, CB, true), true)
   assert.equal(profilePctTag(79), 'Profile 79%')
   assert.equal(profilePctTag(80), null)
   assert.equal(photoMissing({ cnic: 'approved', photo: 'none', selfie: 'none' }), true)

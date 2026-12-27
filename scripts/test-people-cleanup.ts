@@ -85,30 +85,33 @@ test('Waiting for approval: CNIC uploaded, nothing rejected, one pending — wha
   assert.equal(WAITING_MIN_COMPLETION, 80) // now only the "Profile X%" tag
   const f = { cnic: 'waiting', photo: 'approved', selfie: 'waiting', feePaid: false } as const
   // PR-23: the 80% gate is gone.
-  assert.equal(pipelineStage({ ...f, completion: 80 }), 'waiting')
-  assert.equal(pipelineStage({ ...f, completion: 79 }), 'waiting')
-  assert.equal(docsReadyForReview(f, CB, 80), true)
-  assert.equal(docsReadyForReview(f, CB, 79), true)
+  // PR-37: an unpaid tutor's waiting upload is reviewed after payment — they
+  // fall to Approved, fee pending, and only a PAID tutor's upload is ready.
+  assert.equal(pipelineStage({ ...f, completion: 80 }), 'approved')
+  assert.equal(pipelineStage({ ...f, completion: 79 }), 'approved')
+  assert.equal(docsReadyForReview(f, CB, true), true)
+  assert.equal(docsReadyForReview(f, CB, false), false)
   // No photo is fine (PR-23); no CNIC → Documents missing.
-  assert.equal(pipelineStage({ cnic: 'waiting', photo: 'none', selfie: 'approved', feePaid: false, completion: 100 }), 'waiting')
+  assert.equal(pipelineStage({ cnic: 'waiting', photo: 'none', selfie: 'approved', feePaid: false, completion: 100 }), 'approved')
   assert.equal(pipelineStage({ cnic: 'none', photo: 'waiting', selfie: 'approved', feePaid: false, completion: 100 }), 'missing')
   // No selfie is fine (owner, 12 Nov 2026).
-  assert.equal(pipelineStage({ cnic: 'waiting', photo: 'waiting', selfie: 'none', feePaid: false, completion: 100 }), 'waiting')
+  assert.equal(pipelineStage({ cnic: 'waiting', photo: 'waiting', selfie: 'none', feePaid: false, completion: 100 }), 'approved')
   // Nothing pending → not waiting.
-  assert.equal(docsReadyForReview({ cnic: 'approved', photo: 'approved', selfie: 'approved' }, CB, 100), false)
+  assert.equal(docsReadyForReview({ cnic: 'approved', photo: 'approved', selfie: 'approved' }, CB, true), false)
   // A rejected one → Rejected, never Waiting.
   assert.equal(pipelineStage({ cnic: 'waiting', photo: 'rejected', selfie: 'waiting', feePaid: false, completion: 100 }), 'rejected')
 })
 
-test('an under-80% tutor with a pending CNIC is in Waiting; the status line names the pending document(s)', () => {
+test('PR-37: an unpaid tutor with a pending upload is Approved, fee pending; the status line names it "reviewed after payment"', () => {
   const c = card({ cnic: 'waiting', photo: 'approved', selfie: 'none', completion: 64 })
-  assert.equal(c.stage, 'waiting')
-  assert.equal(pipeStatusLine(c), 'Waiting approval: CNIC · Profile 64%')
+  assert.equal(c.stage, 'approved')
+  assert.equal(pipeStatusLine(c), 'CNIC uploaded · reviewed after payment · fee pending · Profile 64%')
   const low = card({ cnic: 'waiting', photo: 'waiting', selfie: 'approved', completion: 79 })
-  assert.equal(low.stage, 'waiting')
-  assert.equal(pipeStatusLine(low), 'Waiting approval: CNIC, Profile photo · Profile 79%')
+  assert.equal(low.stage, 'approved')
+  assert.equal(pipeStatusLine(low), 'CNIC, Profile photo uploaded · reviewed after payment · fee pending · Profile 79%')
   assert.equal(pipeStatusLine(card({ cnic: 'none', selfie: 'none', completion: 64 })), 'Missing: CNIC number · Profile 64%', 'never "Selfie" missing (PR-35 defaults)')
-  assert.equal(pipeStatusLine(card({ cnic: 'waiting', completion: 85 })), 'Waiting approval: CNIC · Profile 85%')
+  // A paid tutor with a pending upload: Fee paid, the upload named.
+  assert.equal(pipeStatusLine(card({ cnic: 'waiting', completion: 85, feePaid: true })), 'Fee paid · CNIC waiting approval · Profile 85%')
   assert.equal(pipeStatusLine(card({ completion: 95 })), 'Documents approved · fee pending · Profile 95%')
   // PR-25: the CNIC decides the summary; a waiting CNIC still reads waiting
   // (staff open Review), and a waiting upload beside an approved CNIC is counted.
@@ -129,7 +132,7 @@ test('every tutor stays in exactly one stage, for every combination and completi
             const line = pipeStatusLine(card({ cnic, photo, selfie, feePaid, completion }))
             if (stage === 'waiting') assert.match(line, /^Waiting approval: /)
             if (stage === 'rejected') assert.match(line, /^Rejected: /)
-            if (stage === 'approved') assert.match(line, /^Documents approved/)
+            if (stage === 'approved') assert.match(line, /^(Documents approved|.+ uploaded · reviewed after payment)/)
             if (stage === 'paid') assert.match(line, /^Fee paid/)
             n++
           }
@@ -137,15 +140,17 @@ test('every tutor stays in exactly one stage, for every combination and completi
 })
 
 test('the Overview row and the People badge use the same ready-for-review rule', () => {
-  assert.equal(readyForReviewFrom(docs('waiting', 'approved', 'approved'), 80, CB), true)
+  assert.equal(readyForReviewFrom(docs('waiting', 'approved', 'approved'), 80, CB, true), true)
   // PR-23: the completion and a missing photo no longer hold a review back.
-  assert.equal(readyForReviewFrom(docs('waiting', 'approved', 'approved'), 79, CB), true)
-  assert.equal(readyForReviewFrom(docs('waiting', 'none', 'approved'), 100, CB), true)
-  assert.equal(readyForReviewFrom(docs('none', 'waiting', 'approved'), 100, CB), false)
+  assert.equal(readyForReviewFrom(docs('waiting', 'approved', 'approved'), 79, CB, true), true)
+  assert.equal(readyForReviewFrom(docs('waiting', 'none', 'approved'), 100, CB, true), true)
+  assert.equal(readyForReviewFrom(docs('none', 'waiting', 'approved'), 100, CB, true), false)
+  // PR-37: paid tutors only.
+  assert.equal(readyForReviewFrom(docs('waiting', 'approved', 'approved'), 80, CB, false), false)
   const ov = read('lib/overviewItems.ts')
-  assert.ok(ov.includes("filter((p) => readyForReviewFrom(docs.get(p.id), p.completion, split))"))
-  assert.ok(read('lib/adminSummary.ts').includes('readyForReviewFrom(docs.get(t.id), t.completion, split)'))
-  assert.ok(read('lib/peopleDirectory.ts').includes('readyForReviewFrom(docs.get(t.id), t.completion, split)'))
+  assert.ok(ov.includes("filter((p) => readyForReviewFrom(docs.get(p.id), p.completion, split, !!p.feePaidAt))"))
+  assert.ok(read('lib/adminSummary.ts').includes('readyForReviewFrom(docs.get(t.id), t.completion, split, !!t.feePaidAt)'))
+  assert.ok(read('lib/peopleDirectory.ts').includes('readyForReviewFrom(docs.get(t.id), t.completion, split, !!t.feePaidAt)'))
 })
 
 // ------------------------------------------------------ 2. cleaner cards ---

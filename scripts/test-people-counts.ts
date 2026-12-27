@@ -27,6 +27,8 @@ import {
   FU_TRIED,
   followState,
   PIPE_STAGES,
+  STAGE_PARTITION,
+  UPLOADED_UNPAID,
   type DocState,
   type PipeContact,
 } from '../lib/tutorPipelineCore'
@@ -87,7 +89,7 @@ function directory(now = T0): CheckRow[] {
   const rows: CheckRow[] = []
   rows.push(row(card({ d: docs('none', 'none'), now })))
   rows.push(row(card({ d: docs('none', 'approved'), contacts: [c(now - DAY, 'whatsapp', 'missing')], now })))
-  rows.push(row(card({ d: docs('waiting', 'approved'), now })))
+  rows.push(row(card({ d: docs('waiting', 'approved'), paid: true, now }))) // PR-37: paid, a document to approve
   rows.push(row(card({ d: docs('rejected', 'approved'), now })))
   rows.push(row(card({ d: docs('rejected', 'approved', { statuses: { cnic: cs('waiting', 'blurry'), profilePic: cs('approved'), selfie: cs('none') } }), now })))
   rows.push(row(card({ now }))) // approved, never contacted
@@ -111,14 +113,19 @@ test('stages add up to All; follow-up chips add up to their stage; Tried ⊆ Not
   assert.deepEqual(structuralMismatches(rows), [])
   const k = countsFromRows(rows)
   assert.equal(k.all, 13, 'NI, test and deleted are not in All')
-  assert.equal(PIPE_STAGES.reduce((n, s) => n + k.stage[s], 0), k.all)
+  // PR-37: the four partition stages add up to All; Waiting for approval is
+  // the paid overlay, Uploaded, not paid the unpaid one (the unpaid re-upload).
+  assert.equal(STAGE_PARTITION.reduce((n, s) => n + k.stage[s], 0), k.all)
+  assert.equal(k.stage.waiting, 1, 'the paid tutor with a CNIC waiting')
+  assert.equal(k.uploadedUnpaid, 1, 'the unpaid re-upload')
+  assert.ok(!PIPE_STAGES.includes(UPLOADED_UNPAID as never))
   for (const st of FOLLOW_STAGES) assert.equal(FU_BUCKETS.reduce((n, b) => n + k.fu[st][b], 0), k.stage[st], st)
   assert.equal(k.fu.approved[FU_TRIED], 1, 'only the tried-and-due tutor')
   assert.ok(k.fu.approved[FU_TRIED] <= k.fu.approved.not)
   assert.equal(k.reuploaded, 1)
   assert.deepEqual(
     { not: k.fu.approved.not, f1: k.fu.approved.f1, f2: k.fu.approved.f2, f3: k.fu.approved.f3 },
-    { not: 3, f1: 2, f2: 1, f3: 1 },
+    { not: 4, f1: 2, f2: 1, f3: 1 }, // PR-37: + the unpaid re-upload (Approved, fee pending)
   )
   // The badge's fee-pending part IS the Approved · Not followed up chip (no-mobile included).
   assert.equal(feePendingFromRows(rows), k.fu.approved.not)

@@ -17,8 +17,8 @@
 import { createClient } from '@supabase/supabase-js'
 
 import { peopleListQuery } from '../lib/peopleListQuery'
-import { FOLLOW_STAGES, FU_APPROVED_TODAY, FU_BUCKETS, FU_TRIED, PIPE_STAGES, REUPLOADED } from '../lib/tutorPipelineCore'
-import { approvedTodayFromRows, compare, countsFromRows, feePendingFromRows, rejectedUninformedFromRows, structuralMismatches, type CheckRow, type Mismatch } from '../lib/peopleCountsCheckCore'
+import { FOLLOW_STAGES, FU_APPROVED_TODAY, FU_BUCKETS, FU_TRIED, PIPE_STAGES, REUPLOADED, STAGE_PARTITION, UPLOADED_UNPAID } from '../lib/tutorPipelineCore'
+import { approvedTodayFromRows, compare, docsWaitingFromRows, countsFromRows, feePendingFromRows, rejectedUninformedFromRows, structuralMismatches, type CheckRow, type Mismatch } from '../lib/peopleCountsCheckCore'
 import type { PipeCard } from '../lib/tutorPipelineCardCore'
 
 const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
@@ -79,7 +79,7 @@ async function main() {
   console.log(`\nAll: ${all.total} (cards ${all.cards})`)
   mism.push(...compare([['All: count = cards', all.total, all.cards], ['All: count = stored rows', expect.all, all.total]]))
   let sum = 0
-  for (const s of [...PIPE_STAGES, REUPLOADED]) {
+  for (const s of [...PIPE_STAGES, REUPLOADED, UPLOADED_UNPAID]) {
     const c = await chip({ stage: s })
     const shown = stageCounts[s] ?? 0
     // A followed-up stage opens on its Not followed up chip; its count is checked
@@ -87,7 +87,9 @@ async function main() {
     const followed = (FOLLOW_STAGES as readonly string[]).includes(s)
     console.log(`  ${s.padEnd(10)} chip ${shown}${followed ? '' : ` · list ${c.total} · cards ${c.cards}`}`)
     if (!followed) mism.push(...compare([[`${s}: chip = list`, shown, c.total], [`${s}: list = cards`, c.total, c.cards]]))
-    if (s !== REUPLOADED) sum += shown
+    // PR-37: only the four partition stages add up to All ('waiting' and
+    // "Uploaded, not paid" are overlays, like Re-uploaded).
+    if ((STAGE_PARTITION as readonly string[]).includes(s)) sum += shown
   }
   mism.push(...compare([['stages add up to All (chips)', all.total, sum]]))
 
@@ -131,6 +133,15 @@ async function main() {
   const feePending = feePendingFromRows(rows)
   const rejUninf = rejectedUninformedFromRows(rows)
   const approvedToday = approvedTodayFromRows(rows)
+  // PR-37: the badge's documents part, the Overview "Documents to approve" and
+  // the Waiting for approval chip are one rule (paid tutors only) — tutors part.
+  const waitingChip = await (async () => {
+    const r = await chip({ stage: 'waiting' })
+    return { chip: stageCounts.waiting ?? 0, list: r.total }
+  })()
+  const tutorsReady = docsWaitingFromRows(rows)
+  console.log(`\nDocuments to approve (tutors, paid only): chip ${waitingChip.chip} · cards ${tutorsReady}`)
+  mism.push(...compare([['Waiting for approval chip = paid cards ready for review', tutorsReady, waitingChip.chip]]))
   console.log(`\nBadge: documents waiting ${badges.peopleWaiting} + fee pending · due ${badges.pipelineDue} = ${(badges.peopleWaiting ?? 0) + (badges.pipelineDue ?? 0)}`)
   console.log(`Approved today (chip ${fuOf[`approved/${FU_APPROVED_TODAY}`] ?? 0} · cards ${approvedToday} · Overview ${ov['todo-approved-today']?.count ?? 0})`)
   console.log(`Overview: fee pending ${ov['todo-fee-pending']?.count ?? 0} · rejected not informed ${ov['todo-rejected-uninformed']?.count ?? 0} · documents to approve ${ov['todo-docs']?.count ?? 0}`)

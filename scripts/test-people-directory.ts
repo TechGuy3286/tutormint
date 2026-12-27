@@ -211,7 +211,7 @@ test('the Verification group is gone; People carries the waiting badge', () => {
   // same loader and the same Waiting rule.
   const loader = read('lib/peopleDirectory.ts')
   // The ready-for-review rule (owner, 9 Nov 2026).
-  assert.ok(loader.includes("tutors.map((t) => (readyForReviewFrom(docs.get(t.id), t.completion, split) ? 'waiting' : null))"))
+  assert.ok(loader.includes("tutors.map((t) => (readyForReviewFrom(docs.get(t.id), t.completion, split, !!t.feePaidAt) ? 'waiting' : null))"))
   assert.ok(loader.includes("parents.map((p) => p.parent?.verification ?? 'none')"))
 })
 

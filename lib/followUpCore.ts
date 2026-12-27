@@ -29,7 +29,8 @@ const DAY = 86_400_000
 export const STUCK_TEMPLATE_KEY = 'profile_completion_nudge'
 
 export type FollowUpChannel = 'whatsapp' | 'call' | 'email' | 'claim'
-export type FollowUpSource = 'stuck' | 'unpaid' | 'abandoned' | 'documents' | 'status_image' | 'parents' | 'social_links' | 'welcome'
+/** PR-37: 'tuition_match' = "WhatsApp tutor" in an open tuition's Matching tutors box. */
+export type FollowUpSource = 'stuck' | 'unpaid' | 'abandoned' | 'documents' | 'status_image' | 'parents' | 'social_links' | 'welcome' | 'tuition_match'
 
 export type FollowUpRecord = {
   id: string

@@ -26,6 +26,8 @@ import {
   REUPLOADED,
   PAID_UNVERIFIED,
   PAID_UNVERIFIED_LABEL,
+  UPLOADED_UNPAID,
+  UPLOADED_UNPAID_LABEL,
   STAGE_LABEL,
   tutorStageFromAddress,
 } from '@/lib/tutorPipelineCore'
@@ -87,6 +89,8 @@ export function peopleListQuery(
             ...PIPE_STAGES.map((s) => ({ key: s, label: STAGE_LABEL[s], hint: CHIP_HINT[s] })),
             { key: REUPLOADED, label: REUPLOADED_LABEL, hint: CHIP_HINT.reuploaded },
             { key: PAID_UNVERIFIED, label: PAID_UNVERIFIED_LABEL, hint: CHIP_HINT.paidUnverified },
+            // PR-37: low priority, last — unpaid uploads, reviewed after payment.
+            { key: UPLOADED_UNPAID, label: UPLOADED_UNPAID_LABEL, hint: CHIP_HINT.uploadedUnpaid },
           ],
         },
         // People → Paid (owner, 10 Nov 2026): All paid · Verified · Premium · Featured.

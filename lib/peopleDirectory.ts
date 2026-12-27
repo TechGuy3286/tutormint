@@ -352,7 +352,7 @@ export async function peopleWaitingCount(): Promise<number> {
   const tutors = inTab(d.people, 'tutor', false)
   const parents = inTab(d.people, 'parent', false)
   return waitingBadge(
-    tutors.map((t) => (readyForReviewFrom(docs.get(t.id), t.completion, split) ? 'waiting' : null)),
+    tutors.map((t) => (readyForReviewFrom(docs.get(t.id), t.completion, split, !!t.feePaidAt) ? 'waiting' : null)),
     parents.map((p) => p.parent?.verification ?? 'none'),
   )
 }

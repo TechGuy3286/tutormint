@@ -142,23 +142,24 @@ test('unpaid tutors: stages follow the Before-fee steps they still need', () => 
   assert.equal(status(S(N, N, N), AFTER, true), 'Approved, fee pending', 'CNIC photos After fee — the fee is next')
   assert.equal(status(S(N, N, N), AFTER, false), 'Pending: fee not paid · CNIC number missing')
   assert.equal(status(S(N, N, N), BEFORE, true), 'Pending: fee not paid · CNIC missing')
-  assert.equal(status(S(W, N, N), BEFORE, true), 'Pending: fee not paid · documents waiting')
+  // PR-37: an unpaid tutor's waiting CNIC is reviewed after payment — the fee is next.
+  assert.equal(status(S(W, N, N), BEFORE, true), 'Approved, fee pending')
   assert.equal(status(S(R, N, N), AFTER, true), 'Pending: fee not paid · documents rejected')
 })
 
 test('Documents to approve / People badge: the live and the stored card agree under both settings', () => {
   const states: DocState[] = ['approved', 'waiting', 'rejected', 'none']
   const st = (d: DocState): CardDocState => (d === 'approved' ? A : d === 'waiting' ? W : d === 'rejected' ? R : N)
-  for (const split of [AFTER, BEFORE]) for (const c of states) for (const p of states) for (const s of states) {
+  for (const feePaid of [false, true]) for (const split of [AFTER, BEFORE]) for (const c of states) for (const p of states) for (const s of states) {
     const docs = card(S(st(c), st(p), st(s)))
-    const live = readyForReviewFrom(docs, 90, split)
-    const stored = cardReadyForReview(pipeCardFrom({ name: 'X', feePaid: false, completion: 90, docs, contacts: [], notInterested: false, paused: false, lastActiveAt: null, support: null, nowMs: Date.now(), split, cnicNumber: true }))
-    assert.equal(stored, live, JSON.stringify({ split: split.cnic_photos, c, p, s }))
+    const live = readyForReviewFrom(docs, 90, split, feePaid)
+    const stored = cardReadyForReview(pipeCardFrom({ name: 'X', feePaid, completion: 90, docs, contacts: [], notInterested: false, paused: false, lastActiveAt: null, support: null, nowMs: Date.now(), split, cnicNumber: true }))
+    assert.equal(stored, live, JSON.stringify({ feePaid, split: split.cnic_photos, c, p, s }))
   }
   // After fee: a photo waiting with no CNIC photos is a document to approve.
-  assert.equal(docsReadyForReview({ cnic: 'none', photo: 'waiting', selfie: 'none' }, AFTER), true)
-  assert.equal(docsReadyForReview({ cnic: 'none', photo: 'waiting', selfie: 'none' }, BEFORE), false)
-  assert.equal(docsReadyForReview({ cnic: 'none', photo: 'none', selfie: 'none' }, AFTER), false)
+  assert.equal(docsReadyForReview({ cnic: 'none', photo: 'waiting', selfie: 'none' }, AFTER, true), true)
+  assert.equal(docsReadyForReview({ cnic: 'none', photo: 'waiting', selfie: 'none' }, BEFORE, true), false)
+  assert.equal(docsReadyForReview({ cnic: 'none', photo: 'none', selfie: 'none' }, AFTER, true), false)
 })
 
 test('follow-up and WhatsApp queues: "documents done" follows the settings', () => {

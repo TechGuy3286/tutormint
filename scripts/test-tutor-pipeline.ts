@@ -84,16 +84,18 @@ test('every tutor lands in exactly one stage, with the right precedence', () => 
           // The selfie is optional (owner, 12 Nov 2026): only CNIC + photo decide.
           void selfie
           const all = [cnic, photo]
-          // PR-25 precedence: Paid → Rejected → Missing (no CNIC) → Waiting (the CNIC pending) → Approved.
+          // PR-37 precedence: Paid → Rejected → Missing (no CNIC) → Approved (a
+          // pending upload is reviewed after payment — never a Waiting stage).
           if (feePaid) assert.equal(s, 'paid')
           else if (all.includes('rejected')) assert.equal(s, 'rejected')
           else if (cnic === 'none') assert.equal(s, 'missing')
-          else if (cnic === 'waiting') assert.equal(s, 'waiting')
           else assert.equal(s, 'approved')
         }
   // 2 × 4³ combinations, each counted once.
   assert.equal(Object.values(seen).reduce((a, b) => a + b, 0), 128)
-  for (const s of PIPE_STAGES) assert.ok(seen[s] > 0, s)
+  // PR-37: 'waiting' is an overlay chip now (paid tutors with documents to review).
+  for (const s of PIPE_STAGES) if (s !== 'waiting') assert.ok(seen[s] > 0, s)
+  assert.equal(seen.waiting ?? 0, 0, 'PR-37: never a stage')
   // PR-25: CNIC approved + fee not paid = Approved, fee pending, whatever the
   // photo/selfie (missing or a photo still waiting); fee paid = Paid (Verified).
   for (const photo of ['none', 'waiting', 'approved'] as const)
@@ -101,9 +103,10 @@ test('every tutor lands in exactly one stage, with the right precedence', () => 
       assert.equal(pipelineStage({ cnic: 'approved', photo, selfie, feePaid: false, completion: 40 }), 'approved', `photo ${photo}`)
       assert.equal(pipelineStage({ cnic: 'approved', photo, selfie, feePaid: true, completion: 40 }), 'paid')
     }
-  // PR-23: the photo is optional — a pending CNIC with no photo is Waiting.
-  assert.equal(pipelineStage({ cnic: 'waiting', photo: 'none', selfie: 'approved', feePaid: false, completion: 90 }), 'waiting')
-  assert.equal(pipelineStage({ cnic: 'waiting', photo: 'approved', selfie: 'none', feePaid: false, completion: 90 }), 'waiting', 'no selfie needed')
+  // PR-37: a pending CNIC (no photo, no selfie needed) of an unpaid tutor is
+  // reviewed after payment — Approved, fee pending.
+  assert.equal(pipelineStage({ cnic: 'waiting', photo: 'none', selfie: 'approved', feePaid: false, completion: 90 }), 'approved')
+  assert.equal(pipelineStage({ cnic: 'waiting', photo: 'approved', selfie: 'none', feePaid: false, completion: 90 }), 'approved', 'no selfie needed')
   // The card says what is missing / rejected.
   const m = card({ cnic: 'none', selfie: 'none' })
   // PR-35 defaults: the CNIC number is Before fee, the CNIC photos After fee.
@@ -191,12 +194,16 @@ test('paying or Not interested stops the sequence', () => {
   const ni = card({ contacts, ni: true, now: T0 })
   assert.ok(!followUpDue(ni))
   assert.equal(pipeTags(ni).ni, true)
-  // Waiting for approval is a staff action, never a follow-up.
-  const w = card({ cnic: 'waiting' })
-  assert.equal(w.stage, 'waiting')
+  // PR-37: a paid tutor's upload waiting is a staff action (the Waiting for
+  // approval chip), never a follow-up; an unpaid one's is reviewed after payment
+  // and the tutor is followed up to pay (Approved, fee pending).
+  const w = card({ cnic: 'waiting', feePaid: true })
+  assert.equal(w.stage, 'paid')
+  assert.ok(pipeTags(w).stages.includes('waiting'))
+  assert.ok(!followUpDue(w))
+  assert.equal(card({ cnic: 'waiting' }).stage, 'approved')
   // A later selfie waiting for review does not move an approved tutor back.
   assert.equal(card({ selfie: 'waiting' }).stage, 'approved')
-  assert.ok(!followUpDue(w))
   // The badge counts documents waiting plus Approved fee pending due (owner, 9 Nov
   // 2026: parents' follow-ups are no longer in it).
   const b = { reports: 0, receipts: 0, peopleWaiting: 3, pipelineDue: 5, parentOverdue: 2, appsOverdue: { total: 0, byOwner: {} }, paidRed: { total: 0, byOwner: {} } }

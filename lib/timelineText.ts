@@ -12,6 +12,12 @@
 
 export type TimelineMeta = Record<string, unknown>
 
+/** PR-37: "Sent a matching tuition on WhatsApp (TM-4023)". */
+export function matchingTuitionSentence(ref: unknown): string {
+  const r = typeof ref === 'string' && /^TM-\d+$/.test(ref) ? ref : null
+  return `Sent a matching tuition on WhatsApp${r ? ` (${r})` : ''}`
+}
+
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const list = (v: unknown): string[] =>
@@ -253,6 +259,8 @@ export function timelineSentence(event: string, meta: TimelineMeta = {}): string
     case 'cv_accent_changed':
       return 'Changed their CV colour'
     case 'follow_up_sent': {
+      // PR-37: a matching tuition sent from the admin tuition page.
+      if (meta.source === 'tuition_match') return matchingTuitionSentence(meta.ref)
       // The shared follow-up record (owner, 9 Oct 2026).
       const ch = meta.channel === 'whatsapp' ? 'on WhatsApp' : meta.channel === 'email' ? 'by email' : 'by call'
       // The template's code name is not shown (owner, 20 Oct 2026).
