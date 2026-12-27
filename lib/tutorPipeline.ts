@@ -242,7 +242,7 @@ export async function loadOnePipeCard(memberId: string): Promise<PipeCard | null
   const [{ data: p }, { data: tp }, docs, contacts, ni, support, tried, split, state] = await Promise.all([
     admin.from('profiles').select('role, full_name, profile_completion, phone_number, phone_verified_at, created_at, is_suspended, is_banned, paused_by_user_at, cnic_number').eq('id', memberId).maybeSingle(),
     admin.from('tutor_profiles').select('verified_fee_paid_at').eq('id', memberId).maybeSingle(),
-    loadTutorDocSummaries([memberId]),
+    loadOnboardingSplit().then((s) => loadTutorDocSummaries([memberId], s)),
     loadPipeContacts([memberId]),
     admin.from('follow_up_dismissals').select('id').eq('member_id', memberId).is('undone_at', null).limit(1),
     loadSupportWhatsApp(),

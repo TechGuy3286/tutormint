@@ -313,6 +313,7 @@
     "test:pr33": "tsx --conditions=react-server --test scripts/test-pr33.ts",
     "test:pr34": "tsx --conditions=react-server --test scripts/test-pr34.ts",
     "test:pr35": "tsx --test scripts/test-pr35.ts",
+    "test:pr36": "tsx --test scripts/test-pr36.ts",
     "check:onboarding": "tsx scripts/check-onboarding.ts",
     "test:ledgerpdf": "tsx --test scripts/test-ledger-pdf.mts"
   },

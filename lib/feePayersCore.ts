@@ -10,6 +10,7 @@
 // Pakistan time; "the last 7 days" is the last 7 × 24 hours.
 
 import type { TutorDocs } from './badgeRule'
+import type { OnboardingSplit } from './onboardingSettingsCore'
 
 export type FeePaymentRow = {
   userId: string | null
@@ -51,13 +52,19 @@ export function countFeePayers(rows: FeePaymentRow[], nowMs: number): { month: n
   return { month: month.size, week: week.size }
 }
 
-export type DocOverall = 'approved' | 'waiting' | 'rejected'
+export type DocOverall = 'approved' | 'waiting' | 'rejected' | 'not_needed'
 
 /** One word for a tutor's documents (PR-25: the CNIC decides — the photo and
  *  the selfie are optional): rejected if the CNIC or the photo is rejected,
- *  approved when the CNIC is, otherwise waiting. */
-export function docOverall(docs: TutorDocs): DocOverall {
+ *  approved when the CNIC is, otherwise waiting. PR-36: no CNIC photos while
+ *  the Owner set them to After fee → "not needed", unless an uploaded photo or
+ *  selfie waits (the lib/tutorDocSummaryCore tutorDocKind rule). */
+export function docOverall(docs: TutorDocs, split: OnboardingSplit): DocOverall {
   if (docs.cnic.rawStatus === 'rejected' || docs.photo.rawStatus === 'rejected') return 'rejected'
   if (docs.cnic.rawStatus === 'approved') return 'approved'
-  return 'waiting'
+  if (docs.cnic.present && docs.cnic.rawStatus !== 'none') return 'waiting'
+  if (split.cnic_photos === 'before') return 'waiting'
+  const waits = (d: TutorDocs['photo']) => d.present && (d.rawStatus === 'pending' || d.rawStatus === 'submitted')
+  if (waits(docs.photo) || waits(docs.selfie)) return 'waiting'
+  return docs.photo.rawStatus === 'approved' || docs.selfie.rawStatus === 'approved' ? 'approved' : 'not_needed'
 }

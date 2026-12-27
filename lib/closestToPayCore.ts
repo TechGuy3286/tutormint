@@ -20,6 +20,8 @@
 // Unit-tested by scripts/test-closest-to-pay.ts.
 
 import { siteLink } from '@/lib/waLinkCore'
+import type { OnboardingSplit } from '@/lib/onboardingSettingsCore'
+import { pipelineStage } from '@/lib/tutorPipelineCore'
 
 export const CLOSEST_STAGES = ['ready', 'main_approved', 'all_uploaded', 'main_uploaded'] as const
 export type ClosestStage = (typeof CLOSEST_STAGES)[number]
@@ -51,9 +53,13 @@ export type ClosestFacts = {
 
 const uploaded = (s: DocState) => s === 'approved' || s === 'waiting'
 
-/** The ONE stage this tutor is in, or null. */
-export function closestStage(f: ClosestFacts): ClosestStage | null {
+/** The ONE stage this tutor is in, or null. PR-36: `split` = the Owner's Tutor
+ *  onboarding settings (shipped code always passes them — check:onboarding):
+ *  with every Before-fee document step done (the People stage "Approved, fee
+ *  pending") the tutor is ready, CNIC photos or not. */
+export function closestStage(f: ClosestFacts, split?: OnboardingSplit, cnicNumber?: boolean): ClosestStage | null {
   if (f.feePaid) return null
+  if (split && pipelineStage({ cnic: f.cnic, photo: f.photo, selfie: f.selfie, feePaid: false, completion: 0, split, cnicNumber }) === 'approved') return 'ready'
   // PR-25: the CNIC decides (photo and selfie optional; a rejected photo
   // still blocks). 'main_approved' and 'main_uploaded' are no longer reached.
   const { cnic, photo } = f
@@ -71,11 +77,12 @@ const DOC_NAME = { cnic: 'CNIC', photo: 'Profile photo', selfie: 'Selfie' } as c
 
 /** One short line of what is missing: "Pay fee", "Selfie missing",
  *  "CNIC waiting approval", "Selfie rejected". */
-export function closestMissing(f: ClosestFacts): string {
+export function closestMissing(f: ClosestFacts, split?: OnboardingSplit): string {
   const parts: string[] = []
   for (const k of ['cnic', 'photo', 'selfie'] as const) {
     const s = f[k]
     if (s === 'none' && k !== 'cnic') continue // optional (PR-25: photo too)
+    if (s === 'none' && split?.cnic_photos === 'after') continue // PR-36: After fee
     if (s === 'none') parts.push(`${DOC_NAME[k]} missing`)
     else if (s === 'waiting') parts.push(`${DOC_NAME[k]} waiting approval`)
     else if (s === 'rejected') parts.push(`${DOC_NAME[k]} rejected`)

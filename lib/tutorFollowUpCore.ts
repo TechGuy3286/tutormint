@@ -30,6 +30,8 @@
 
 import type { FlowStepKey } from '@/lib/tutorFlow'
 import { siteLink } from '@/lib/waLinkCore'
+import type { OnboardingSplit } from '@/lib/onboardingSettingsCore'
+import { pipelineStage, type DocState as PipeDocState } from '@/lib/tutorPipelineCore'
 
 export const FOLLOW_UP_AGAIN_DAYS = 3
 const DAY = 86_400_000
@@ -348,19 +350,29 @@ export function paymentCheckOutcome(
  *  for the fee message — the approval still stands. */
 export function docFactsFrom(
   s: { cnic: DocLike; profilePic: DocLike; selfie: DocLike } | null | undefined,
+  split?: OnboardingSplit,
+  cnicNumber?: boolean,
 ): { docsApproved: boolean; rejected: RejectedDoc[] } {
   if (!s) return { docsApproved: false, rejected: [] }
+  // PR-36: with the Owner's settings (shipped code always passes them —
+  // check:onboarding), "documents done" is the People stage's rule: every
+  // Before-fee document step done, nothing waiting or rejected — CNIC photos
+  // or not while they are After fee.
+  const st = (d: DocLike): PipeDocState =>
+    d.status === 'approved' ? 'approved' : d.status === 'rejected' ? 'rejected' : d.status === 'pending' && d.hasUpload !== false ? 'waiting' : 'none'
+  const beforeFeeDocsDone =
+    !!split && pipelineStage({ cnic: st(s.cnic), photo: st(s.profilePic), selfie: st(s.selfie), feePaid: false, completion: 0, split, cnicNumber }) === 'approved'
   const items: [RejectedDoc['doc'], DocLike][] = [
     ['cnic', s.cnic],
     ['photo', s.profilePic],
   ]
   const ok = (d: DocLike) => d.status === 'approved' || (d.status === 'pending' && !!d.rereview)
   return {
-    docsApproved: ok(s.cnic) && s.profilePic.status !== 'rejected',
+    docsApproved: (ok(s.cnic) || beforeFeeDocsDone) && s.profilePic.status !== 'rejected',
     rejected: items.filter(([, d]) => d.status === 'rejected').map(([doc, d]) => ({ doc, reason: d.reason ?? null })),
   }
 }
-type DocLike = { status: string; reason?: string | null; rereview?: boolean }
+type DocLike = { status: string; reason?: string | null; rereview?: boolean; hasUpload?: boolean }
 
 /** The newest of the two contact records (a follow-up and a logged call). */
 export function latestContact(

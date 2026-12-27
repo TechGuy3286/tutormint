@@ -331,7 +331,9 @@ async function main() {
     // PR-25 (Owner-authorised): the Roman-Urdu answers say both are optional.
     assert.ok(!/profile photo aur selfie(?! ikhtiyari hain)/.test(all))
     assert.ok((all.match(/a selfie is optional|a profile photo and a selfie are optional/g) ?? []).length >= 3)
-    assert.ok((all.match(/selfie ikhtiyari hai/g) ?? []).length >= 2)
+    // PR-36: the Roman-Urdu Verified answer is now the Owner's exact two
+    // sentences (no photo/selfie line), so one other answer carries it.
+    assert.ok((all.match(/selfie ikhtiyari hai/g) ?? []).length >= 1)
   })
   await t('homepage tutor card: "Free profile"', () => {
     assert.deepEqual(HOME_CARDS[1].points, ['Get verified', 'Find tuitions near you', 'Free profile'])

@@ -18,6 +18,7 @@ import { inRunMemo, runMemo } from '@/lib/runMemo'
 import { TUTOR_SCOPES } from '@/lib/staffOutreachCore'
 import { loadFollowUpStates } from '@/lib/followUps'
 import { loadTutorDocSummaries } from '@/lib/tutorDocSummaries'
+import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 import { formatDate } from '@/lib/datetime'
 import { staffLabel } from '@/lib/followUpCore'
 import { firstNameOf, waLink, type TutorScope } from '@/lib/staffOutreachCore'
@@ -222,9 +223,10 @@ export const loadTutorFollowUps = cache(async (scope: TutorScope = 'recent'): Pr
 async function buildFollowRows(rows: UnpaidRow[], now: Date): Promise<TutorFollowRow[]> {
   if (rows.length === 0) return []
   const ids = rows.map((r) => r.id)
+  const split = await loadOnboardingSplit()
   const [states, docs, planBody, seen, contacts, fuTemplates, support] = await Promise.all([
     loadFollowUpStates(ids, now),
-    loadTutorDocSummaries(ids),
+    loadTutorDocSummaries(ids, split),
     planMessageBody(),
     lastSeenFor(ids),
     loadContacts(ids),
@@ -245,7 +247,7 @@ async function buildFollowRows(rows: UnpaidRow[], now: Date): Promise<TutorFollo
       feePaid: r.feePaid,
       completion: r.completion,
       stoppedStep: r.stoppedStep,
-      ...docFactsFrom(d?.statuses),
+      ...docFactsFrom(d?.statuses, split, d?.cnicNumber),
       startedPayment: r.startedPayment ? { planCode: r.startedPayment.planCode, startedAt: r.startedPayment.startedAt } : null,
       lastContactAt: contact?.at ?? null,
       docsWaiting: (d?.waitingCount ?? 0) > 0 && d?.kind === 'waiting',
@@ -311,11 +313,11 @@ async function buildFollowRows(rows: UnpaidRow[], now: Date): Promise<TutorFollo
       photo: docState(d?.statuses.profilePic),
       selfie: docState(d?.statuses.selfie),
     }
-    const stage = closestStage(cf)
+    const stage = closestStage(cf, split, d?.cnicNumber)
     out.push({
       ...r,
       closest: stage,
-      closestMissing: stage ? closestMissing(cf) : null,
+      closestMissing: stage ? closestMissing(cf, split) : null,
       closestWaHref: stage && r.msisdn ? waLink(r.msisdn, closestMessage(stage, cf, firstNameOf(r.name), support)) : null,
       closestTemplateKey: stage ? closestTemplateKey(stage) : null,
       lastContactAt: contact?.at ?? null,

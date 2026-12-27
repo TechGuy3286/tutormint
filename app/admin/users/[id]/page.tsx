@@ -41,7 +41,11 @@ import { withShareMessages } from '@/lib/profileShare'
 import { loadUnifiedTimeline } from '@/lib/memberTimeline'
 import { activitySummaryLine, parseTimelineGroup } from '@/lib/memberTimelineCore'
 import { loadActivitySummary } from '@/lib/adminActivity'
-import { docSummary } from '@/lib/tutorDocSummaryCore'
+import { adminNotVerifiedReason, adminTutorVerified, docSummary } from '@/lib/tutorDocSummaryCore'
+import { loadOnboardingSplit } from '@/lib/onboardingSettings'
+import { readBeforeFeeDone } from '@/lib/onboardingStateRead'
+import { pipeDocsOf } from '@/lib/tutorPipelineCardCore'
+import { missingDocs, pipelineStage } from '@/lib/tutorPipelineCore'
 import { documentsFact, emptySectionsLine, parentDocKind, tutorStatusFact, videoFact, type MemberBox } from '@/lib/memberPageCore'
 import { paymentLabel, paymentPlanName, type PaymentFacts } from '@/lib/paymentLabelCore'
 import { attemptsLine, groupPaymentLines } from '@/lib/paymentAttemptsCore'
@@ -267,7 +271,11 @@ export default async function AdminMemberPage({
     selfieId: string | null
     statuses: Awaited<ReturnType<typeof loadDocumentStatuses>>
     cnicNumberMasked: string | null
+    hasCnicNumber: boolean
   } | null = null
+  // PR-36: the Owner's Tutor onboarding settings — the Documents status, the
+  // Tutor status and the CNIC box follow them, like the public badge.
+  const split = isTutor ? await loadOnboardingSplit() : null
   // Approved-document locks (owner, 9 Oct 2026) for whichever card renders.
   const lockInfo: AdminLockInfo | null = isTutor || isParent ? await loadAdminLockInfo(id) : null
   const canUnlock = roleMayWrite(actor.adminRole, SCREEN_ACCESS.documentUnlock)
@@ -290,17 +298,34 @@ export default async function AdminMemberPage({
       selfieId: d.find((x) => x.kind === 'selfie')?.id ?? null,
       statuses,
       cnicNumberMasked: maskCnicHeavy((numRow?.cnic_number as string | null) ?? null),
+      hasCnicNumber: !!String(numRow?.cnic_number ?? '').trim(),
     }
   }
   // The Documents fact uses the tutor cards' words and colours (owner, 20 Oct
   // 2026): green approved, amber waiting or partly approved, red only for
   // rejected, grey for not uploaded.
-  const docKind = tutorDocs
-    ? docSummary(tutorDocs.statuses).kind
+  const docKind = tutorDocs && split
+    ? docSummary(tutorDocs.statuses, null, split).kind
     : parentDocs
       ? parentDocKind([parentDocs.cnic, parentDocs.addressItem])
       : null
   const docFact = docKind ? documentsFact(docKind, { erased: !!profile.erased_at }) : null
+  // PR-36: the Tutor status reads the public badge rule (fee + CNIC approved
+  // or every Before-fee step done — the stored flag) and, before the fee, the
+  // People stage under the Owner's settings. Never the CNIC photos alone.
+  let tutorStatusLine: string | null = null
+  if (isTutor && tutor && tutorDocs && split) {
+    const feePaid = !!tutor.verified_fee_paid_at
+    const beforeFeeDone = (await readBeforeFeeDone([id], admin)).has(id)
+    const pd = pipeDocsOf({ statuses: tutorDocs.statuses, oldestUploadAt: null })
+    tutorStatusLine = tutorStatusFact(tutor.verification_status as string | null, {
+      feePaid,
+      verified: adminTutorVerified(feePaid, tutorDocs.statuses, beforeFeeDone),
+      notVerified: adminNotVerifiedReason(feePaid, tutorDocs.statuses, beforeFeeDone),
+      stage: pipelineStage({ ...pd, feePaid, completion: Number(profile.profile_completion ?? 0) || 0, split, cnicNumber: tutorDocs.hasCnicNumber }),
+      missing: missingDocs({ ...pd, split, cnicNumber: tutorDocs.hasCnicNumber }),
+    })
+  }
 
   // Copy profile link / Share on WhatsApp — the public address, or why not.
   const shareState = isTutor
@@ -627,7 +652,7 @@ export default async function AdminMemberPage({
                 audit → badge/listing). Its own label, not "Verification" again. */}
             <Fact
               label="Tutor status"
-              value={tutorStatusFact(tutor.verification_status as string | null, { feePaid: !!tutor.verified_fee_paid_at, docKind: docKind ?? 'none' })}
+              value={tutorStatusLine ?? '—'}
             />
             {/* The one-time Rs 199 verification fee — the status the owner reads
                 as "paid or not" (PR99 §3). */}
@@ -694,6 +719,7 @@ export default async function AdminMemberPage({
               cnicBackId={tutorDocs.cnicBackId}
               selfieDocId={tutorDocs.selfieId}
               statuses={tutorDocs.statuses}
+              cnicPhotosOptional={split?.cnic_photos === 'after'}
               memberWhatsapp={(profile.whatsapp as string | null) ?? (profile.phone_number as string | null) ?? null}
               lockInfo={lockInfo ?? undefined}
               canUnlock={canUnlock}

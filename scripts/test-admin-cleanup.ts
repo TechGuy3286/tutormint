@@ -176,14 +176,17 @@ test('member page facts: documents colours, video line, tutor status reason', ()
   // PR-25: CNIC approved + fee not paid = "Approved, fee pending" (the People
   // stage); fee paid + CNIC approved = Verified; never "documents missing"
   // when the CNIC is approved.
-  assert.equal(tutorStatusFact('pending', { feePaid: false, docKind: 'approved' }), 'Approved, fee pending')
-  assert.equal(tutorStatusFact('pending', { feePaid: true, docKind: 'approved' }), 'Verified')
-  assert.equal(tutorStatusFact('pending', { feePaid: true, docKind: 'waiting' }), 'Pending: CNIC waiting')
-  assert.equal(tutorStatusFact('pending', { feePaid: true, docKind: 'none' }), 'Pending: CNIC missing')
-  assert.equal(tutorStatusFact('pending', { feePaid: false, docKind: 'none' }), 'Pending: fee not paid · CNIC missing')
-  assert.equal(tutorStatusFact('pending', { feePaid: false, docKind: 'rejected' }), 'Pending: fee not paid · documents rejected')
+  // PR-36: the line reads the shared badge rule (`verified`) and, before the
+  // fee, the People stage under the Owner's settings.
+  const f = (feePaid: boolean, verified: boolean, stage: 'approved' | 'waiting' | 'rejected' | 'missing' | 'paid', missing: string[] = [], notVerified: 'cnic_waiting' | 'steps_missing' | null = null) => ({ feePaid, verified, stage, missing, notVerified })
+  assert.equal(tutorStatusFact('pending', f(false, false, 'approved')), 'Approved, fee pending')
+  assert.equal(tutorStatusFact('pending', f(true, true, 'paid')), 'Verified')
+  assert.equal(tutorStatusFact('pending', f(true, false, 'paid', [], 'cnic_waiting')), 'Pending: CNIC waiting')
+  assert.equal(tutorStatusFact('pending', f(true, false, 'paid', [], 'steps_missing')), 'Pending: Before-fee steps missing')
+  assert.equal(tutorStatusFact('pending', f(false, false, 'missing', ['CNIC'])), 'Pending: fee not paid · CNIC missing')
+  assert.equal(tutorStatusFact('pending', f(false, false, 'rejected')), 'Pending: fee not paid · documents rejected')
   assert.equal(documentsFact('none').text, 'Missing')
-  assert.equal(tutorStatusFact('verified', { feePaid: true, docKind: 'approved' }), 'Verified')
+  assert.equal(tutorStatusFact('verified', f(true, true, 'paid')), 'Verified')
 })
 
 // ── Part C: Change ▾ ───────────────────────────────────────────────────
@@ -332,7 +335,9 @@ test('empty sections on one grey line', () => {
 
 test('Tutors list: no Partly approved chip (PR-25 — the CNIC decides)', () => {
   assert.ok(!(DOC_FILTERS as string[]).includes('partial'))
-  assert.equal(docFilterLabel('none', false), 'CNIC missing')
+  // PR-36: "Missing" (a Before-fee document not uploaded); "Not needed" beside it.
+  assert.equal(docFilterLabel('none', false), 'Missing')
+  assert.equal(docFilterLabel('not_needed', false), 'Not needed')
   const items = [{ docs: { kind: 'none' as const, oldestUploadAt: null } }, { docs: { kind: 'approved' as const, oldestUploadAt: null } }]
   assert.equal(applyDocFilter(items, 'approved').length, 1)
   assert.equal(docFilterCounts(items).none, 1)

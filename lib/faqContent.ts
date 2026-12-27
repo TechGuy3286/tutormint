@@ -397,7 +397,8 @@ export const FAQ_GROUPS: FaqGroup[] = [
       {
         q: 'Verified badge ka kya matlab hai?',
         lang: 'ur',
-        a: 'Iska matlab hai ke tutor ne ek baar ki Verification Fee ada ki aur apna CNIC bheja, jo hamari team ne approve kiya (profile photo aur selfie ikhtiyari hain). Degree, certificates aur taaruf wali video ikhtiyari hain aur badge ke liye zaroori nahi. Iska matlab yeh nahi ke humne unhein parhate hue dekha hai ya nateeje ki zamanat dete hain. Matlab sirf itna hai: profile wala shakhs wohi hai jo dastavezaat mein hai.',
+        // PR-36: the Owner's exact wording (27 Dec 2026).
+        a: 'Verified ka matlab hai tutor ne Verification Fee ada ki aur apna CNIC number diya. Yeh service ki guarantee nahi hai.',
         links: [
           { label: 'Verified tutors', href: '/browse/tutors' },
           { label: 'Madad chahiye', href: '/support' },

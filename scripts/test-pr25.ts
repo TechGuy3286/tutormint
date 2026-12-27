@@ -7,7 +7,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { CardDocState, CardStatuses } from '../lib/tutorDocQueueCore'
-import { docSummary, NOT_NEEDED_LABEL, optionalItemWord, tutorDocKind } from '../lib/tutorDocSummaryCore'
+import { adminTutorVerified, docSummary, NOT_NEEDED_LABEL, optionalItemWord, tutorDocKind } from '../lib/tutorDocSummaryCore'
 import { DOC_KIND_WORD, documentsFact, tutorStatusFact } from '../lib/memberPageCore'
 import { pipelineStage, requiredReadyForReview, docsReadyForReview, STAGE_LABEL, type DocState } from '../lib/tutorPipelineCore'
 import { allDocumentsApproved, cnicApprovedNote, CNIC_APPROVED_FEE_NOTE, CNIC_APPROVED_VERIFIED_NOTE } from '../lib/documentsApprovedCore'
@@ -18,6 +18,9 @@ import { tutorVerifiedBadgeOk } from '../lib/badgeRule'
 import { FAQ_GROUPS } from '../lib/faqContent'
 import { IMAGE_RENDER_VERSION } from '../lib/social/imageVersionCore'
 import { LOCKUP_RATIO } from '../app/api/admin/social/image/pieces'
+import { DEFAULT_SPLIT } from '../lib/onboardingSettingsCore'
+/** PR-36: these PR-23/25 cases run with the CNIC photos set to Before fee (the After-fee case: scripts/test-pr36.ts). */
+const CB = { ...DEFAULT_SPLIT, cnic_photos: 'before' as const }
 
 const src = (p: string) => readFileSync(p, 'utf8')
 
@@ -37,30 +40,31 @@ test('A.1: a missing photo or selfie reads "✓ Not needed" — not "Not uploade
   const card = src('components/admin/TutorDocumentReview.tsx')
   assert.match(card, /function NotNeededPicture/)
   assert.match(card, /<AdminAvatar name=\{null\} src=\{null\} gender=\{gender\}/, 'the default picture beside it')
-  assert.match(card, /const notNeeded = item !== 'cnic' && !state\.hasUpload/)
+  assert.match(card, /const notNeeded = \(item !== 'cnic' \|\| optional\) && !state\.hasUpload/) // PR-36: the CNIC too while After fee
   assert.doesNotMatch(card, /Not uploaded · default/)
 })
 
 test('A.2: overall Documents status — the CNIC decides', () => {
   for (const p of [A, W, N]) for (const s of [A, W, R, N]) {
-    assert.equal(DOC_KIND_WORD[docSummary(S(A, p, s)).kind], 'Approved')
-    assert.equal(DOC_KIND_WORD[docSummary(S(W, p, s)).kind], 'Waiting for approval')
-    assert.equal(DOC_KIND_WORD[docSummary(S(R, p, s)).kind], 'Rejected')
-    assert.equal(DOC_KIND_WORD[docSummary(S(N, p, s)).kind], 'Missing')
+    assert.equal(DOC_KIND_WORD[docSummary(S(A, p, s), null, CB).kind], 'Approved')
+    assert.equal(DOC_KIND_WORD[docSummary(S(W, p, s), null, CB).kind], 'Waiting for approval')
+    assert.equal(DOC_KIND_WORD[docSummary(S(R, p, s), null, CB).kind], 'Rejected')
+    assert.equal(DOC_KIND_WORD[docSummary(S(N, p, s), null, CB).kind], 'Missing')
   }
   // The "Ahmad" case: CNIC approved, no photo, no selfie, fee not paid.
-  const ahmad = docSummary(S(A, N, N)).kind
+  const ahmad = docSummary(S(A, N, N), null, CB).kind
   assert.equal(documentsFact(ahmad).text, 'Approved')
-  assert.equal(tutorStatusFact('pending', { feePaid: false, docKind: ahmad }), 'Approved, fee pending')
-  assert.equal(tutorStatusFact('pending', { feePaid: true, docKind: ahmad }), 'Verified')
-  assert.equal(tutorDocKind(S(A, R, N)), 'rejected', 'a rejected photo still blocks')
+  const ahmadSt = S(A, N, N)
+  assert.equal(tutorStatusFact('pending', { feePaid: false, verified: adminTutorVerified(false, ahmadSt, false), notVerified: null, stage: 'approved', missing: [] }), 'Approved, fee pending')
+  assert.equal(tutorStatusFact('pending', { feePaid: true, verified: adminTutorVerified(true, ahmadSt, false), notVerified: null, stage: 'paid', missing: [] }), 'Verified')
+  assert.equal(tutorDocKind(S(A, R, N), CB), 'rejected', 'a rejected photo still blocks')
 })
 
 test('A.3: the same rule on every surface — stage, follow-up facts, approved message, closest, badge', () => {
   for (const cnic of STATES) for (const photo of STATES) for (const selfie of STATES) for (const feePaid of [false, true]) {
     const stage = pipelineStage({ cnic, photo, selfie, feePaid, completion: 50 })
     const st = (d: DocState): CardDocState => (d === 'approved' ? A : d === 'waiting' ? W : d === 'rejected' ? R : N)
-    const kind = tutorDocKind(S(st(cnic), st(photo), st(selfie)))
+    const kind = tutorDocKind(S(st(cnic), st(photo), st(selfie)), CB)
     // Approved documents ⇔ the "Approved, fee pending" stage (unpaid) / Paid.
     if (!feePaid) assert.equal(stage === 'approved', kind === 'approved', JSON.stringify({ cnic, photo, selfie }))
     if (!feePaid) assert.equal(stage === 'waiting', kind === 'waiting', JSON.stringify({ cnic, photo, selfie }))
@@ -74,7 +78,7 @@ test('A.3: the same rule on every surface — stage, follow-up facts, approved m
   // A photo waiting beside an approved CNIC: Approved, fee pending — but still in the review queue.
   const d = { cnic: 'approved' as const, photo: 'waiting' as const, selfie: 'none' as const }
   assert.equal(requiredReadyForReview(d), false)
-  assert.equal(docsReadyForReview(d), true)
+  assert.equal(docsReadyForReview(d, CB), true)
   // Verified = fee paid + CNIC approved (lib/badgeRule), whatever the photo.
   const docs = (photo: string) => ({
     cnic: { present: true, rawStatus: 'approved' },
@@ -127,11 +131,9 @@ test('B: the degree answer and the Roman-Urdu Verified answer follow the rule', 
   assert.match(degree, /^The Verified badge means the tutor paid the Verification Fee and gave their CNIC number \(a profile photo and a selfie are optional\)\. It is not a guarantee of service\./)
   assert.doesNotMatch(degree, /CNIC and profile photo/)
   const ur = items.find((i) => i.q === 'Verified badge ka kya matlab hai?')!.a
-  assert.match(ur, /apna CNIC bheja, jo hamari team ne approve kiya \(profile photo aur selfie ikhtiyari hain\)\./)
+  // PR-36 replaced it with the Owner's exact wording (scripts/test-pr36.ts).
+  assert.equal(ur, 'Verified ka matlab hai tutor ne Verification Fee ada ki aur apna CNIC number diya. Yeh service ki guarantee nahi hai.')
   assert.doesNotMatch(ur, /CNIC aur profile photo/)
-  // The rest of the Urdu answer is unchanged.
-  assert.match(ur, /^Iska matlab hai ke tutor ne ek baar ki Verification Fee ada ki aur/)
-  assert.match(ur, /Matlab sirf itna hai: profile wala shakhs wohi hai jo dastavezaat mein hai\.$/)
   for (const i of items) assert.doesNotMatch(i.a, /CNIC (and|aur) profile photo (bhejna|that our|earns)/)
 })
 

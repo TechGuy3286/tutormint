@@ -27,6 +27,7 @@ import { OVERVIEW_KEY_PEOPLE } from '@/lib/peopleDirectoryCore'
 import { loadUnpaidSignups } from '@/lib/staffOutreach'
 import type { FollowUpSource } from '@/lib/followUpCore'
 import { tutorsWithChip } from '@/lib/tutorFollowUps'
+import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 import { feePendingDue, pipelineRows } from '@/lib/tutorPipeline'
 import { cardRejectedUninformed } from '@/lib/pipelineRowUpdateCore'
 import { blankPhotoFlags } from '@/lib/photoBlank'
@@ -287,12 +288,13 @@ export async function loadOverviewList(
         : [{ data: [] as Record<string, unknown>[] }, { data: [] as Record<string, unknown>[] }]
       const hasSelfie = new Set((selfies ?? []).map((r) => r.user_id as string))
       const byId = new Map((profs ?? []).map((p) => [p.id as string, p]))
-      const DOC_WORD: Record<DocOverall, string> = { approved: 'Documents approved', waiting: 'Documents waiting', rejected: 'Documents rejected' }
+      const DOC_WORD: Record<DocOverall, string> = { approved: 'Documents approved', waiting: 'Documents waiting', rejected: 'Documents rejected', not_needed: 'Documents not needed' }
+      const split = await loadOnboardingSplit()
       return {
         key,
         rows: today.map((r) => {
           const p = byId.get(r.userId as string)
-          const docs: DocOverall = p ? docOverall(tutorDocStatusesFromProfile(p, hasSelfie.has(r.userId as string))) : 'waiting'
+          const docs: DocOverall = p ? docOverall(tutorDocStatusesFromProfile(p, hasSelfie.has(r.userId as string)), split) : 'waiting'
           return {
             id: r.userId as string,
             title: formatName((p?.full_name as string | null) ?? null) || '—',
@@ -390,10 +392,11 @@ export async function loadOverviewList(
       // Tutors tab's Waiting chip plus parents waiting for review.
       const d = await loadDirectory()
       const docs = await loadDirectoryDocs()
+      const split = await loadOnboardingSplit()
       const waiting = [
         // The ready-for-review rule (owner, 9 Nov 2026): all three uploaded,
         // one waiting, none rejected, profile 80% or more.
-        ...inTab(d.people, 'tutor', false).filter((p) => readyForReviewFrom(docs.get(p.id), p.completion)),
+        ...inTab(d.people, 'tutor', false).filter((p) => readyForReviewFrom(docs.get(p.id), p.completion, split)),
         ...inTab(d.people, 'parent', false).filter((p) => p.parent?.verification === 'waiting'),
       ]
       return {

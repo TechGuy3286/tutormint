@@ -10,7 +10,7 @@
 
 import { planTag, type PaidPlanTag, type UpgradeHeld } from '@/lib/upgradePlanCore'
 import { firstNameOf } from '@/lib/staffOutreachCore'
-import { itemState } from '@/lib/tutorDocSummaryCore'
+import { adminTutorVerified, itemState } from '@/lib/tutorDocSummaryCore'
 import type { CardDocState, CardStatuses } from '@/lib/tutorDocQueueCore'
 import type { Welcome } from '@/lib/paidWelcomeCore'
 import type { NiMark } from '@/lib/notInterestedCore'
@@ -110,6 +110,9 @@ export type PipeCard = {
    *  2026); none = Verified. Older stored rows have none until the next run. */
   plan?: UpgradeHeld | null
 }
+
+const NO_DOC: CardDocState = { status: 'none', reason: null, hasUpload: false }
+const NO_DOC_STATUSES: CardStatuses = { cnic: NO_DOC, profilePic: NO_DOC, selfie: NO_DOC }
 
 /** The document facts a card is built from (lib/tutorDocSummaries CardDocs). */
 export type PipeDocFacts = {
@@ -226,7 +229,8 @@ export function pipeCardFrom(a: {
     paidAt: a.feePaid ? (a.paidAt ?? null) : null,
     // PR-35: Verified = fee paid + (CNIC approved, or every Before-fee step
     // completed — the stored flag; lib/badgeRule).
-    badge: a.feePaid && (d.cnic === 'approved' || (!!a.beforeFeeDone && d.cnic !== 'rejected' && d.photo !== 'rejected')),
+    // PR-36: the badge rule itself (lib/badgeRule via adminTutorVerified).
+    badge: adminTutorVerified(a.feePaid, a.docs?.statuses ?? NO_DOC_STATUSES, !!a.beforeFeeDone),
     selfieChecked: d.selfie === 'approved',
     welcome: a.feePaid ? (a.welcome ?? null) : null,
     plan: a.feePaid ? (a.plan ?? null) : null,
@@ -292,8 +296,8 @@ export function approvedTodayDue(p: Pick<PipeCard, 'stage' | 'section' | 'approv
 
 /** Ready for review (lib/tutorPipelineCore docsReadyForReview) from the
  *  document facts and the profile completion. */
-export function readyForReviewFrom(docs: PipeDocFacts | null | undefined, completion: number): boolean {
-  return docsReadyForReview(pipeDocsOf(docs), completion)
+export function readyForReviewFrom(docs: PipeDocFacts | null | undefined, completion: number, split: OnboardingSplit): boolean {
+  return docsReadyForReview(pipeDocsOf(docs), split, completion)
 }
 
 const BLANK_NAME = { photo: 'Profile photo', selfie: 'Selfie' } as const

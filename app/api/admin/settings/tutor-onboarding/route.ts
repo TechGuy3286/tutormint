@@ -1,10 +1,11 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 
 import { checkAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
 import { refuseUnlessOwner } from '@/lib/ownerGuard'
 import { loadOnboardingSplit, previewOnboardingChange, saveOnboardingSplit } from '@/lib/onboardingSettings'
 import { splitFromInput } from '@/lib/onboardingSettingsCore'
 import { parseBody, z } from '@/lib/validate'
+import { rebuildAdminSummary } from '@/lib/adminSummary'
 
 // /api/admin/settings/tutor-onboarding (PR-35 Part A) — which tutor onboarding
 // steps are "Before fee" / "After fee". STRICTLY the single Owner: every other
@@ -16,6 +17,9 @@ import { parseBody, z } from '@/lib/validate'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+// PR-36: a save re-checks every paid tutor and rebuilds the stored People /
+// Overview labels after the response.
+export const maxDuration = 300
 
 const Body = z.object({
   phases: z.record(z.string(), z.enum(['before', 'after'])),
@@ -48,5 +52,13 @@ export async function POST(request: Request) {
   }
   const r = await saveOnboardingSplit(g.actor!, next)
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
+  // PR-36: every tutor's admin labels (People stages and Documents, the
+  // Overview to-do counts, badges) follow the new settings at once — the
+  // stored summary is rebuilt now, not at its next 3-minute run.
+  if (r.changes.length > 0) {
+    after(() =>
+      rebuildAdminSummary({ force: true }).catch((e) => console.error('[tutor-onboarding] summary rebuild failed:', e instanceof Error ? e.message : 'unknown')),
+    )
+  }
   return NextResponse.json({ success: true, changes: r.changes, preview: r.preview })
 }

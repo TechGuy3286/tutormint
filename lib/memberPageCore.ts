@@ -4,6 +4,8 @@
 // PURE — unit-tested by scripts/test-admin-cleanup.ts.
 
 import { DOC_KIND_TONE, type DocSummaryKind } from '@/lib/tutorDocSummaryCore'
+import { NOT_VERIFIED_LABEL, type NotVerifiedReason } from '@/lib/badgeRule'
+import type { PipeStage } from '@/lib/tutorPipelineCore'
 
 // ── Documents: the same words and colours as the Documents row on tutor cards.
 
@@ -14,6 +16,8 @@ export const DOC_KIND_WORD: Record<DocSummaryKind, string> = {
   rejected: 'Rejected',
   // PR-25: the CNIC (tutor) / both items (parent) not uploaded.
   none: 'Missing',
+  // PR-36: no After-fee document uploaded (CNIC photos set to After fee).
+  not_needed: 'Not needed',
 }
 
 /** PR-23: an erased member's documents read "Erased" — never a status of a file that no longer exists. */
@@ -53,28 +57,35 @@ export function videoFact(status: string | null | undefined, visibility: string 
 // ── Tutor status, with why it is pending ────────────────────────────────
 
 /**
- * The Tutor status line (PR-25 — Verified = Verification Fee paid + CNIC
- * approved; the photo and selfie are optional):
- *   fee paid + documents Approved      → "Verified"
- *   fee not paid + documents Approved  → "Approved, fee pending" (the People stage)
- *   otherwise "Pending: fee not paid · CNIC waiting / rejected / missing".
+ * The Tutor status line. PR-36 (owner, 27 Dec 2026): it reads the SAME rules
+ * as the public site — never the CNIC photos on their own:
+ *   `verified` (the public Verified badge, lib/badgeRule via
+ *   lib/tutorDocSummaryCore adminTutorVerified)            → "Verified"
+ *   fee paid, no badge → "Pending: <why>" (lib/badgeRule notVerifiedReason —
+ *                         CNIC waiting / rejected, photo rejected, Before-fee
+ *                         steps missing)
+ *   fee not paid → the People stage, which follows the Owner's Tutor
+ *                  onboarding settings (lib/tutorPipelineCore pipelineStage):
+ *                  "Approved, fee pending", or "Pending: fee not paid · …"
+ *                  with the Before-fee documents missing / waiting / rejected.
  * tutor_profiles.verification_status stays 'pending' after the fee and the
  * documents are done (only the video review sets 'verified').
  */
 export function tutorStatusFact(
   status: string | null | undefined,
-  f: { feePaid: boolean; docKind: DocSummaryKind },
+  f: { feePaid: boolean; verified: boolean; notVerified: NotVerifiedReason | null; stage: PipeStage; missing: readonly string[] },
 ): string {
   const s = (status ?? '').trim().toLowerCase()
   if (!s) return '—'
   if (s !== 'pending') return cap(s)
-  if (f.docKind === 'approved') return f.feePaid ? 'Verified' : APPROVED_FEE_PENDING
-  const why: string[] = []
-  if (!f.feePaid) why.push('fee not paid')
-  if (f.docKind === 'waiting') why.push('CNIC waiting')
-  if (f.docKind === 'rejected') why.push('documents rejected')
-  if (f.docKind === 'none' || f.docKind === 'partial') why.push('CNIC missing')
-  return why.length ? `Pending: ${why.join(' · ')}` : 'Pending'
+  if (f.verified) return 'Verified'
+  if (f.feePaid) return `Pending: ${NOT_VERIFIED_LABEL[f.notVerified ?? 'steps_missing']}`
+  if (f.stage === 'approved') return APPROVED_FEE_PENDING
+  const why = ['fee not paid']
+  if (f.stage === 'rejected') why.push('documents rejected')
+  else if (f.stage === 'missing') why.push(f.missing.length ? `${f.missing.join(', ')} missing` : 'documents missing')
+  else if (f.stage === 'waiting') why.push('documents waiting')
+  return `Pending: ${why.join(' · ')}`
 }
 
 /** The People stage's own words (lib/tutorPipelineCore STAGE_LABEL.approved). */

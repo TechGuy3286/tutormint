@@ -84,6 +84,7 @@ export async function recentFeePayers(limit = 100): Promise<RecentPayer[]> {
   ])
   const hasSelfie = new Set((selfies ?? []).map((r) => r.user_id as string))
   const byId = new Map((profiles ?? []).map((p) => [p.id as string, p]))
+  const split = await (await import('@/lib/onboardingSettings')).loadOnboardingSplit()
 
   return latest.map((r) => {
     const p = byId.get(r.userId as string)
@@ -92,7 +93,7 @@ export async function recentFeePayers(limit = 100): Promise<RecentPayer[]> {
       name: formatName((p?.full_name as string | null) ?? null) || '—',
       paidAt: r.approvedAt as string,
       ref: r.ref,
-      docs: p ? docOverall(tutorDocStatusesFromProfile(p, hasSelfie.has(r.userId as string))) : 'waiting',
+      docs: p ? docOverall(tutorDocStatusesFromProfile(p, hasSelfie.has(r.userId as string)), split) : 'waiting',
     }
   })
 }

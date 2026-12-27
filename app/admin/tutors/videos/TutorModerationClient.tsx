@@ -695,6 +695,7 @@ function Info({ label, value }: { label: string; value: string }) {
 function DocsPill({ status, docs }: { status: string; docs: QueueTutor['docs'] }) {
   if (status === 'suspended') return <StatusChip tone="bad" status="suspended" label="Suspended" />
   if (!docs) return <StatusChip tone="neutral" status="none" label="Not uploaded" />
-  const tone = docs.kind === 'approved' ? 'good' : docs.kind === 'rejected' ? 'bad' : docs.kind === 'none' ? 'neutral' : 'pending'
+  // PR-36: "✓ Not needed" (CNIC photos After fee, none uploaded) is not a wait.
+  const tone = docs.kind === 'approved' || docs.kind === 'not_needed' ? 'good' : docs.kind === 'rejected' ? 'bad' : docs.kind === 'none' ? 'neutral' : 'pending'
   return <StatusChip tone={tone} status={docs.kind} label={docs.label.replace(/^\S+\s/, '')} />
 }

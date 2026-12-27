@@ -62,13 +62,15 @@ async function approvalsFor(admin: Admin, ids: string[]): Promise<Map<string, Do
   return out
 }
 
-/** Work out and store the flag for these tutors; returns the ids whose flag
- *  changed. `split` defaults to the Owner's saved one. */
-export async function refreshOnboardingState(ids: string[], split?: OnboardingSplit, opts: { revalidate?: boolean } = {}): Promise<{ checked: number; changed: string[] }> {
+export type ComputedState = { writes: Record<string, unknown>[]; changed: string[]; checked: number }
+
+/** Work out the flag for these tutors against `split` WITHOUT writing (PR-36:
+ *  the data op's dry run reads it; refreshOnboardingState stores it).
+ *  `changed` = paid tutors whose stored flag would move. */
+export async function computeOnboardingState(ids: string[], s: OnboardingSplit): Promise<ComputedState> {
   const admin = createAdminClient()
   const unique = [...new Set(ids)]
-  if (!admin || unique.length === 0) return { checked: 0, changed: [] }
-  const s = split ?? (await (await import('@/lib/onboardingSettings')).loadOnboardingSplit())
+  if (!admin || unique.length === 0) return { writes: [], changed: [], checked: 0 }
   const digest = splitDigest(s)
   const [facts, approvals, existing] = await Promise.all([
     flowFactsByTutor(admin, unique),
@@ -89,6 +91,17 @@ export async function refreshOnboardingState(ids: string[], split?: OnboardingSp
     const incomplete = tutorCompletion(f).missing.map((m) => m.key).filter((k) => k !== 'verify')
     writes.push({ tutor_id: id, before_fee_done: st.done, missing: st.missing, incomplete, digest, checked_at: now })
   }
+  return { writes, changed, checked: facts.size }
+}
+
+/** Work out and store the flag for these tutors; returns the ids whose flag
+ *  changed. `split` defaults to the Owner's saved one. */
+export async function refreshOnboardingState(ids: string[], split?: OnboardingSplit, opts: { revalidate?: boolean } = {}): Promise<{ checked: number; changed: string[] }> {
+  const admin = createAdminClient()
+  const unique = [...new Set(ids)]
+  if (!admin || unique.length === 0) return { checked: 0, changed: [] }
+  const s = split ?? (await (await import('@/lib/onboardingSettings')).loadOnboardingSplit())
+  const { writes, changed, checked } = await computeOnboardingState(unique, s)
   for (let i = 0; i < writes.length; i += 500) {
     const { error } = await admin.from('tutor_onboarding_state').upsert(writes.slice(i, i + 500), { onConflict: 'tutor_id' })
     if (error) console.error(`[onboarding-state] write failed code=${error.code ?? '?'}`)
@@ -100,7 +113,7 @@ export async function refreshOnboardingState(ids: string[], split?: OnboardingSp
     for (const id of changed.slice(0, 200)) await revalidateTutorProfile(id)
     revalidatePublicTutors()
   }
-  return { checked: facts.size, changed }
+  return { checked, changed }
 }
 
 /** After a save or a document decision. Never throws, never slows a save by

@@ -11,6 +11,7 @@ import { OVERVIEW_ITEMS, PAYER_PERIODS, RETIRED_OVERVIEW_KEYS, isOverviewItemKey
 import { pkr } from '@/lib/reconciliationCore'
 import { loadMemberCards } from '@/lib/overviewCards'
 import { loadTutorDocSummaries } from '@/lib/tutorDocSummaries'
+import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 import { loadProfileShares } from '@/lib/profileShare'
 import OverviewCardGrid, { type GridItem } from '@/components/admin/OverviewCardGrid'
 
@@ -58,7 +59,7 @@ export default async function OverviewListPage({
   // One combined Documents status per tutor card (owner, 19 Oct 2026), loaded
   // for the whole page at once — the member page's own status rules.
   const tutorIds = Array.from(members.entries()).filter(([, m]) => m.role === 'tutor').map(([id]) => id)
-  const [docs, shares] = await Promise.all([loadTutorDocSummaries(tutorIds), loadProfileShares(tutorIds)])
+  const [docs, shares] = await Promise.all([loadOnboardingSplit().then((split) => loadTutorDocSummaries(tutorIds, split)), loadProfileShares(tutorIds)])
   const items: GridItem[] = list.rows.map((r) => ({
     id: r.id,
     title: r.title,

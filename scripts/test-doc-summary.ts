@@ -26,6 +26,9 @@ import {
   withoutJoined,
   type DocSummaryKind,
 } from '../lib/tutorDocSummaryCore'
+import { DEFAULT_SPLIT } from '../lib/onboardingSettingsCore'
+/** PR-36: these PR-23/25 cases run with the CNIC photos set to Before fee (the After-fee case: scripts/test-pr36.ts). */
+const CB = { ...DEFAULT_SPLIT, cnic_photos: 'before' as const }
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
@@ -37,31 +40,31 @@ const N: CardDocState = { status: 'none', reason: null, hasUpload: false }
 const S = (cnic: CardDocState, profilePic: CardDocState, selfie: CardDocState): CardStatuses => ({ cnic, profilePic, selfie })
 
 test('each combined status (PR-25: the CNIC decides)', () => {
-  assert.equal(docSummary(S(A, A, A)).label, '✅ Approved')
-  assert.equal(docSummary(S(W, W, N)).label, '🟡 Waiting for approval (2)')
-  assert.equal(docSummary(S(R, A, A)).label, '🔴 Rejected — CNIC')
+  assert.equal(docSummary(S(A, A, A), null, CB).label, '✅ Approved')
+  assert.equal(docSummary(S(W, W, N), null, CB).label, '🟡 Waiting for approval (2)')
+  assert.equal(docSummary(S(R, A, A), null, CB).label, '🔴 Rejected — CNIC')
   // CNIC approved, photo/selfie missing → Approved (was "2 of 3 approved").
-  assert.equal(docSummary(S(A, N, N)).label, '✅ Approved')
-  assert.equal(docSummary(S(A, A, N)).label, '✅ Approved')
-  assert.equal(docSummary(S(A, W, N)).label, '✅ Approved · 1 upload waiting')
-  assert.equal(docSummary(S(N, N, N)).label, '⚪ CNIC missing')
+  assert.equal(docSummary(S(A, N, N), null, CB).label, '✅ Approved')
+  assert.equal(docSummary(S(A, A, N), null, CB).label, '✅ Approved')
+  assert.equal(docSummary(S(A, W, N), null, CB).label, '✅ Approved · 1 upload waiting')
+  assert.equal(docSummary(S(N, N, N), null, CB).label, '⚪ CNIC missing')
 })
 
 test('PR-25 overall mapping: approved / waiting / rejected / missing — never partial', () => {
   for (const p of [A, W, N]) for (const s of [A, W, R, N]) {
-    assert.equal(tutorDocKind(S(A, p, s)), 'approved', 'CNIC approved')
-    assert.equal(tutorDocKind(S(W, p, s)), 'waiting', 'CNIC waiting')
-    assert.equal(tutorDocKind(S(R, p, s)), 'rejected', 'CNIC rejected')
-    assert.equal(tutorDocKind(S(N, p, s)), 'none', 'CNIC missing')
+    assert.equal(tutorDocKind(S(A, p, s), CB), 'approved', 'CNIC approved')
+    assert.equal(tutorDocKind(S(W, p, s), CB), 'waiting', 'CNIC waiting')
+    assert.equal(tutorDocKind(S(R, p, s), CB), 'rejected', 'CNIC rejected')
+    assert.equal(tutorDocKind(S(N, p, s), CB), 'none', 'CNIC missing')
   }
   // A rejected profile photo still reads Rejected (it blocks applying, PR-23).
-  assert.equal(tutorDocKind(S(A, R, N)), 'rejected')
+  assert.equal(tutorDocKind(S(A, R, N), CB), 'rejected')
   // A rejected (optional) selfie never does.
-  assert.equal(tutorDocKind(S(A, N, R)), 'approved')
-  for (const c of [A, W, R, N]) for (const p of [A, W, R, N]) for (const s of [A, W, R, N]) assert.notEqual(docSummary(S(c, p, s)).kind, 'partial')
+  assert.equal(tutorDocKind(S(A, N, R), CB), 'approved')
+  for (const c of [A, W, R, N]) for (const p of [A, W, R, N]) for (const s of [A, W, R, N]) assert.notEqual(docSummary(S(c, p, s), null, CB).kind, 'partial')
   // A Pending status with no file on file is not uploaded (the queue's rule).
-  assert.equal(docSummary(S({ status: 'pending', reason: null, hasUpload: false }, N, N)).kind, 'none')
-  assert.equal(docSummary(S(A, R, R)).label, '🔴 Rejected — Photo')
+  assert.equal(docSummary(S({ status: 'pending', reason: null, hasUpload: false }, N, N), null, CB).kind, 'none')
+  assert.equal(docSummary(S(A, R, R), null, CB).label, '🔴 Rejected — Photo')
 })
 
 test('a missing photo or selfie reads "Not needed" — never "Not uploaded", never "Approved"', () => {
@@ -79,12 +82,12 @@ test('a missing photo or selfie reads "Not needed" — never "Not uploaded", nev
 
 test('an optional video never affects the combined status', () => {
   for (const v of [null, 'none', 'uploaded', 'rejected', 'approved']) {
-    assert.equal(docSummary(S(A, A, A), v).kind, 'approved', `video ${v}`)
-    assert.equal(docSummary(S(N, N, N), v).kind, 'none', `video ${v}`)
+    assert.equal(docSummary(S(A, A, A), v, CB).kind, 'approved', `video ${v}`)
+    assert.equal(docSummary(S(N, N, N), v, CB).kind, 'none', `video ${v}`)
   }
-  assert.equal(docSummary(S(A, W, N), null).breakdown, 'CNIC ✅ · Photo 🟡 · Selfie not needed · Video —')
-  assert.equal(docSummary(S(A, N, N), null).breakdown, 'CNIC ✅ · Photo not needed · Selfie not needed · Video —')
-  assert.equal(docSummary(S(A, A, A), 'uploaded').breakdown, 'CNIC ✅ · Photo ✅ · Selfie ✅ · Video 🟡')
+  assert.equal(docSummary(S(A, W, N), null, CB).breakdown, 'CNIC ✅ · Photo 🟡 · Selfie not needed · Video —')
+  assert.equal(docSummary(S(A, N, N), null, CB).breakdown, 'CNIC ✅ · Photo not needed · Selfie not needed · Video —')
+  assert.equal(docSummary(S(A, A, A), 'uploaded', CB).breakdown, 'CNIC ✅ · Photo ✅ · Selfie ✅ · Video 🟡')
 })
 
 test('the card reads the member page statuses for the same tutor', () => {
@@ -102,8 +105,8 @@ test('the card reads the member page statuses for the same tutor', () => {
   }
   const docs = { hasSelfieFile: true, hasCnicReview: false, hasSelfieReview: true }
   const page = tutorCardStatuses(tutorDocFactsFromRow(row, docs))
-  assert.equal(docSummary(page).kind, 'approved') // PR-25: the CNIC is approved; the changed photo + selfie wait in the queue
-  assert.equal(docSummary(page).waitingCount, 2) // changed photo + selfie re-upload
+  assert.equal(docSummary(page, null, CB).kind, 'approved') // PR-25: the CNIC is approved; the changed photo + selfie wait in the queue
+  assert.equal(docSummary(page, null, CB).waitingCount, 2) // changed photo + selfie re-upload
   // Source: both loaders use the shared mapping.
   for (const f of ['lib/tutorDocuments.ts', 'lib/tutorDocSummaries.ts']) {
     const src = read(f)
@@ -112,7 +115,7 @@ test('the card reads the member page statuses for the same tutor', () => {
   }
   // One batched load per page, never a read per card.
   const page2 = read('app/admin/overview/[key]/page.tsx')
-  assert.match(page2, /loadTutorDocSummaries\(tutorIds\)/)
+  assert.match(page2, /loadTutorDocSummaries\(tutorIds, split\)/)
   assert.doesNotMatch(read('components/admin/OverviewCardGrid.tsx'), /loadDocumentStatuses|fetch\(/)
 })
 

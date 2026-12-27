@@ -22,6 +22,9 @@ import { tutorDocStatusesFromProfile } from '../lib/tutorDocStatus'
 import { tutorVerifiedBadgeOk } from '../lib/badgeRule'
 import { DOC_KIND_WORD, tutorStatusFact } from '../lib/memberPageCore'
 import { pageAll, pageAllIn } from '../lib/pageAll'
+import { DEFAULT_SPLIT } from '../lib/onboardingSettingsCore'
+/** The PR-25 report: CNIC photos read as Before fee (its rule at the time). */
+const split = { ...DEFAULT_SPLIT, cnic_photos: 'before' as const }
 
 type P = Record<string, unknown> & { id: string }
 
@@ -43,7 +46,7 @@ function oldKind(s: CardStatuses): DocSummaryKind {
   if (st.includes('approved')) return 'partial'
   return 'none'
 }
-const OLD_WORD: Record<DocSummaryKind, string> = { approved: 'Approved', waiting: 'Waiting for approval', partial: 'Partly approved', rejected: 'Rejected', none: 'Not uploaded' }
+const OLD_WORD: Record<DocSummaryKind, string> = { approved: 'Approved', waiting: 'Waiting for approval', partial: 'Partly approved', rejected: 'Rejected', none: 'Not uploaded', not_needed: 'Not needed' }
 function oldStatusLine(feePaid: boolean, kind: DocSummaryKind): string {
   if (feePaid && kind === 'approved') return 'Verified'
   const why: string[] = []
@@ -106,7 +109,7 @@ async function main() {
     if (tutorVerifiedBadgeOk(feePaid, tutorDocStatusesFromProfile(p as never, has(p.id, 'selfie', 'active')))) verified++
 
     const ok = oldKind(statuses)
-    const nk = docSummary(statuses).kind
+    const nk = docSummary(statuses, null, split).kind
     wo[OLD_WORD[ok]] = (wo[OLD_WORD[ok]] ?? 0) + 1
     wn[DOC_KIND_WORD[nk]] = (wn[DOC_KIND_WORD[nk]] ?? 0) + 1
     if (d.cnic === 'approved') {
@@ -114,7 +117,7 @@ async function main() {
       if (ok === 'partial' || ok === 'none') badOld.partlyOrNotUploaded++
       if (/documents missing/i.test(oldStatusLine(feePaid, ok))) badOld.documentsMissingLine++
       if (nk === 'partial' || nk === 'none') badNew.partlyOrNotUploaded++
-      if (/documents missing|cnic missing/i.test(tutorStatusFact('pending', { feePaid, docKind: nk }))) badNew.documentsMissingLine++
+      if (/documents missing|cnic missing/i.test(tutorStatusFact('pending', { feePaid, verified: feePaid && nk === 'approved', notVerified: null, stage: pipelineStage({ ...d, feePaid, completion: 100, split }), missing: [] }))) badNew.documentsMissingLine++
     }
   }
   console.log(`real tutors (not suspended/banned/erase): ${n}; CNIC approved: ${cnicApproved}`)

@@ -11,6 +11,7 @@
 // Pure: no I/O. lib/tutorPipeline.ts does the reads and writes.
 
 import { docsReadyForReview, type DocState, type PipeDocs } from '@/lib/tutorPipelineCore'
+import { DEFAULT_SPLIT, type OnboardingSplit } from '@/lib/onboardingSettingsCore'
 import { approvedTodayDue, feePendingDue, pipeSortAt, pipeTags, type PipeCard } from '@/lib/tutorPipelineCardCore'
 import type { BadgesPayload } from '@/lib/adminSummaryCore'
 
@@ -39,9 +40,15 @@ export function docsFromCard(p: PipeCard): PipeDocs {
   return { cnic: state('CNIC', true), photo: state('Profile photo', true), selfie: state('Selfie', false) }
 }
 
+/** A card was built with the Owner's settings already applied: its CNIC reads
+ *  back as 'none' only when "CNIC" is one of its Before-fee steps missing
+ *  (lib/tutorPipelineCore beforeFeeDocsMissing), so read back it is judged as
+ *  Before fee — the same answer the live rule gave when the card was built. */
+const AS_BUILT: OnboardingSplit = { ...DEFAULT_SPLIT, cnic_photos: 'before' }
+
 /** Counted in the People "documents waiting" badge. */
 export function cardReadyForReview(p: PipeCard): boolean {
-  return docsReadyForReview(docsFromCard(p), p.completion ?? 0)
+  return docsReadyForReview(docsFromCard(p), AS_BUILT, p.completion ?? 0)
 }
 
 export type BadgeDelta = { pipelineDue: number; peopleWaiting: number; rejectedUninformed?: number; approvedToday?: number }

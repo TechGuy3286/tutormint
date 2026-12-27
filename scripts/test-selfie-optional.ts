@@ -36,6 +36,9 @@ import { publicPhoto, SHOW_DEFAULT_PICTURE_LABEL, SHOW_MY_PHOTO_LABEL } from '..
 import { ADD_LATER_LABEL, SELFIE_CHECKED_LABEL, showSelfieChecked } from '../lib/selfieOptionalCore'
 import HidePhotoToggle from '../components/tutor/HidePhotoToggle'
 import { PR26_SPLIT } from '../lib/onboardingSettingsCore'
+import { DEFAULT_SPLIT } from '../lib/onboardingSettingsCore'
+/** PR-36: these PR-23/25 cases run with the CNIC photos set to Before fee (the After-fee case: scripts/test-pr36.ts). */
+const CB = { ...DEFAULT_SPLIT, cnic_photos: 'before' as const }
 
 const doc = (rawStatus: BadgeDoc['rawStatus'], reason = false): BadgeDoc => ({ present: rawStatus !== 'none', rawStatus, reasonPresent: reason })
 const docs = (cnic: BadgeDoc, photo: BadgeDoc, selfie: BadgeDoc): TutorDocs => ({ cnic, photo, selfie })
@@ -85,8 +88,8 @@ test('People stages read CNIC + photo only', () => {
   assert.equal(s('rejected', 'approved', 'none'), 'rejected')
   assert.deepEqual(missingDocs({ cnic: 'approved', photo: 'none', selfie: 'none' }), [], 'PR-23: never "Profile photo" or "Selfie" missing')
   // A selfie added later still goes to review (Documents to approve).
-  assert.equal(docsReadyForReview({ cnic: 'approved', photo: 'approved', selfie: 'waiting' }, 90), true)
-  assert.equal(docsReadyForReview({ cnic: 'approved', photo: 'approved', selfie: 'none' }, 90), false)
+  assert.equal(docsReadyForReview({ cnic: 'approved', photo: 'approved', selfie: 'waiting' }, CB, 90), true)
+  assert.equal(docsReadyForReview({ cnic: 'approved', photo: 'approved', selfie: 'none' }, CB, 90), false)
   assert.ok(!/Selfie/.test(pipeStatusLine(pipe(['pending', false], ['approved', true], ['none', false]))), 'no "Selfie missing" line')
 })
 

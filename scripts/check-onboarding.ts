@@ -13,6 +13,23 @@
 //      them out (those have conservative defaults only for old tests);
 //   4. the settings are read anywhere but lib/onboardingSettings (the stored
 //      key 'onboarding.tutor_steps').
+//
+// PR-36 — every ADMIN label, filter, count and stage decides document and
+// verified status through the shared rules (lib/badgeRule via
+// lib/tutorDocSummaryCore adminTutorVerified, tutorDocKind / docSummary,
+// lib/tutorPipelineCore pipelineStage / docsReadyForReview), never from the
+// CNIC photos on their own:
+//   5. the document-status rules (docSummary, tutorDocKind,
+//      loadTutorDocSummaries, docsReadyForReview, readyForReviewFrom,
+//      docFactsFrom, closestStage, closestMissing, docOverall) are called
+//      without the settings, or the member page's Tutor status line
+//      (tutorStatusFact) without the shared badge answer (`verified`);
+//   6. the old CNIC-only labels or decisions appear outside the rule homes:
+//      a "CNIC missing" label, a "Verified" / badge decided from a CNIC (or a
+//      Documents kind) being 'approved', or "missing" decided from the CNIC
+//      being 'none'.
+// Every run first feeds planted violations through the same scan and fails if
+// one is not caught (the self-test), then scans the code.
 // Static and read-only.  npm run check:onboarding
 
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -22,6 +39,21 @@ const root = path.resolve(__dirname, '..')
 const DIRS = ['app', 'lib', 'components']
 const HOME = 'lib/onboardingSettingsCore.ts'
 const STEP_KEYS = ['whatsapp', 'cnic_number', 'cnic_photos', 'degree', 'jobtype', 'experience', 'fee', 'availability', 'photo', 'selfie', 'tagline']
+
+/** PR-36: the files that ARE the shared rules (they may compare raw states). */
+const RULE_HOMES = new Set([
+  'lib/badgeRule.ts',
+  'lib/tutorDocSummaryCore.ts',
+  'lib/tutorPipelineCore.ts',
+  'lib/tutorPipelineCardCore.ts',
+  'lib/closestToPayCore.ts',
+  'lib/tutorFollowUpCore.ts',
+  'lib/feePayersCore.ts',
+  'lib/onboardingSettingsCore.ts',
+  'lib/onboardingState.ts',
+])
+/** PR-36: admin code — the labels, filters, counts and stages staff read. */
+const isAdminScope = (r: string) => /^(app\/admin\/|app\/api\/admin\/|components\/admin\/|lib\/)/.test(r)
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -42,13 +74,26 @@ const NEEDS_SPLIT: Record<string, number> = {
   optionalSteps: 0, isOptionalStep: 1, requiredDoneIn: 3, missingSummary: 1, onboardingItems: 1,
   stoppedAtLabel: 1, stoppedAtStep: 1, tutorRequiredItems: 1, tutorRequired: 1, tutorProgressItems: 1,
   beforeFeeStatus: 2, phaseTwoItems: 1, requiredItemKeys: 0, afterFeeFlowSteps: 0, whatsappBeforeFee: 0,
+  // PR-36: the document / verified rules behind every admin label.
+  docSummary: 2, tutorDocKind: 1, loadTutorDocSummaries: 1, docsReadyForReview: 1, readyForReviewFrom: 2,
+  docFactsFrom: 1, closestStage: 1, closestMissing: 1, docOverall: 1,
 }
 /** Calls whose settings / stored flag are optional in the type but required in shipped code. */
 const OBJECT_NEEDS: Record<string, RegExp> = {
   pipeCardFrom: /\bsplit\b/,
   pipelineStage: /\bsplit\b/,
   tutorVerifiedBadgeOk: /,[^,]+,[^,]+/, // three arguments
+  // PR-36: the Tutor status line takes the shared badge answer.
+  tutorStatusFact: /\bverified\b/,
 }
+
+/** PR-36: the old CNIC-only decisions in admin code (rule 6). */
+const OLD_RULES: { re: RegExp; why: string }[] = [
+  { re: /['"`][^'"`\n]*\bCNIC (photos? )?missing\b/i, why: 'an old "CNIC missing" label — the Documents status comes from tutorDocKind / docSummary with the settings' },
+  { re: /\b(cnic(State|Status|Kind)?|docKind|kind)\s*===\s*'approved'[^\n]*('Verified'|\bbadge\b)/i, why: 'decides "Verified" / the badge from the CNIC being approved — use the shared badge rule (adminTutorVerified / tutorVerifiedBadgeOk)' },
+  { re: /\b(badge|verified)\s*[:=][^\n]*\bcnic(State|Status|Kind)?\s*===\s*'approved'/i, why: 'decides "Verified" / the badge from the CNIC being approved — use the shared badge rule (adminTutorVerified / tutorVerifiedBadgeOk)' },
+  { re: /\bcnic(State|Status|Kind)?\s*===\s*'none'/i, why: 'decides "missing" from the CNIC photos alone — use pipelineStage / missingDocs / tutorDocKind with the settings' },
+]
 
 function calls(s: string, name: string): { at: number; args: string[] }[] {
   const out: { at: number; args: string[] }[] = []
@@ -86,11 +131,9 @@ function calls(s: string, name: string): { at: number; args: string[] }[] {
 }
 const lineOf = (s: string, at: number) => s.slice(0, at).split('\n').length
 
-const problems: string[] = []
-const files = DIRS.flatMap((d) => walk(path.join(root, d)))
-for (const file of files) {
-  const r = rel(file)
-  const raw = readFileSync(file, 'utf8')
+/** Every problem in one file (r = its path from the repo root). */
+function scanFile(r: string, raw: string): string[] {
+  const problems: string[] = []
   const s = stripComments(raw)
 
   // 1. retired lists
@@ -109,19 +152,19 @@ for (const file of files) {
     }
   }
 
-  // 3a. rules called without the settings
+  // 3a / 5. rules called without the settings
   for (const [name, idx] of Object.entries(NEEDS_SPLIT)) {
     if (r === HOME && ['requiredItemKeys', 'afterFeeFlowSteps', 'whatsappBeforeFee'].includes(name)) continue
     for (const c of calls(s, name)) {
       if (c.args.length <= idx) problems.push(`${r}:${lineOf(s, c.at)}: ${name}(…) is called without the onboarding settings`)
     }
   }
-  // 3b. shipped calls that must pass them even though the type allows leaving them out
+  // 3b / 5. shipped calls that must pass them even though the type allows leaving them out
   for (const [name, need] of Object.entries(OBJECT_NEEDS)) {
     for (const c of calls(s, name)) {
       const text = c.args.join(',')
       if (name === 'tutorVerifiedBadgeOk' ? c.args.length < 3 : !need.test(text)) {
-        problems.push(`${r}:${lineOf(s, c.at)}: ${name}(…) in shipped code must pass the onboarding settings / stored flag`)
+        problems.push(`${r}:${lineOf(s, c.at)}: ${name}(…) in shipped code must pass the onboarding settings / stored flag / shared badge answer`)
       }
     }
   }
@@ -136,7 +179,50 @@ for (const file of files) {
   if (r !== 'lib/onboardingSettings.ts' && r !== HOME && /['"]onboarding\.tutor_steps['"]/.test(s)) {
     problems.push(`${r}: reads 'onboarding.tutor_steps' itself — use loadOnboardingSplit()`)
   }
+
+  // 6. old CNIC-only decisions in admin code, outside the rule homes
+  if (isAdminScope(r) && !RULE_HOMES.has(r)) {
+    s.split('\n').forEach((line, i) => {
+      for (const rule of OLD_RULES) if (rule.re.test(line)) problems.push(`${r}:${i + 1}: ${rule.why}`)
+    })
+  }
+  return problems
 }
+
+// ── Self-test: planted violations must be caught, a clean file must pass ──
+const PLANTED: { name: string; file: string; src: string }[] = [
+  { name: 'old "CNIC missing" label on the member page', file: 'app/admin/users/[id]/page.tsx', src: "const label = kind === 'none' ? 'Pending: CNIC missing' : 'ok'\n" },
+  { name: 'Verified decided from the CNIC on a People card', file: 'lib/peopleCards.ts', src: "const status = card.cnic === 'approved' ? 'Verified' : 'Pending'\n" },
+  { name: 'badge decided from the CNIC in a loader', file: 'lib/somethingNew.ts', src: "const row = { badge: feePaid && d.cnic === 'approved' }\n" },
+  { name: 'Documents missing decided from the raw CNIC (a to-do count)', file: 'lib/overviewTodo.ts', src: "const missing = tutors.filter((t) => t.cnic === 'none').length\n" },
+  { name: 'Documents status without the settings', file: 'lib/myDayNew.ts', src: 'const s = docSummary(statuses, null)\n' },
+  { name: 'Documents kind without the settings', file: 'components/admin/NewCard.tsx', src: 'const k = tutorDocKind(statuses)\n' },
+  { name: 'batch Documents loader without the settings', file: 'lib/waQueue.ts', src: 'const docs = await loadTutorDocSummaries(ids)\n' },
+  { name: 'Documents to approve count without the settings', file: 'lib/overviewItems.ts', src: 'const n = rows.filter((p) => readyForReviewFrom(docs.get(p.id), p.completion)).length\n' },
+  { name: 'follow-up "documents done" without the settings', file: 'lib/followQueue.ts', src: 'const f = docFactsFrom(statuses)\n' },
+  { name: 'Tutor status without the shared badge answer', file: 'app/admin/users/[id]/page.tsx', src: "const t = tutorStatusFact('pending', { feePaid, docKind })\n" },
+  { name: 'badge rule without the stored flag', file: 'lib/paidList.ts', src: 'const ok = tutorVerifiedBadgeOk(feePaid, docs)\n' },
+  { name: 'paid-list document word without the settings', file: 'lib/feePayers.ts', src: 'const w = docOverall(docs)\n' },
+]
+const CLEAN = {
+  file: 'lib/cleanExample.ts',
+  src:
+    "const split = await loadOnboardingSplit()\nconst s = docSummary(statuses, null, split)\nconst v = adminTutorVerified(feePaid, statuses, beforeFeeDone)\n" +
+    "const t = tutorStatusFact('pending', { feePaid, verified: v, notVerified: null, stage, missing })\nconst ok = tutorVerifiedBadgeOk(feePaid, docs, beforeFeeDone)\n",
+}
+const selfTest: string[] = []
+for (const p of PLANTED) if (scanFile(p.file, p.src).length === 0) selfTest.push(`self-test: the planted violation "${p.name}" was NOT caught`)
+const cleanHits = scanFile(CLEAN.file, CLEAN.src)
+if (cleanHits.length) selfTest.push(`self-test: a correct file was flagged — ${cleanHits.join('; ')}`)
+if (selfTest.length) {
+  console.error(`check:onboarding FAILED its self-test (${selfTest.length}):`)
+  for (const p of selfTest) console.error(`  - ${p}`)
+  process.exit(1)
+}
+
+const problems: string[] = []
+const files = DIRS.flatMap((d) => walk(path.join(root, d)))
+for (const file of files) problems.push(...scanFile(rel(file), readFileSync(file, 'utf8')))
 
 // The home itself must define the defaults the spec names.
 const home = readFileSync(path.join(root, HOME), 'utf8')
@@ -149,4 +235,4 @@ if (problems.length) {
   for (const p of problems) console.error(`  - ${p}`)
   process.exit(1)
 }
-console.log(`check:onboarding OK — ${files.length} files scanned; one source decides the onboarding steps.`)
+console.log(`check:onboarding OK — self-test caught all ${PLANTED.length} planted violations; ${files.length} files scanned; one source decides the onboarding steps and every admin document / verified label.`)

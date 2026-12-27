@@ -47,7 +47,7 @@ export async function currentFollowStage(
     admin.from('profiles').select('role, profile_completion, cnic_number').eq('id', memberId).maybeSingle(),
     admin.from('tutor_profiles').select('verified_fee_paid_at').eq('id', memberId).maybeSingle(),
     admin.from('follow_up_dismissals').select('id').eq('member_id', memberId).is('undone_at', null).limit(1),
-    loadTutorDocSummaries([memberId]),
+    loadOnboardingSplit().then((s) => loadTutorDocSummaries([memberId], s)),
     loadPipeContacts([memberId]),
   ])
   if (prof?.role !== 'tutor') return { ok: false, status: 404, error: 'That tutor was not found.' }

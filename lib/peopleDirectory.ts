@@ -22,6 +22,7 @@ import { formatName } from '@/lib/formatName'
 import { planLabel } from '@/lib/display'
 import { parentAddressState, parentCnicState } from '@/lib/parentDocsCore'
 import { loadTutorDocSummaries, type CardDocs } from '@/lib/tutorDocSummaries'
+import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 import {
   excludedReason,
   findPossibleDuplicates,
@@ -339,7 +340,7 @@ export const loadDirectoryDocs = cache((): Promise<Map<string, CardDocs>> => run
 
 async function loadDirectoryDocsFresh(): Promise<Map<string, CardDocs>> {
   const d = await loadDirectory()
-  return loadTutorDocSummaries(inTab(d.people, 'tutor', true).map((p) => p.id))
+  return loadTutorDocSummaries(inTab(d.people, 'tutor', true).map((p) => p.id), await loadOnboardingSplit())
 }
 
 /** The People sidebar badge: documents waiting for the Owner — tutors in the
@@ -347,10 +348,11 @@ async function loadDirectoryDocsFresh(): Promise<Map<string, CardDocs>> {
 export async function peopleWaitingCount(): Promise<number> {
   const d = await loadDirectory()
   const docs = await loadDirectoryDocs()
+  const split = await loadOnboardingSplit()
   const tutors = inTab(d.people, 'tutor', false)
   const parents = inTab(d.people, 'parent', false)
   return waitingBadge(
-    tutors.map((t) => (readyForReviewFrom(docs.get(t.id), t.completion) ? 'waiting' : null)),
+    tutors.map((t) => (readyForReviewFrom(docs.get(t.id), t.completion, split) ? 'waiting' : null)),
     parents.map((p) => p.parent?.verification ?? 'none'),
   )
 }

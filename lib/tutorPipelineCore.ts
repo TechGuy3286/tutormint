@@ -134,14 +134,16 @@ export function requiredReadyForReview(d: PipeDocs, _completion?: number): boole
 
 /**
  * Ready for review — the documents' rule behind the Overview "Documents to
- * approve" tutor rows and the People badge's waiting count: CNIC and profile
- * photo uploaded and neither rejected, the profile 80% or more, and something
- * waiting — the CNIC, the photo, or an (optional) selfie the tutor added. A
- * paid tutor with a re-upload waiting is counted too, though their stage is
- * Paid.
+ * approve" tutor rows and the People badge's waiting count: nothing rejected
+ * and something waiting — the CNIC, the photo, or an (optional) selfie the
+ * tutor added. A paid tutor with a re-upload waiting is counted too, though
+ * their stage is Paid. PR-36: a tutor with no CNIC photos is left out only
+ * while the CNIC photos are Before fee (the Owner's settings) — with them
+ * After fee an uploaded photo or selfie waiting is a document to approve,
+ * exactly as the Documents status reads "Waiting for approval".
  */
-export function docsReadyForReview(d: PipeDocs, _completion?: number): boolean {
-  if (d.cnic === 'none') return false
+export function docsReadyForReview(d: PipeDocs, split: OnboardingSplit, _completion?: number): boolean {
+  if (d.cnic === 'none' && split.cnic_photos === 'before') return false
   if (REJECTABLE.some((k) => d[k] === 'rejected')) return false
   return d.cnic === 'waiting' || d.photo === 'waiting' || d.selfie === 'waiting'
 }

@@ -18,11 +18,20 @@
 // that holds the tutor back. "Partly approved" is never produced for a tutor
 // (the kind stays for parents: CNIC + address, lib/memberPageCore).
 //
-// PURE — unit-tested by scripts/test-doc-summary.ts.
+// PR-36 (owner, 27 Dec 2026): the Documents status follows the Owner's Tutor
+// onboarding settings (lib/onboardingSettingsCore) — the same split the public
+// Verified badge reads. While the CNIC photos are "After fee" a tutor without
+// them is not "Missing": with no After-fee document uploaded the status is
+// "Not needed"; an uploaded one reads Waiting / Approved / Rejected as before.
+// Every caller passes the live split (npm run check:onboarding).
+//
+// PURE — unit-tested by scripts/test-doc-summary.ts and scripts/test-pr36.ts.
 
 import type { CardDocState, CardStatuses } from '@/lib/tutorDocQueueCore'
+import type { OnboardingSplit } from '@/lib/onboardingSettingsCore'
+import { notVerifiedReason, tutorVerifiedBadgeOk, type DocState as BadgeDocState, type NotVerifiedReason, type TutorDocs } from '@/lib/badgeRule'
 
-export type DocSummaryKind = 'approved' | 'waiting' | 'rejected' | 'partial' | 'none'
+export type DocSummaryKind = 'approved' | 'waiting' | 'rejected' | 'partial' | 'none' | 'not_needed'
 
 export type DocSummary = {
   kind: DocSummaryKind
@@ -58,32 +67,69 @@ function videoIcon(videoStatus: string | null | undefined): string {
   return '—'
 }
 
-export function docSummary(statuses: CardStatuses, videoStatus?: string | null): DocSummary {
+export function docSummary(statuses: CardStatuses, videoStatus: string | null | undefined, split: OnboardingSplit): DocSummary {
   const states = ITEMS.map((i) => ({ name: i.name, state: itemState(statuses[i.key]) }))
   // PR-25: a missing photo / selfie is optional — "not needed", not ⚪.
+  // PR-36: the CNIC photos too while they are After fee.
+  const cnicOptional = split.cnic_photos === 'after'
   const breakdown = [
-    ...states.map((s) => (s.state === 'none' && s.name !== 'CNIC' ? `${s.name} not needed` : `${s.name} ${ICON[s.state]}`)),
+    ...states.map((s) => (s.state === 'none' && (s.name !== 'CNIC' || cnicOptional) ? `${s.name} not needed` : `${s.name} ${ICON[s.state]}`)),
     `Video ${videoIcon(videoStatus)}`,
   ].join(' · ')
   const rejected = states.filter((s) => s.state === 'rejected' && s.name !== 'Selfie').map((s) => s.name)
   const waitingCount = states.filter((s) => s.state === 'waiting').length
 
-  const kind = tutorDocKind(statuses)
+  const kind = tutorDocKind(statuses, split)
+  if (kind === 'not_needed') return { kind, label: `✓ ${NOT_NEEDED_LABEL}`, breakdown, waitingCount }
   if (kind === 'rejected') return { kind, label: `🔴 Rejected — ${rejected.join(', ')}`, breakdown, waitingCount }
   if (kind === 'waiting') return { kind, label: `🟡 Waiting for approval (${waitingCount})`, breakdown, waitingCount }
   if (kind === 'approved') return { kind, label: waitingCount > 0 ? `✅ Approved · ${waitingCount} ${waitingCount === 1 ? 'upload' : 'uploads'} waiting` : '✅ Approved', breakdown, waitingCount }
   return { kind: 'none', label: '⚪ CNIC missing', breakdown, waitingCount }
 }
 
-/** PR-25: the overall Documents status of a tutor — the CNIC decides; a
- *  rejected profile photo still reads Rejected (it blocks applying). The
- *  selfie never changes it. Never 'partial'. */
-export function tutorDocKind(statuses: Pick<CardStatuses, 'cnic' | 'profilePic'>): Exclude<DocSummaryKind, 'partial'> {
+/** The overall Documents status of a tutor. PR-25: the CNIC decides; a
+ *  rejected profile photo still reads Rejected (it blocks applying); never
+ *  'partial'. PR-36: with no CNIC photos on file it follows the Owner's
+ *  settings — a document step set to Before fee and not uploaded → Missing;
+ *  otherwise the uploaded After-fee documents decide (one waiting → Waiting,
+ *  one approved → Approved) and with none uploaded → Not needed. */
+export function tutorDocKind(statuses: CardStatuses, split: OnboardingSplit): Exclude<DocSummaryKind, 'partial'> {
   const cnic = itemState(statuses.cnic)
-  if (cnic === 'rejected' || itemState(statuses.profilePic) === 'rejected') return 'rejected'
+  const photo = itemState(statuses.profilePic)
+  const selfie = itemState(statuses.selfie)
+  if (cnic === 'rejected' || photo === 'rejected') return 'rejected'
   if (cnic === 'waiting') return 'waiting'
   if (cnic === 'approved') return 'approved'
-  return 'none'
+  // No CNIC photos on file.
+  if (split.cnic_photos === 'before') return 'none'
+  if ((split.photo === 'before' && photo === 'none') || (split.selfie === 'before' && selfie === 'none')) return 'none'
+  if (photo === 'waiting' || selfie === 'waiting') return 'waiting'
+  if (photo === 'approved' || selfie === 'approved') return 'approved'
+  return 'not_needed'
+}
+
+/** PR-36: the card's document states in the shape of the ONE Verified-badge
+ *  rule (lib/badgeRule). A new upload of an approved document (`rereview`)
+ *  keeps its approval; a rejection reason on a waiting re-upload still blocks. */
+export function badgeDocsFromCard(s: CardStatuses): TutorDocs {
+  const one = (d: CardDocState): BadgeDocState => {
+    if (d.status === 'approved' || (d.status === 'pending' && d.rereview)) return { present: true, rawStatus: 'approved', reasonPresent: false }
+    if (d.status === 'rejected') return { present: true, rawStatus: 'rejected', reasonPresent: true }
+    if (d.status === 'pending' && d.hasUpload) return { present: true, rawStatus: 'pending', reasonPresent: !!(d.reason ?? '').trim() }
+    return { present: false, rawStatus: 'none', reasonPresent: false }
+  }
+  return { cnic: one(s.cnic), photo: one(s.profilePic), selfie: one(s.selfie) }
+}
+
+/** PR-36: the admin "Verified" — the public badge rule itself (fee paid +
+ *  CNIC approved or every Before-fee step done; a rejection pauses it). */
+export function adminTutorVerified(feePaid: boolean, statuses: CardStatuses, beforeFeeDone: boolean): boolean {
+  return tutorVerifiedBadgeOk(feePaid, badgeDocsFromCard(statuses), beforeFeeDone)
+}
+
+/** PR-36: why a paid tutor has no badge — lib/badgeRule notVerifiedReason. */
+export function adminNotVerifiedReason(feePaid: boolean, statuses: CardStatuses, beforeFeeDone: boolean): NotVerifiedReason | null {
+  return notVerifiedReason(feePaid, badgeDocsFromCard(statuses), beforeFeeDone)
 }
 
 /** PR-25: a missing profile photo or selfie reads "Not needed" (optional) —
@@ -106,14 +152,17 @@ export const DOC_KIND_TONE: Record<DocSummaryKind, string> = {
   partial: 'text-tm-gold-ink',
   rejected: 'text-tm-red',
   none: 'text-gray-500',
+  // PR-36: the green "✓ Not needed" of the photo / selfie boxes.
+  not_needed: 'text-tm-green-deep',
 }
 
 // ── The Tutors list's filter chips ────────────────────────────────────────
 
-export type DocFilter = 'all' | 'waiting' | 'approved' | 'rejected' | 'none'
+export type DocFilter = 'all' | 'waiting' | 'approved' | 'rejected' | 'none' | 'not_needed'
 // PR-25: no 'Partly approved' chip — the CNIC alone decides (an old ?docs=partial
-// address falls back to All).
-export const DOC_FILTERS: DocFilter[] = ['all', 'waiting', 'approved', 'rejected', 'none']
+// address falls back to All). PR-36: "Not needed" (no After-fee document
+// uploaded), so the chips still add up to All.
+export const DOC_FILTERS: DocFilter[] = ['all', 'waiting', 'approved', 'rejected', 'none', 'not_needed']
 
 export function isDocFilter(v: string): v is DocFilter {
   return (DOC_FILTERS as string[]).includes(v)
@@ -121,7 +170,7 @@ export function isDocFilter(v: string): v is DocFilter {
 
 export function docFilterLabel(f: DocFilter, isOwner: boolean): string {
   if (f === 'waiting') return isOwner ? 'Waiting for my approval' : 'Waiting for approval'
-  return { all: 'All', approved: 'Approved', rejected: 'Rejected', none: 'CNIC missing' }[f]
+  return { all: 'All', approved: 'Approved', rejected: 'Rejected', none: 'Missing', not_needed: 'Not needed' }[f]
 }
 
 type WithDocs = { docs?: { kind: DocSummaryKind; oldestUploadAt: string | null } | null }

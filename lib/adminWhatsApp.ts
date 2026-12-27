@@ -10,6 +10,7 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { flowStateByTutor } from '@/lib/onboardingStop'
 import { loadTutorDocSummaries } from '@/lib/tutorDocSummaries'
+import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 import { itemState } from '@/lib/tutorDocSummaryCore'
 import { loadStartedNotFinished } from '@/lib/startedPayment'
 import { formatName } from '@/lib/formatName'
@@ -37,9 +38,10 @@ export async function adminWhatsAppFor(memberId: string, now = new Date(), refCo
 
   let tutor = null
   if (role === 'tutor') {
+    const split = await loadOnboardingSplit()
     const [flow, docs, started] = await Promise.all([
       flowStateByTutor(admin, [memberId]),
-      loadTutorDocSummaries([memberId]),
+      loadTutorDocSummaries([memberId], split),
       loadStartedNotFinished(now),
     ])
     const statuses = docs.get(memberId)?.statuses
@@ -48,7 +50,7 @@ export async function adminWhatsAppFor(memberId: string, now = new Date(), refCo
       feePaid: !!tp?.verified_fee_paid_at,
       completion: Number(p.profile_completion ?? 0),
       stoppedStep: flow.get(memberId)?.stoppedStep ?? null,
-      ...docFactsFrom(statuses),
+      ...docFactsFrom(statuses, split, docs.get(memberId)?.cnicNumber),
       startedPayment: mine ? { planCode: mine.planCode, startedAt: mine.createdAt } : null,
       lastContactAt: null,
     }

@@ -179,8 +179,9 @@ test('the red Review button is hidden on tutors with nothing to review', () => {
 })
 
 test('a paid tutor with approved documents reads Verified, else the real reason', () => {
-  assert.equal(tutorStatusFact('pending', { feePaid: true, docKind: 'approved' }), 'Verified')
-  assert.equal(tutorStatusFact('pending', { feePaid: false, docKind: 'approved' }), 'Approved, fee pending')
-  assert.equal(tutorStatusFact('pending', { feePaid: true, docKind: 'waiting' }), 'Pending: CNIC waiting')
-  assert.equal(tutorStatusFact('suspended', { feePaid: true, docKind: 'approved' }), 'Suspended')
+  // PR-36: Verified = the shared badge rule; the reason from lib/badgeRule.
+  assert.equal(tutorStatusFact('pending', { feePaid: true, verified: true, notVerified: null, stage: 'paid', missing: [] }), 'Verified')
+  assert.equal(tutorStatusFact('pending', { feePaid: false, verified: false, notVerified: null, stage: 'approved', missing: [] }), 'Approved, fee pending')
+  assert.equal(tutorStatusFact('pending', { feePaid: true, verified: false, notVerified: 'cnic_waiting', stage: 'paid', missing: [] }), 'Pending: CNIC waiting')
+  assert.equal(tutorStatusFact('suspended', { feePaid: true, verified: true, notVerified: null, stage: 'paid', missing: [] }), 'Suspended')
 })

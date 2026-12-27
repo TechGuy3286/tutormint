@@ -37,6 +37,9 @@ import {
 import { tutorCardStatuses } from '../lib/tutorDocQueueCore'
 import { docSummary, tutorDocFactsFromRow } from '../lib/tutorDocSummaryCore'
 import { NAV_GROUPS } from '../lib/adminNav'
+import { DEFAULT_SPLIT } from '../lib/onboardingSettingsCore'
+/** PR-36: these PR-23/25 cases run with the CNIC photos set to Before fee (the After-fee case: scripts/test-pr36.ts). */
+const CB = { ...DEFAULT_SPLIT, cnic_photos: 'before' as const }
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
@@ -154,12 +157,12 @@ test('one document-status source: no "CNIC pending" on an approved tutor', () =>
       { hasSelfieFile: true, hasCnicReview: false, hasSelfieReview: false },
     ),
   )
-  assert.equal(docSummary(statuses).kind, 'approved')
+  assert.equal(docSummary(statuses, null, CB).kind, 'approved')
   const queue = read('app/admin/tutors/videos/TutorModerationClient.tsx')
   assert.ok(!queue.includes('CNIC pending'), 'the old pill is gone')
   assert.ok(!/function CnicPill/.test(queue))
   assert.match(queue, /<DocsPill status=\{t\.verificationStatus\} docs=\{t\.docs\} \/>/)
-  assert.ok(read('lib/adminQueues.ts').includes('const docSummaries = await loadTutorDocSummaries(ids)'))
+  assert.ok(read('lib/adminQueues.ts').includes('const docSummaries = await loadTutorDocSummaries(ids, await loadOnboardingSplit())'))
   assert.ok(read('lib/peopleDirectory.ts').includes('loadTutorDocSummaries('))
   assert.ok(read('lib/overviewItems.ts').includes('loadDirectoryDocs()'))
 })
@@ -208,7 +211,7 @@ test('the Verification group is gone; People carries the waiting badge', () => {
   // same loader and the same Waiting rule.
   const loader = read('lib/peopleDirectory.ts')
   // The ready-for-review rule (owner, 9 Nov 2026).
-  assert.ok(loader.includes("tutors.map((t) => (readyForReviewFrom(docs.get(t.id), t.completion) ? 'waiting' : null))"))
+  assert.ok(loader.includes("tutors.map((t) => (readyForReviewFrom(docs.get(t.id), t.completion, split) ? 'waiting' : null))"))
   assert.ok(loader.includes("parents.map((p) => p.parent?.verification ?? 'none')"))
 })
 

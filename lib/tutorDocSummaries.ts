@@ -15,6 +15,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { pageAllIn } from '@/lib/pageAll'
 import { tutorCardStatuses, type CardStatuses } from '@/lib/tutorDocQueueCore'
 import { docSummary, itemState, tutorDocFactsFromRow, type DocSummary, type TutorDocRow } from '@/lib/tutorDocSummaryCore'
+import type { OnboardingSplit } from '@/lib/onboardingSettingsCore'
 
 export type CardDocs = DocSummary & {
   /** The oldest upload still waiting for a decision (for "oldest first"). */
@@ -29,12 +30,16 @@ export type CardDocs = DocSummary & {
   /** The CNIC or profile photo is rejected: when the (first) rejection was made
    *  (PR-02 — the Rejected stage's follow-ups count from here). */
   rejectedAt: string | null
+  /** PR-36: a CNIC number is on file (never the number) — a Before-fee step. */
+  cnicNumber: boolean
 }
 
 const PROFILE_COLS =
   'id, created_at, verification_state, verification_rejection_reason, cnic_verified_at, cnic_reviewed_at, cnic_number, cnic_image_path, avatar_url, profile_pic_status, profile_pic_reason, profile_pic_rereview_at, profile_pic_reviewed_at, selfie_status, selfie_reason'
 
-export async function loadTutorDocSummaries(tutorIds: string[]): Promise<Map<string, CardDocs>> {
+/** PR-36: `split` = the Owner's Tutor onboarding settings (loadOnboardingSplit)
+ *  — the Documents status follows them (lib/tutorDocSummaryCore tutorDocKind). */
+export async function loadTutorDocSummaries(tutorIds: string[], split: OnboardingSplit): Promise<Map<string, CardDocs>> {
   const out = new Map<string, CardDocs>()
   const admin = createAdminClient()
   const ids = Array.from(new Set(tutorIds.filter(Boolean)))
@@ -76,7 +81,7 @@ export async function loadTutorDocSummaries(tutorIds: string[]): Promise<Map<str
         hasSelfieReview: mine.some((d) => d.kind === 'selfie' && d.status === 'review'),
       }),
     )
-    const summary = docSummary(statuses, video.get(id) ?? null)
+    const summary = docSummary(statuses, video.get(id) ?? null, split)
 
     // Oldest upload among the items that are waiting.
     const times: string[] = []
@@ -106,7 +111,7 @@ export async function loadTutorDocSummaries(tutorIds: string[]): Promise<Map<str
       ]
         .filter((x): x is string => !!x)
         .sort()[0] ?? null
-    out.set(id, { ...summary, oldestUploadAt: oldest, approvedAt, rejectedAt, statuses, selfieLooksLikePhoto: mine.some((d) => d.kind === 'selfie' && d.same === true) })
+    out.set(id, { ...summary, oldestUploadAt: oldest, approvedAt, rejectedAt, statuses, cnicNumber: !!String(p.cnic_number ?? '').trim(), selfieLooksLikePhoto: mine.some((d) => d.kind === 'selfie' && d.same === true) })
   }
   return out
 }

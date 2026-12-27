@@ -10,6 +10,7 @@
 import pg from 'pg'
 import { tutorCardStatuses } from '../lib/tutorDocQueueCore'
 import { docSummary, tutorDocFactsFromRow, type DocSummaryKind } from '../lib/tutorDocSummaryCore'
+import { parseSplit } from '../lib/onboardingSettingsCore'
 
 async function main() {
   const c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } })
@@ -23,7 +24,9 @@ async function main() {
            p.profile_pic_rereview_at::text as profile_pic_rereview_at, p.selfie_status, p.selfie_reason, tp.video_status
     from profiles p left join tutor_profiles tp on tp.id = p.id
     where p.role = 'tutor' and p.is_test_name = false`)
-  const counts: Record<DocSummaryKind, number> = { approved: 0, waiting: 0, rejected: 0, partial: 0, none: 0 }
+  const { rows: st } = await c.query(`select value from app_settings where key = 'onboarding.tutor_steps'`)
+  const split = parseSplit((st[0]?.value as string | undefined) ?? null) // PR-36: the Owner's settings
+  const counts: Record<DocSummaryKind, number> = { approved: 0, waiting: 0, rejected: 0, partial: 0, none: 0, not_needed: 0 }
   for (const p of rows) {
     const mine = docs.filter((d: { user_id: string }) => d.user_id === p.id)
     const s = tutorCardStatuses(
@@ -33,7 +36,7 @@ async function main() {
         hasSelfieReview: mine.some((d: { kind: string; status: string }) => d.kind === 'selfie' && d.status === 'review'),
       }),
     )
-    counts[docSummary(s, p.video_status).kind]++
+    counts[docSummary(s, p.video_status, split).kind]++
   }
   console.log(`Tutors on the list: ${rows.length}`)
   console.log(counts)

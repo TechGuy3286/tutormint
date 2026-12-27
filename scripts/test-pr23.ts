@@ -39,6 +39,9 @@ import { DUP_STRENGTH, dupLine, dupStrong, findPossibleDuplicates } from '../lib
 import { openPairs } from '../lib/memberDuplicatesCore'
 import { UNPAID_CHIPS, cleanRejectionReason, rejectionLine, rejectionReasonProblem, unpaidChipOf, paymentBucket } from '../lib/paymentFiltersCore'
 import { depositState, linkCandidates, monthSummary, unmatchedCreditShown, WAITING_GRACE_DAYS } from '../lib/depositViewCore'
+import { DEFAULT_SPLIT } from '../lib/onboardingSettingsCore'
+/** PR-36: these PR-23/25 cases run with the CNIC photos set to Before fee (the After-fee case: scripts/test-pr36.ts). */
+const CB = { ...DEFAULT_SPLIT, cnic_photos: 'before' as const }
 
 let failures = 0
 const tests: { name: string; fn: () => void | Promise<void> }[] = []
@@ -141,7 +144,7 @@ test('C: Documents missing = no CNIC only; Waiting whatever the completion', () 
   assert.equal(st('approved', 'rejected'), 'rejected')
   assert.equal(st('none', 'none', 0, true), 'paid')
   assert.deepEqual(missingDocs({ cnic: 'approved', photo: 'none', selfie: 'none' }), [], 'the photo is never "missing"')
-  assert.equal(docsReadyForReview({ cnic: 'waiting', photo: 'none', selfie: 'none' }, 20), true)
+  assert.equal(docsReadyForReview({ cnic: 'waiting', photo: 'none', selfie: 'none' }, CB, 20), true)
   assert.equal(profilePctTag(79), 'Profile 79%')
   assert.equal(profilePctTag(80), null)
   assert.equal(photoMissing({ cnic: 'approved', photo: 'none', selfie: 'none' }), true)

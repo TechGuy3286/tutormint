@@ -34,6 +34,7 @@ import { duplicateTags, inTab, loadDirectory, loadDirectoryDocs, type DirectoryP
 import { openTags } from '@/lib/memberDuplicates'
 import { DUP_WORDS, EXCLUDE_WORDS, PARENT_VERIFICATION_WORDS, paidTag, postedTag, waitingBadge, type DupLink } from '@/lib/peopleDirectoryCore'
 import type { CardDocs } from '@/lib/tutorDocSummaries'
+import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 import { feePendingDue, loadTutorPipeline, pipeSortAt, pipeTags, readyForReviewFrom, type PipeCard } from '@/lib/tutorPipeline'
 import { pipelineOrder } from '@/lib/tutorPipelineCore'
 import { approvedTodayDue } from '@/lib/tutorPipelineCardCore'
@@ -439,6 +440,7 @@ async function rebuildOnce(opts: { force?: boolean }): Promise<{ ran: boolean; m
   const prev = (await readSummary(['badges'])).get('badges')?.payload as BadgesPayload | undefined
   const tutors = dir ? inTab(dir.people, 'tutor', false) : null
   const parents = dir ? inTab(dir.people, 'parent', false) : null
+  const split = await loadOnboardingSplit()
   const badges: BadgesPayload = {
     reports: reports ?? prev?.reports ?? 0,
     receipts: receipts ?? prev?.receipts ?? 0,
@@ -446,7 +448,7 @@ async function rebuildOnce(opts: { force?: boolean }): Promise<{ ran: boolean; m
       tutors && parents && docs
         ? waitingBadge(
             // The new rule (owner, 9 Nov 2026): all three uploaded, one waiting, none rejected, profile 80%+.
-            tutors.map((t) => (readyForReviewFrom(docs.get(t.id), t.completion) ? 'waiting' : null)),
+            tutors.map((t) => (readyForReviewFrom(docs.get(t.id), t.completion, split) ? 'waiting' : null)),
             parents.map((p) => p.parent?.verification ?? 'none'),
           )
         : (prev?.peopleWaiting ?? 0),

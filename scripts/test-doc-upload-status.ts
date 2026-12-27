@@ -133,7 +133,7 @@ test('approved and rejected keep their status on the card', () => {
 
 test('the review card hides Approve/Reject only when there is no file', () => {
   const card = read('components/admin/TutorDocumentReview.tsx')
-  assert.match(card, /canReview && !state\.hasUpload/)
+  assert.match(card, /\(canReview \|\| notNeeded\) && !state\.hasUpload/) // PR-36: the "Optional" note shows to everyone
   assert.match(card, /canReview && state\.hasUpload/)
 })
 

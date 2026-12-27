@@ -41,6 +41,9 @@ import { isNewUnseenApplication, type FollowUpRecord } from '../lib/applicationF
 import { BLANK_SIZE, blankRejectReason, currentBlankItems, greyStats, looksBlank } from '../lib/photoBlankCore'
 import { REJECT_REASONS } from '../lib/rejectReasonsCore'
 import { OVERVIEW_ITEMS, OVERVIEW_ITEM_KEYS } from '../lib/overviewItemsCore'
+import { DEFAULT_SPLIT } from '../lib/onboardingSettingsCore'
+/** PR-36: these PR-23/25 cases run with the CNIC photos set to Before fee (the After-fee case: scripts/test-pr36.ts). */
+const CB = { ...DEFAULT_SPLIT, cnic_photos: 'before' as const }
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
@@ -84,15 +87,15 @@ test('Waiting for approval: CNIC uploaded, nothing rejected, one pending — wha
   // PR-23: the 80% gate is gone.
   assert.equal(pipelineStage({ ...f, completion: 80 }), 'waiting')
   assert.equal(pipelineStage({ ...f, completion: 79 }), 'waiting')
-  assert.equal(docsReadyForReview(f, 80), true)
-  assert.equal(docsReadyForReview(f, 79), true)
+  assert.equal(docsReadyForReview(f, CB, 80), true)
+  assert.equal(docsReadyForReview(f, CB, 79), true)
   // No photo is fine (PR-23); no CNIC → Documents missing.
   assert.equal(pipelineStage({ cnic: 'waiting', photo: 'none', selfie: 'approved', feePaid: false, completion: 100 }), 'waiting')
   assert.equal(pipelineStage({ cnic: 'none', photo: 'waiting', selfie: 'approved', feePaid: false, completion: 100 }), 'missing')
   // No selfie is fine (owner, 12 Nov 2026).
   assert.equal(pipelineStage({ cnic: 'waiting', photo: 'waiting', selfie: 'none', feePaid: false, completion: 100 }), 'waiting')
   // Nothing pending → not waiting.
-  assert.equal(docsReadyForReview({ cnic: 'approved', photo: 'approved', selfie: 'approved' }, 100), false)
+  assert.equal(docsReadyForReview({ cnic: 'approved', photo: 'approved', selfie: 'approved' }, CB, 100), false)
   // A rejected one → Rejected, never Waiting.
   assert.equal(pipelineStage({ cnic: 'waiting', photo: 'rejected', selfie: 'waiting', feePaid: false, completion: 100 }), 'rejected')
 })
@@ -134,15 +137,15 @@ test('every tutor stays in exactly one stage, for every combination and completi
 })
 
 test('the Overview row and the People badge use the same ready-for-review rule', () => {
-  assert.equal(readyForReviewFrom(docs('waiting', 'approved', 'approved'), 80), true)
+  assert.equal(readyForReviewFrom(docs('waiting', 'approved', 'approved'), 80, CB), true)
   // PR-23: the completion and a missing photo no longer hold a review back.
-  assert.equal(readyForReviewFrom(docs('waiting', 'approved', 'approved'), 79), true)
-  assert.equal(readyForReviewFrom(docs('waiting', 'none', 'approved'), 100), true)
-  assert.equal(readyForReviewFrom(docs('none', 'waiting', 'approved'), 100), false)
+  assert.equal(readyForReviewFrom(docs('waiting', 'approved', 'approved'), 79, CB), true)
+  assert.equal(readyForReviewFrom(docs('waiting', 'none', 'approved'), 100, CB), true)
+  assert.equal(readyForReviewFrom(docs('none', 'waiting', 'approved'), 100, CB), false)
   const ov = read('lib/overviewItems.ts')
-  assert.ok(ov.includes("filter((p) => readyForReviewFrom(docs.get(p.id), p.completion))"))
-  assert.ok(read('lib/adminSummary.ts').includes('readyForReviewFrom(docs.get(t.id), t.completion)'))
-  assert.ok(read('lib/peopleDirectory.ts').includes('readyForReviewFrom(docs.get(t.id), t.completion)'))
+  assert.ok(ov.includes("filter((p) => readyForReviewFrom(docs.get(p.id), p.completion, split))"))
+  assert.ok(read('lib/adminSummary.ts').includes('readyForReviewFrom(docs.get(t.id), t.completion, split)'))
+  assert.ok(read('lib/peopleDirectory.ts').includes('readyForReviewFrom(docs.get(t.id), t.completion, split)'))
 })
 
 // ------------------------------------------------------ 2. cleaner cards ---

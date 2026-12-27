@@ -79,7 +79,9 @@ test('the loader and route never read or return CNIC, documents, receipts, payme
     assert.ok(!lib.includes(bad), `lib/mySignups.ts mentions ${bad}`)
   }
   // CNIC fields are read only to work out a yes/no — never copied into a row.
-  assert.ok(!/cnic_number\s*:/.test(lib) && !/cnicNumber/.test(lib))
+  // PR-36: the card docs' yes/no `cnicNumber` flag is passed to the follow-up
+  // rule (docFactsFrom) — never put on a row.
+  assert.ok(!/cnic_number\s*:/.test(lib) && !/cnicNumber\s*:/.test(lib))
   const route = readFileSync('app/api/admin/my-signups/route.ts', 'utf8')
   assert.match(route, /rows: page\.rows, card: page\.card, link:/)
   // A synthetic login address is never shown as an email.

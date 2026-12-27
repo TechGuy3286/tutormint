@@ -25,8 +25,9 @@ test('People counts match the Overview', { skip: !live && 'no service-role key' 
   assert.equal(docs.rows.length, badge, 'Documents to approve = People badge')
   const d = await loadDirectory()
   const dd = await loadDirectoryDocs()
+  const split = await (await import('../lib/onboardingSettings')).loadOnboardingSplit()
   const chips =
-    inTab(d.people, 'tutor', false).filter((p) => readyForReviewFrom(dd.get(p.id), p.completion)).length +
+    inTab(d.people, 'tutor', false).filter((p) => readyForReviewFrom(dd.get(p.id), p.completion, split)).length +
     inTab(d.people, 'parent', false).filter((p) => p.parent?.verification === 'waiting').length
   assert.equal(badge, chips, 'badge = Waiting chips')
   // The toggle only ever adds people.

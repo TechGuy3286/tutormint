@@ -72,6 +72,7 @@ export default function TutorDocumentReview({
   nameMismatch = false,
   blankItems = [],
   gender = null,
+  cnicPhotosOptional = false,
 }: {
   tutorId: string
   canReview: boolean
@@ -108,6 +109,10 @@ export default function TutorDocumentReview({
   blankItems?: BlankItem[]
   /** PR-23: the default picture shown when no photo / selfie is on file. */
   gender?: string | null
+  /** PR-36: the CNIC photos are set to "After fee" in Settings → Tutor
+   *  onboarding — with none on file the CNIC box reads "✓ Not needed", like
+   *  the profile picture and selfie boxes (lib/onboardingSettingsCore). */
+  cnicPhotosOptional?: boolean
 }) {
   const [numberHighlight, setNumberHighlight] = useState(false)
   // Each item's status as it changes on this card, so "Send WhatsApp" appears
@@ -144,6 +149,7 @@ export default function TutorDocumentReview({
           item="cnic"
           title="CNIC (front & back)"
           canReview={canReview}
+          optional={cnicPhotosOptional}
           cnicCheck={{ cnicName, nameFlagged, nameMismatch }}
           blank={blankItems.includes('cnic')}
           memberWhatsapp={memberWhatsapp}
@@ -157,6 +163,7 @@ export default function TutorDocumentReview({
             box?.querySelector('input')?.focus()
           }}
         >
+          {cnicPhotosOptional && !cnicFrontId && !cnicBackId && !statuses.cnic.hasUpload ? null : (
           <div className="grid grid-cols-2 gap-2">
             {cnicFrontId ? (
               <Zoomable onOpen={() => setLbIndex(at.cnicFront)}>
@@ -173,6 +180,7 @@ export default function TutorDocumentReview({
               <NoImage label="No back" />
             )}
           </div>
+          )}
           {cnicSideNote(!!cnicFrontId, !!cnicBackId) && (
             <p className="text-[11px] font-semibold text-tm-gold-ink">{cnicSideNote(!!cnicFrontId, !!cnicBackId)}</p>
           )}
@@ -307,8 +315,11 @@ function ReviewItem({
   unlock = null,
   cnicCheck = null,
   blank = false,
+  optional = false,
   children,
 }: {
+  /** PR-36: this item is not needed now (the CNIC photos while After fee). */
+  optional?: boolean
   /** The picture looks blank: a red flag and a one-tap "Reject — photo unclear" (owner, 9 Nov 2026). */
   blank?: boolean
   /** CNIC only: the name comparison and the Owner-only flags. */
@@ -361,7 +372,8 @@ function ReviewItem({
 
   const unlocker = useUnlockDoc(tutorId, unlock?.item ?? 'cnic', !!unlock?.unlockOpen)
   // PR-25: an optional item (photo, selfie) with nothing on file is "✓ Not needed".
-  const notNeeded = item !== 'cnic' && !state.hasUpload && status !== 'approved' && status !== 'rejected'
+  // PR-36: the CNIC photos too while they are After fee.
+  const notNeeded = (item !== 'cnic' || optional) && !state.hasUpload && status !== 'approved' && status !== 'rejected'
   const s = notNeeded ? { text: `✓ ${NOT_NEEDED_LABEL}`, cls: 'bg-gray-100 text-tm-green-deep' } : STATUS_LABEL[status]
   const decided = status === 'approved' || status === 'rejected'
   // A staff CNIC approval needs the name check first (lib/docDecisionCore).
@@ -466,8 +478,8 @@ function ReviewItem({
 
       {/* PR106-E §3 — no file, nothing to review: show "Not uploaded", no
           Approve/Reject (the server rejects approving a missing file too). */}
-      {canReview && !state.hasUpload && (
-        <p className="text-[11px] font-semibold text-gray-500">{notNeeded ? 'Optional — nothing to review.' : 'Not uploaded yet — nothing to review.'}</p>
+      {(canReview || notNeeded) && !state.hasUpload && (
+        <p className="text-[11px] font-semibold text-gray-500">{notNeeded ? 'Optional: nothing to review.' : 'Not uploaded yet — nothing to review.'}</p>
       )}
 
       {unlock && unlocker.open && <UnlockedNote />}

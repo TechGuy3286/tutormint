@@ -29,6 +29,7 @@ import { tutorDocStatusesFromProfile } from '@/lib/tutorDocStatus'
 import { tutorDocsSubmitted } from '@/lib/badgeRule'
 import { flowStateByTutor } from '@/lib/onboardingStop'
 import { loadTutorDocSummaries } from '@/lib/tutorDocSummaries'
+import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 import { loadStartedNotFinished } from '@/lib/startedPayment'
 import { loadFollowUpStates } from '@/lib/followUps'
 import { docFactsFrom, followUpMessage } from '@/lib/tutorFollowUpCore'
@@ -104,10 +105,11 @@ export async function rowsForAccounts(accounts: CreditedAccount[], refCode: stri
   // (owner, 20 Oct 2026) — the same text as Follow-ups → Tutors.
   const unpaidTutors = accounts.filter((a) => a.role === 'tutor' && !a.at.paid).map((a) => a.memberId)
   const nowMs = Date.now()
+  const split = await loadOnboardingSplit()
   const [flow, docSums, started, fu] = unpaidTutors.length
     ? await Promise.all([
         flowStateByTutor(admin, unpaidTutors),
-        loadTutorDocSummaries(unpaidTutors),
+        loadTutorDocSummaries(unpaidTutors, split),
         loadStartedNotFinished(new Date(nowMs)).catch(() => []),
         loadFollowUpStates(unpaidTutors, new Date(nowMs)),
       ])
@@ -123,7 +125,7 @@ export async function rowsForAccounts(accounts: CreditedAccount[], refCode: stri
         feePaid: false,
         completion: Number(p?.profile_completion ?? 0) || 0,
         stoppedStep: fs?.stoppedStep ?? null,
-        ...docFactsFrom(docSums.get(a.memberId)?.statuses),
+        ...docFactsFrom(docSums.get(a.memberId)?.statuses, split, docSums.get(a.memberId)?.cnicNumber),
         startedPayment: sp,
         lastContactAt: fu.get(a.memberId)?.lastAt ?? null,
       },

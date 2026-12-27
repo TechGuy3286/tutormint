@@ -31,6 +31,8 @@ import {
 } from '../lib/pipelineRowUpdateCore'
 import type { BadgesPayload } from '../lib/adminSummaryCore'
 import type { CardDocState } from '../lib/tutorDocQueueCore'
+import { DEFAULT_SPLIT } from '../lib/onboardingSettingsCore'
+const AS_BUILT_TEST = { ...DEFAULT_SPLIT, cnic_photos: 'before' as const }
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
@@ -133,7 +135,7 @@ test('a document decision moves the card to its new stage and the waiting badge'
   const waitingDocs = docs('waiting', 'approved') // PR-25: the CNIC waiting (a photo waiting beside an approved CNIC is Approved, fee pending)
   const prev = card(waitingDocs)
   assert.equal(prev.stage, 'waiting')
-  assert.equal(cardReadyForReview(prev), readyForReviewFrom(waitingDocs, 90))
+  assert.equal(cardReadyForReview(prev), readyForReviewFrom(waitingDocs, 90, AS_BUILT_TEST))
   assert.equal(cardReadyForReview(prev), true)
   const next = mergeLiveCard(prev, card(docs('approved', 'approved')))
   assert.equal(next.stage, 'approved')

@@ -1,4 +1,5 @@
 import { loadTutorDocSummaries } from '@/lib/tutorDocSummaries'
+import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 import { loadAvatarFacts } from '@/lib/memberAvatars'
 import { bankFeeLabel, bankFeeShort } from '@/lib/feeMatchCore'
 import type { AdminAvatarFacts } from '@/lib/adminAvatarCore'
@@ -323,7 +324,7 @@ export async function loadTutorQueue({
 
   // ONE document-status source (owner, 21 Oct 2026): the same summary the
   // People cards and the member page show (lib/tutorDocSummaries).
-  const docSummaries = await loadTutorDocSummaries(ids)
+  const docSummaries = await loadTutorDocSummaries(ids, await loadOnboardingSplit())
   // The shared completion rule over the flow's facts (owner, 4 Nov 2026).
   const flowFacts = admin ? await flowFactsByTutor(admin, ids) : new Map()
 
