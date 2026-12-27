@@ -1,22 +1,26 @@
-// lib/matchingTutors.ts — the I/O half of the PR-37 "Matching tutors" box
-// (owner, 27 Dec 2026). Rules: lib/matchingTutorsCore.
+// lib/matchingTutors.ts — the I/O half of the "Matching tutors" box (PR-37,
+// PR-38; owner 27 Dec 2026). Rules: lib/matchingTutorsCore.
 //
-//   loadMatchingTutors(job)   the box: every matching tutor in two sections,
-//                             with the stored "Sent ✓ by …" of this tuition.
-//   sendMatchingTutor(...)    "WhatsApp tutor": re-checks the tutor still
-//                             matches, records the follow-up (Team activity,
-//                             conversion credit — the usual WhatsApp rule), the
-//                             shared send row and the audit line, and hands
-//                             back the WhatsApp address.
+//   loadMatchingTutors(job)   the box: paid exact matches, and — when there are
+//                             fewer than 5 — paid close matches, with the
+//                             stored "Sent ✓ by …" of this tuition.
+//   sendMatchingTutor(...)    "WhatsApp tutor": re-checks the tutor is still
+//                             listed (exact or close), refuses an opted-out
+//                             tutor or one with no number, records the
+//                             follow-up (Team activity, conversion credit — the
+//                             usual WhatsApp rule), the shared send row and the
+//                             audit line, and hands back the WhatsApp address.
 //
-// Reads (service role):
-//   1. the tuition, its taxonomy ids and subject names;
-//   2. admin_matching_tutor_candidates(): tutors teaching one of its ids, not
-//      applied, in its city (any city for an online tuition) — a pre-filter;
-//   3. lib/tutorTeasers loadTeaserTutors: eligibility + match facts (shared
-//      with every WhatsApp update), then lib/tutorTeasersCore jobMatches;
-//   4. the stored People card (admin_list_rows, the shared rules' answers):
-//      last active, the Verified badge, the plan; tutor_areas; the sends.
+// Reads (service role), two rounds when exact matches suffice:
+//   1. the tuition; its taxonomy ids (labels from the cached taxonomy); sends;
+//   2. admin_matching_paid_candidates(): PAID tutors teaching one of its ids,
+//      not applied, in its city (any city online) — a pre-filter; then
+//      lib/tutorTeasers loadTeaserTutors (eligibility + match facts, shared with
+//      every WhatsApp update) with lib/tutorTeasersCore jobMatches, beside the
+//      tutor areas and the stored People card (last active, Verified, plan);
+//   3. only for close matches: the same pre-filter over the tuition's subject
+//      group + level (its city; any city online) and, for a home tuition, over
+//      its own ids in every city (nearby cities), then the same reads.
 // The tutor's number never reaches the page — only the admin mask; the
 // WhatsApp address is built at Send. Never logs a phone, a message or a name.
 
@@ -25,7 +29,6 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { pageAllIn, READ_CONCURRENCY } from '@/lib/pageAll'
 import { formatName } from '@/lib/formatName'
-import { normalisePkMobile } from '@/lib/phone'
 import { maskPhoneDisplay } from '@/lib/contactMaskCore'
 import { tuitionPath } from '@/lib/slugs'
 import { absoluteUrl } from '@/lib/siteUrl'
@@ -38,18 +41,27 @@ import { firstNameOf } from '@/lib/staffOutreachCore'
 import { jobMatches } from '@/lib/tutorTeasersCore'
 import { loadTeaserTutors, type TeaserTutor } from '@/lib/tutorTeasers'
 import { recordFollowUp } from '@/lib/followUps'
+import { cachedTaxonomyRows } from '@/lib/taxonomyServer'
+import { nearbyCities } from '@/lib/cityDistance'
+import type { TaxonomyRow } from '@/lib/taxonomyBuild'
 import {
+  buildSections,
+  categoryFamily,
+  closeMatch,
+  genderFit,
   matchMessage,
   modeWord,
+  pickTutorNumber,
   sameAreaMatch,
   shownArea,
-  splitAndOrder,
-  strictGenderBlocked,
   trackedLink,
+  wantsCloseMatches,
+  type CloseJob,
   type MatchPlan,
   type MatchRow,
   type MatchSections,
   type MatchSent,
+  type MatchTier,
 } from '@/lib/matchingTutorsCore'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
@@ -94,48 +106,19 @@ export async function loadMatchJob(admin: Admin, id: string): Promise<MatchJobFa
   }
 }
 
-/** The tuition's taxonomy ids and, per id, its subject name (the level for a
- *  level-leaf such as Holy Quran) — the names lib/jobs subjectLabels shows. */
-async function jobSubjects(admin: Admin, jobId: string): Promise<{ ids: number[]; name: Map<number, string> }> {
-  const { data: links } = await admin.from('job_subjects').select('master_id').eq('job_id', jobId)
-  const ids = [...new Set((links ?? []).map((l) => Number(l.master_id)).filter(Number.isFinite))]
-  const name = new Map<number, string>()
-  if (ids.length === 0) return { ids, name }
-  const { data: master } = await admin.from('taxonomy_master').select('id, level_slug, subject_slug').in('id', ids)
-  const levelSlugs = [...new Set((master ?? []).map((m) => m.level_slug as string).filter(Boolean))]
-  const subjectSlugs = [...new Set((master ?? []).map((m) => m.subject_slug as string | null).filter((s): s is string => !!s))]
-  const [{ data: levels }, { data: subjects }] = await Promise.all([
-    levelSlugs.length ? admin.from('taxonomy_levels').select('slug, name').in('slug', levelSlugs) : Promise.resolve({ data: [] as R[] }),
-    subjectSlugs.length ? admin.from('taxonomy_subjects').select('slug, name').in('slug', subjectSlugs) : Promise.resolve({ data: [] as R[] }),
-  ])
-  const ln = new Map((levels ?? []).map((l) => [l.slug as string, l.name as string]))
-  const sn = new Map((subjects ?? []).map((s) => [s.slug as string, s.name as string]))
-  for (const m of master ?? []) {
-    const label = (m.subject_slug ? sn.get(m.subject_slug as string) : null) ?? ln.get(m.level_slug as string)
-    if (label) name.set(Number(m.id), label)
-  }
-  return { ids, name }
-}
+/** A taxonomy row's subject label: the subject, else the level for a
+ *  level-leaf such as Holy Quran (the names lib/jobs subjectLabels shows). */
+const labelOf = (r: TaxonomyRow) => (r.subject ?? r.level ?? '').trim()
 
-/** The job's subject names in order, once each. */
-function subjectNames(ids: readonly number[], name: Map<number, string>): string[] {
+/** The names of `ids` in order, once each. */
+function namesOf(ids: readonly number[], byId: Map<number, TaxonomyRow>): string[] {
   const out: string[] = []
   for (const id of ids) {
-    const n = name.get(id)
+    const r = byId.get(id)
+    const n = r ? labelOf(r) : ''
     if (n && !out.includes(n)) out.push(n)
   }
   return out
-}
-
-/** Who matches: eligible like every WhatsApp update (the 2-day wait after
- *  paying does not apply here), and the shared match rule with strict gender. */
-function matches(job: MatchJobFacts, masterIds: number[], t: TeaserTutor): boolean {
-  if (t.block !== null && t.block !== 'too_soon') return false
-  return jobMatches(
-    { id: job.id, masterIds, city: job.city, jobType: job.jobType, genderPreference: job.genderPref, createdAt: job.createdAt },
-    t.match,
-    { visibility: matchVisibilityCities, genderBlocked: strictGenderBlocked },
-  )
 }
 
 /** The latest send of this tuition to each tutor. */
@@ -149,29 +132,20 @@ async function sendsFor(admin: Admin, jobId: string): Promise<Map<string, MatchS
   return out
 }
 
-type Built = { job: MatchJobFacts; rows: (MatchRow & { msisdn: string | null; firstName: string })[]; subjectNames: string[] }
+async function candidates(admin: Admin, jobId: string, ids: readonly number[], city: string | null): Promise<string[]> {
+  if (ids.length === 0) return []
+  const { data, error } = await admin.rpc('admin_matching_paid_candidates', { p_job: jobId, p_master_ids: [...ids], p_city: city })
+  if (error) throw new Error('matching tutors: candidates failed')
+  return [...new Set(((data ?? []) as { tutor_id: string }[]).map((r) => r.tutor_id))]
+}
 
-async function build(admin: Admin, job: MatchJobFacts, nowMs: number, onlyTutor?: string): Promise<Built> {
-  const online = isOnlineType(job.jobType)
-  // Speed (PR-37: under 1.5 s): the subject names and the sends start at once,
-  // beside the candidates; after the candidates every read runs side by side
-  // (job → candidates → one parallel round).
-  const subjectsP = jobSubjects(admin, job.id)
-  const idsP = admin.from('job_subjects').select('master_id').eq('job_id', job.id)
-  const sendsP = sendsFor(admin, job.id)
-  const [cand, links] = await Promise.all([admin.rpc('admin_matching_tutor_candidates', { p_job: job.id, p_city: online ? null : job.city }), idsP])
-  const jobIdList = [...new Set((links.data ?? []).map((l) => Number(l.master_id)).filter(Number.isFinite))]
-  if (cand.error) throw new Error('matching tutors: candidates failed')
-  let ids = [...new Set(((cand.data ?? []) as { tutor_id: string }[]).map((r) => r.tutor_id))]
-  if (onlyTutor) ids = ids.filter((id) => id === onlyTutor)
-  if (ids.length === 0) {
-    const { ids: masterIds, name } = await subjectsP
-    return { job, rows: [], subjectNames: subjectNames(masterIds, name) }
-  }
+type Facts = { tutor: TeaserTutor; areas: { city: string; area: string }[]; card: R | undefined }
 
-  const [{ ids: masterIds, name }, teasers, areas, cards, sends] = await Promise.all([
-    subjectsP,
-    loadTeaserTutors(admin, nowMs, ids, { includeUnpaid: true, onlyMasterIds: jobIdList }),
+/** Eligibility + match facts, areas and the stored People card for `ids`. */
+async function factsFor(admin: Admin, nowMs: number, ids: string[], masterIds: readonly number[]): Promise<Facts[]> {
+  if (ids.length === 0) return []
+  const [teasers, areas, cards] = await Promise.all([
+    loadTeaserTutors(admin, nowMs, ids, { includeUnpaid: true, onlyMasterIds: masterIds }),
     pageAllIn<R, string>(ids, (part, f, t) => admin.from('tutor_areas').select('id, tutor_id, city, area').in('tutor_id', part).order('id').range(f, t), 100, READ_CONCURRENCY),
     pageAllIn<R, string>(
       ids,
@@ -186,14 +160,7 @@ async function build(admin: Admin, job: MatchJobFacts, nowMs: number, onlyTutor?
       100,
       READ_CONCURRENCY,
     ),
-    sendsP,
   ])
-  const names = subjectNames(masterIds, name)
-  if (masterIds.length === 0) return { job, rows: [], subjectNames: names }
-  const tutors = teasers.filter((t) => matches(job, masterIds, t))
-  if (tutors.length === 0) return { job, rows: [], subjectNames: names }
-
-  const norm = (s: unknown) => String(s ?? '').trim().toLowerCase()
   const areasBy = new Map<string, { city: string; area: string }[]>()
   for (const a of areas) {
     const area = String(a.area ?? '').trim()
@@ -201,40 +168,143 @@ async function build(admin: Admin, job: MatchJobFacts, nowMs: number, onlyTutor?
     areasBy.set(a.tutor_id as string, [...(areasBy.get(a.tutor_id as string) ?? []), { city: String(a.city ?? '').trim(), area }])
   }
   const cardBy = new Map(cards.map((c) => [c.member_id as string, c]))
-  const jobIds = new Set(masterIds)
+  // Paid only (PR-38) and eligible like every WhatsApp update (the 2-day wait
+  // after paying does not apply here).
+  return teasers
+    .filter((t) => !!t.facts.feePaidAt && (t.block === null || t.block === 'too_soon'))
+    .map((t) => ({ tutor: t, areas: areasBy.get(t.id) ?? [], card: cardBy.get(t.id) }))
+}
 
-  const rows = tutors.map((t) => {
-    const mine = areasBy.get(t.id) ?? []
-    const inCity = job.city ? mine.filter((a) => norm(a.city) === norm(job.city)).map((a) => a.area) : []
-    const card = cardBy.get(t.id)
-    const paid = !!t.facts.feePaidAt
-    const planTag = String(card?.plan ?? '')
-    const plan: MatchPlan = paid ? (planTag === 'featured' || planTag === 'premium' ? planTag : 'verified') : null
-    const matched = t.match.masterIds.filter((m) => jobIds.has(m))
-    const msisdn = normalisePkMobile(t.rawNumber)
-    const tutorCity = t.match.cities.find((c) => norm(c) === norm(job.city)) ?? t.match.cities[0] ?? null
+type ServerRow = MatchRow & { msisdn: string | null; firstName: string }
+
+type Built = { job: MatchJobFacts; exact: ServerRow[]; close: ServerRow[]; subjectNames: string[] }
+
+async function build(admin: Admin, job: MatchJobFacts, nowMs: number, onlyTutor?: string): Promise<Built> {
+  const online = isOnlineType(job.jobType)
+  const homeCity = online ? null : job.city
+  const norm = (s: unknown) => String(s ?? '').trim().toLowerCase()
+
+  // Round 1: the tuition's ids, the taxonomy (10-minute cache) and the sends.
+  const [links, taxRows, sends] = await Promise.all([
+    admin.from('job_subjects').select('master_id').eq('job_id', job.id),
+    cachedTaxonomyRows(admin),
+    sendsFor(admin, job.id),
+  ])
+  const jobIds = [...new Set((links.data ?? []).map((l) => Number(l.master_id)).filter(Number.isFinite))]
+  const byId = new Map(taxRows.map((r) => [r.id, r]))
+  const subjectNames = namesOf(jobIds, byId)
+  if (jobIds.length === 0) return { job, exact: [], close: [], subjectNames }
+  const jobIdSet = new Set(jobIds)
+
+  const toRow = (f: Facts, tier: MatchTier, reason: string | null, matched: readonly number[], shownCity: string | null): ServerRow => {
+    const t = f.tutor
+    const inCity = job.city ? f.areas.filter((a) => norm(a.city) === norm(job.city)).map((a) => a.area) : []
+    const planTag = String(f.card?.plan ?? '')
+    const plan: MatchPlan = planTag === 'featured' || planTag === 'premium' ? planTag : 'verified'
+    const num = pickTutorNumber(t.numbers)
+    const usedRaw = num.source === 'whatsapp' ? t.numbers.whatsapp : num.source === 'mobile' ? t.numbers.mobile : null
+    const shownAreaName =
+      shownCity && norm(shownCity) !== norm(job.city)
+        ? (f.areas.find((a) => norm(a.city) === norm(shownCity))?.area ?? null)
+        : online
+          ? (f.areas[0]?.area ?? null)
+          : shownArea(job.area, inCity, f.areas.map((a) => a.area))
     return {
       tutorId: t.id,
       name: formatName(t.fullName) || 'Tutor',
       firstName: firstNameOf(t.fullName),
-      paid,
       // Badges only as entitlements grant them: Verified from the shared rule
       // (the stored card), the tier from the plan.
-      badges: paid ? badgesForPlan(plan, true, card?.badge === 'true') : [],
+      badges: badgesForPlan(plan, true, f.card?.badge === 'true'),
       plan,
-      area: online ? (mine[0]?.area ?? null) : shownArea(job.area, inCity, mine.map((a) => a.area)),
-      city: tutorCity,
-      sameArea: !online && sameAreaMatch(job.area, inCity),
-      subjects: subjectNames(matched, name),
+      area: shownAreaName,
+      city: shownCity ?? t.match.cities.find((c) => norm(c) === norm(job.city)) ?? t.match.cities[0] ?? null,
+      sameArea: !online && tier === 0 && sameAreaMatch(job.area, inCity),
+      subjects: namesOf(matched, byId),
       matchCount: matched.length,
-      lastActiveAt: (card?.last as string | null) ?? null,
-      maskedPhone: maskPhoneDisplay(t.rawNumber),
-      hasNumber: !!msisdn,
+      lastActiveAt: (f.card?.last as string | null) ?? null,
+      maskedPhone: maskPhoneDisplay(usedRaw),
+      hasNumber: !!num.msisdn,
+      usingMobile: num.source === 'mobile',
+      optedOut: !t.whatsappUpdates,
+      genderNotSet: genderFit(job.genderPref, t.match.gender) === 'not_set',
+      tier,
+      reason,
       sent: sends.get(t.id) ?? null,
-      msisdn,
+      msisdn: num.msisdn,
     }
-  })
-  return { job, rows, subjectNames: names }
+  }
+
+  // Round 2: exact matches.
+  let exactIds = await candidates(admin, job.id, jobIds, homeCity)
+  if (onlyTutor) exactIds = exactIds.filter((id) => id === onlyTutor)
+  const exactFacts = await factsFor(admin, nowMs, exactIds, jobIds)
+  const exact = exactFacts
+    .filter((f) =>
+      jobMatches(
+        { id: job.id, masterIds: jobIds, city: job.city, jobType: job.jobType, genderPreference: job.genderPref, createdAt: job.createdAt },
+        f.tutor.match,
+        { visibility: matchVisibilityCities, genderBlocked: (pref, g) => genderFit(pref, g) === 'blocked' },
+      ),
+    )
+    .map((f) => toRow(f, 0, null, f.tutor.match.masterIds.filter((m) => jobIdSet.has(m)), null))
+
+  // Close matches only when fewer than 5 exact. A send (onlyTutor) stops here:
+  // a tutor who is not an exact match is checked against the full build, since
+  // the nearby cities depend on every candidate.
+  if (onlyTutor || !wantsCloseMatches(exact.length)) return { job, exact, close: [], subjectNames }
+
+  // The tuition's subject group (its categories, legacy twins included) and
+  // its level(s).
+  const jobRows = jobIds.map((id) => byId.get(id)).filter((r): r is TaxonomyRow => !!r)
+  const families = new Set(jobRows.map((r) => categoryFamily(r.category)).filter(Boolean))
+  const levelKeys = new Set(jobRows.map((r) => `${categoryFamily(r.category)}|${norm(r.level)}`))
+  const familyIds = new Map<number, string>()
+  const levelIds = new Set<number>()
+  for (const r of taxRows) {
+    const fam = categoryFamily(r.category)
+    if (!families.has(fam)) continue
+    familyIds.set(r.id, labelOf(r))
+    if (levelKeys.has(`${fam}|${norm(r.level)}`)) levelIds.add(r.id)
+  }
+  const closeIds = [...new Set([...familyIds.keys(), ...levelIds, ...jobIds])]
+
+  // Round 3: subject group + level in the city (any city online), and the
+  // tuition's own ids anywhere for nearby cities (home tuitions only).
+  const [groupCand, nearCand] = await Promise.all([
+    candidates(admin, job.id, [...familyIds.keys()], homeCity),
+    online || !job.city ? Promise.resolve([] as string[]) : candidates(admin, job.id, jobIds, null),
+  ])
+  const seen = new Set(exact.map((r) => r.tutorId))
+  // A tutor from round 2 who is not an exact match is not listed at all (the
+  // same eligibility, gender and Job Type rules would rule them out here).
+  const round2 = new Set(exactIds)
+  const poolIds = [...new Set([...groupCand, ...nearCand])].filter((id) => !seen.has(id) && !round2.has(id))
+  const poolFacts = (await factsFor(admin, nowMs, poolIds, closeIds)).filter((f) => genderFit(job.genderPref, f.tutor.match.gender) !== 'blocked')
+
+  const cj: CloseJob = { online, city: job.city, jobType: job.jobType, jobIds: jobIdSet, familyIds, levelIds, subjectNames }
+  // Steps 1–2 first; the nearby cities are the nearest cities among the
+  // tutors still left who teach the tuition's own subjects (the feed's rule).
+  const firstPass = poolFacts.map((f) => ({ f, m: closeMatch(cj, f.tutor.match, [], matchVisibilityCities) }))
+  const left = firstPass.filter((x) => !x.m && x.f.tutor.match.masterIds.some((m) => jobIdSet.has(m)))
+  const nearby = online || !job.city ? [] : nearbyCities([job.city], [...new Set(left.flatMap((x) => x.f.tutor.match.cities))])
+  const close: ServerRow[] = []
+  for (const { f, m: first } of firstPass) {
+    const m = first ?? closeMatch(cj, f.tutor.match, nearby, matchVisibilityCities)
+    if (!m) continue
+    const matched = f.tutor.match.masterIds.filter((id) => (m.tier === 1 ? familyIds.has(id) : m.tier === 2 ? levelIds.has(id) : jobIdSet.has(id)))
+    const city = m.tier === 3 ? (nearby.find((c) => f.tutor.match.cities.some((x) => norm(x) === norm(c))) ?? null) : null
+    close.push(toRow(f, m.tier, m.reason, matched, city))
+  }
+  return { job, exact, close, subjectNames }
+}
+
+/** The number and first name stay on the server (only the mask is sent). */
+function forPage(r: ServerRow): MatchRow {
+  const out: Partial<ServerRow> = { ...r }
+  delete out.msisdn
+  delete out.firstName
+  return out as MatchRow
 }
 
 /** The box for one tuition. */
@@ -246,15 +316,7 @@ export async function loadMatchingTutors(jobId: string, nowMs = Date.now()): Pro
   if (!job) return null
   if (job.status !== 'open') return { open: false, status: job.status }
   const b = await build(admin, job, nowMs)
-  // The number and first name stay on the server (only the mask is sent).
-  const sections = splitAndOrder(
-    b.rows.map((r): MatchRow => {
-      const out: Partial<typeof r> = { ...r }
-      delete out.msisdn
-      delete out.firstName
-      return out as MatchRow
-    }),
-  )
+  const sections = buildSections(b.exact.map(forPage), b.close.map(forPage))
   return { open: true, job: { ref: job.ref }, sections, ms: Date.now() - t0 }
 }
 
@@ -267,10 +329,14 @@ export async function sendMatchingTutor(jobId: string, tutorId: string, actor: A
   const job = await loadMatchJob(admin, jobId)
   if (!job) return { ok: false, status: 404, error: 'That tuition was not found.' }
   if (job.status !== 'open') return { ok: false, status: 409, error: 'This tuition is not open.' }
-  const b = await build(admin, job, Date.now(), tutorId)
-  const row = b.rows.find((r) => r.tutorId === tutorId)
+  // An exact match is checked on its own (fast); anyone else against the full
+  // box, close matches included.
+  let b = await build(admin, job, Date.now(), tutorId)
+  if (!b.exact.some((r) => r.tutorId === tutorId)) b = await build(admin, job, Date.now())
+  const row = [...b.exact, ...b.close].find((r) => r.tutorId === tutorId)
   if (!row) return { ok: false, status: 409, error: 'This tutor no longer matches this tuition. Reload the list.' }
-  if (!row.msisdn) return { ok: false, status: 409, error: 'This tutor has no WhatsApp number on file.' }
+  if (row.optedOut) return { ok: false, status: 409, error: 'This tutor turned off WhatsApp updates.' }
+  if (!row.msisdn) return { ok: false, status: 409, error: 'This tutor has no number on file.' }
 
   const text = matchMessage({
     firstName: row.firstName === 'there' ? '' : row.firstName,
@@ -280,7 +346,6 @@ export async function sendMatchingTutor(jobId: string, tutorId: string, actor: A
     mode: modeWord(job.jobType, isOnlineType(job.jobType)),
     subjects: b.subjectNames,
     link: trackedLink(job.publicUrl, job.ref),
-    paid: row.paid,
   })
 
   // The follow-up (Team activity, conversion credit, the People card) by the
@@ -310,7 +375,7 @@ export async function sendMatchingTutor(jobId: string, tutorId: string, actor: A
     action: 'job.match_whatsapp',
     targetType: 'job',
     targetId: job.id,
-    detail: { tutor_id: tutorId, paid: row.paid, again: !!row.sent, ref: job.ref },
+    detail: { tutor_id: tutorId, tier: row.tier, mobile: row.usingMobile, again: !!row.sent, ref: job.ref },
   })
   return { ok: true, waHref: waSendHref(row.msisdn, text), sent: { at: ins.created_at as string, by: staffName } }
 }

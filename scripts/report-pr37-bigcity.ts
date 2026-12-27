@@ -29,7 +29,7 @@ async function main() {
       times.push(Date.now() - t0)
     }
     const s = last && last.open ? last.sections : null
-    console.log(`${j.ref} (${j.city}, ${j.mode}): ${j.n} candidates → ${s ? s.paid.length : 0} paid · ${s ? s.unpaid.length : 0} not paid yet · load ${times.join(' / ')} ms`)
+    console.log(`${j.ref} (${j.city}, ${j.mode}): ${j.n} candidates → ${s ? s.exact.length : 0} matching · ${s ? s.close.length : 0} close · load ${times.join(' / ')} ms`)
   }
 }
 

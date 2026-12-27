@@ -69,6 +69,10 @@ export type TeaserTutor = {
   fullName: string | null
   /** WhatsApp, else mobile — never logged, never returned to a page. */
   rawNumber: string | null
+  /** PR-38 (admin Matching tutors): the two numbers apart — the separate
+   *  WhatsApp number, the mobile, and whether the mobile was OTP-verified.
+   *  Never logged, never returned to a page. */
+  numbers: { whatsapp: string | null; mobile: string | null; mobileVerified: boolean }
   whatsappUpdates: boolean
 }
 
@@ -99,7 +103,7 @@ export async function loadTeaserTutors(admin: Admin, nowMs: number, ids?: string
     pageAllIn(tutorIds, (part, f, t) =>
       admin
         .from('profiles')
-        .select('id, role, admin_role, full_name, whatsapp, phone_number, is_seed, is_team_account, is_test_name, hidden_from_public, merged_into, is_suspended, is_banned, paused_by_user_at')
+        .select('id, role, admin_role, full_name, whatsapp, phone_number, phone_verified_at, is_seed, is_team_account, is_test_name, hidden_from_public, merged_into, is_suspended, is_banned, paused_by_user_at')
         .in('id', part)
         .order('id')
         .range(f, t),
@@ -163,6 +167,11 @@ export async function loadTeaserTutors(admin: Admin, nowMs: number, ids?: string
         },
         fullName: (p?.full_name as string | null) ?? null,
         rawNumber: ((p?.whatsapp as string | null) || (p?.phone_number as string | null)) ?? null,
+        numbers: {
+          whatsapp: (p?.whatsapp as string | null) ?? null,
+          mobile: (p?.phone_number as string | null) ?? null,
+          mobileVerified: !!p?.phone_verified_at,
+        },
         whatsappUpdates: t.whatsapp_updates !== false,
       } satisfies TeaserTutor
     })

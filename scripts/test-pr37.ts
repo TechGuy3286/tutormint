@@ -21,10 +21,10 @@ import {
   modeWord,
   pageOf,
   sameAreaMatch,
+  buildSections,
+  genderFit,
   sendAgainQuestion,
   shownArea,
-  splitAndOrder,
-  strictGenderBlocked,
   subjectsPhrase,
   trackedLink,
   type MatchRow,
@@ -55,7 +55,6 @@ const iso = (ms: number) => new Date(ms).toISOString()
 
 const row = (o: Partial<MatchRow> & { tutorId: string }): MatchRow => ({
   name: o.tutorId,
-  paid: true,
   badges: [],
   plan: 'verified',
   area: null,
@@ -66,19 +65,24 @@ const row = (o: Partial<MatchRow> & { tutorId: string }): MatchRow => ({
   lastActiveAt: null,
   maskedPhone: '0300 •••• 123',
   hasNumber: true,
+  usingMobile: false,
+  optedOut: false,
+  genderNotSet: false,
+  tier: 0,
+  reason: null,
   sent: null,
   ...o,
 })
 
 // ---------------------------------------------------------------- A. box ---
 
-test('A.2 gender is strict: a Female tuition lists female tutors only, no preference lists all', () => {
-  assert.equal(strictGenderBlocked('female', 'female'), false)
-  assert.equal(strictGenderBlocked('female', 'male'), true)
-  assert.equal(strictGenderBlocked('female', null), true, 'no gender on file is left out of a Female tuition')
-  assert.equal(strictGenderBlocked('male', 'Male'), false)
-  assert.equal(strictGenderBlocked(null, 'male'), false)
-  assert.equal(strictGenderBlocked(null, null), false)
+test('A.2 gender: a Female tuition never lists a male tutor; no preference lists all (PR-38: no gender on file is listed last)', () => {
+  assert.equal(genderFit('female', 'female'), 'ok')
+  assert.equal(genderFit('female', 'male'), 'blocked')
+  assert.equal(genderFit('female', null), 'not_set', 'PR-38: listed last, marked "Gender not set"')
+  assert.equal(genderFit('male', 'Male'), 'ok')
+  assert.equal(genderFit(null, 'male'), 'ok')
+  assert.equal(genderFit(null, null), 'ok')
 })
 
 test('A.2 area orders the list: a chosen area matches a comma part of the posted area', () => {
@@ -91,9 +95,8 @@ test('A.2 area orders the list: a chosen area matches a comma part of the posted
   assert.equal(shownArea('Gulberg', [], ['Johar Town']), 'Johar Town')
 })
 
-test('A.3 order: paid first; same area, more subjects, plan, recently active; sent rows last', () => {
+test('A.3 order: same area, more subjects, plan, recently active; sent rows last (PR-38: paid tutors only)', () => {
   const rows = [
-    row({ tutorId: 'u1', paid: false, sameArea: true }),
     row({ tutorId: 'p-city', matchCount: 3 }),
     row({ tutorId: 'p-area', sameArea: true }),
     row({ tutorId: 'p-featured', plan: 'featured', matchCount: 3 }),
@@ -102,13 +105,12 @@ test('A.3 order: paid first; same area, more subjects, plan, recently active; se
     row({ tutorId: 'p-old', matchCount: 3, lastActiveAt: iso(T0 - 9e8) }),
     row({ tutorId: 'p-sent', sameArea: true, plan: 'featured', matchCount: 9, sent: { at: iso(T0), by: 'Sana' } }),
   ]
-  const s = splitAndOrder(rows)
+  const s = buildSections(rows, [])
   assert.deepEqual(
-    s.paid.map((r) => r.tutorId),
+    s.exact.map((r) => r.tutorId),
     ['p-area', 'p-featured', 'p-premium', 'p-recent', 'p-old', 'p-city', 'p-sent'],
   )
-  assert.deepEqual(s.unpaid.map((r) => r.tutorId), ['u1'])
-  assert.equal(countsLine(s), '7 paid · 1 not paid yet · 1 already sent')
+  assert.equal(countsLine(s), '7 matching · 0 close matches · 1 already sent')
   assert.ok(compareMatchRows(row({ tutorId: 'a' }), row({ tutorId: 'b', sent: { at: iso(T0), by: null } })) < 0)
 })
 
@@ -124,17 +126,17 @@ test('A.7 20 a section with Load more', () => {
 test('A.5 the ready message: plain English, no number, no amount, no staff name', () => {
   const link = trackedLink('https://www.tutormint.org/tuitions/faisalabad/home-tutor-x', 'TM-4023')
   assert.equal(link, 'https://www.tutormint.org/tuitions/faisalabad/home-tutor-x?utm_source=whatsapp&utm_medium=staff_match&utm_campaign=TM-4023')
-  const paid = matchMessage({ firstName: 'Sara', area: 'Gattwala Park', city: 'Faisalabad', genderPref: 'female', mode: 'home', subjects: ['Mathematics', 'Physics'], link, paid: true })
+  const paid = matchMessage({ firstName: 'Sara', area: 'Gattwala Park', city: 'Faisalabad', genderPref: 'female', mode: 'home', subjects: ['Mathematics', 'Physics'], link })
   assert.equal(paid, `Assalam o Alaikum Sara, a parent in Gattwala Park, Faisalabad needs a female home tutor for Mathematics and Physics. See details and apply here: ${link}`)
-  const unpaid = matchMessage({ firstName: 'Sara', area: null, city: 'Lahore', genderPref: null, mode: 'online', subjects: ['A', 'B', 'C', 'D', 'E'], link, paid: false })
-  assert.equal(unpaid, `Assalam o Alaikum Sara, a parent in Lahore needs an online tutor for A, B, C, D and more. Complete your TutorMint verification to apply: ${link}`)
+  const unpaid = matchMessage({ firstName: 'Sara', area: null, city: 'Lahore', genderPref: null, mode: 'online', subjects: ['A', 'B', 'C', 'D', 'E'], link })
+  assert.equal(unpaid, `Assalam o Alaikum Sara, a parent in Lahore needs an online tutor for A, B, C, D and more. See details and apply here: ${link}`)
   for (const m of [paid, unpaid]) {
     const text = m.replace(link, '')
     assert.ok(!/\d/.test(text), 'no digits outside the link')
     assert.ok(!/\bRs\b|rupee|PKR|budget/i.test(text), 'no amount')
   }
   // A place that holds a number is dropped, never sent.
-  const odd = matchMessage({ firstName: '', area: 'Call 0300-1234567', city: 'Lahore', genderPref: 'male', mode: 'home', subjects: ['Urdu'], link, paid: true })
+  const odd = matchMessage({ firstName: '', area: 'Call 0300-1234567', city: 'Lahore', genderPref: 'male', mode: 'home', subjects: ['Urdu'], link })
   assert.ok(!odd.includes('0300'))
   assert.ok(odd.startsWith('Assalam o Alaikum, a parent in Lahore needs a male home tutor for Urdu.'))
   assert.equal(subjectsPhrase(['Maths']), 'Maths')
@@ -169,7 +171,7 @@ test('A.2/A.6/A.8 wiring: the existing match rule reused; the send is a WhatsApp
   assert.match(lib, /jobMatches\(/, 'lib/tutorTeasersCore jobMatches — not a second copy')
   assert.match(lib, /loadTeaserTutors\(/, 'the eligibility shared with every WhatsApp update')
   assert.match(lib, /matchVisibilityCities/)
-  assert.match(lib, /admin_matching_tutor_candidates/)
+  assert.match(lib, /admin_matching_paid_candidates/, 'PR-38: the paid-only pre-filter (migration 260)')
   assert.match(lib, /recordFollowUp\(\{[\s\S]{0,200}channel: 'whatsapp'[\s\S]{0,200}source: MATCH_SOURCE/)
   assert.match(lib, /tuition_match_sends/)
   assert.match(lib, /maskPhoneDisplay\(/)

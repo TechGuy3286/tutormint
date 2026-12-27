@@ -33,7 +33,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createPublicClient } from '@/lib/supabase/public'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ONLINE_JOB_TITLE } from '@/lib/jobTitlesCore'
-import { orderCitiesByDistance } from '@/lib/cityDistance'
+import { nearbyCities } from '@/lib/cityDistance'
 import { jobType } from '@/lib/display'
 import { matchVisibility } from '@/lib/matchChip'
 import { genderPrefWord, genderApplyBlocked } from '@/lib/genderPref'
@@ -627,7 +627,7 @@ export async function nearbyCitiesWithTuitions(
     return q.range(from, to)
   })
   const cities = [...new Set(((data ?? []).map((j) => ((j.city as string | null) ?? '').trim()).filter(Boolean)))]
-  return orderCitiesByDistance(r.cities, cities).slice(0, 3)
+  return nearbyCities(r.cities, cities)
 }
 
 export type TutorFeedResult = {

@@ -1,16 +1,19 @@
 /**
- * scripts/report-pr37-matching.ts — READ-ONLY (PR-37). Loads the "Matching
- * tutors" box exactly as the API does for the given tuitions and prints COUNTS
- * and the load time only — never a name, number or id. Writes nothing (the
- * box's loader only reads; no send is made).
+ * scripts/report-pr37-matching.ts — READ-ONLY (PR-37, PR-38). Loads the
+ * "Matching tutors" box exactly as the API does for the given tuitions and
+ * prints COUNTS and the load time only — never a name, number or id. Writes
+ * nothing (the box's loader only reads; no send is made).
  *   npx tsx --conditions=react-server --env-file=.env.local scripts/report-pr37-matching.ts TM-4023 TM-4022
  * A tuition is given by its TM reference.
  */
 import { createClient } from '@supabase/supabase-js'
 
 import { loadMatchingTutors } from '../lib/matchingTutors'
+import { countsLine, type MatchRow } from '../lib/matchingTutorsCore'
 
 const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
+
+const reasonKind = (r: MatchRow) => (r.reason ?? '').split(':')[0]
 
 async function main() {
   const refs = process.argv.slice(2).filter((a) => /^TM-\d+$/.test(a))
@@ -20,7 +23,7 @@ async function main() {
       console.log(`${ref}: not found`)
       continue
     }
-    // Warm run (first connection / plan), then three timed runs.
+    // Warm run (first connection / plan, taxonomy cache), then three timed runs.
     await loadMatchingTutors(j.id as string)
     const times: number[] = []
     let last = null as Awaited<ReturnType<typeof loadMatchingTutors>>
@@ -34,11 +37,15 @@ async function main() {
       continue
     }
     const s = last.sections
-    const sent = [...s.paid, ...s.unpaid].filter((r) => r.sent).length
-    const sameArea = [...s.paid, ...s.unpaid].filter((r) => r.sameArea).length
-    console.log(
-      `${ref} (${j.city}, ${j.gender_preference ?? 'no preference'}, ${j.teaching_mode}): ${s.paid.length} paid · ${s.unpaid.length} not paid yet · ${sent} already sent · ${sameArea} same area · load ${times.join(' / ')} ms`,
-    )
+    const all = [...s.exact, ...s.close]
+    const byReason = new Map<string, number>()
+    for (const r of s.close) byReason.set(reasonKind(r), (byReason.get(reasonKind(r)) ?? 0) + 1)
+    const reasons = [...byReason].map(([k, n]) => `${k} ${n}`).join(', ') || 'none'
+    console.log(`${ref} (${j.city}, ${j.gender_preference ?? 'no preference'}, ${j.teaching_mode})`)
+    console.log(`  ${countsLine(s)}`)
+    console.log(`  close matches by reason: ${reasons}`)
+    console.log(`  opted out: ${all.filter((r) => r.optedOut).length} · gender not set: ${all.filter((r) => r.genderNotSet).length} · using mobile: ${all.filter((r) => r.usingMobile).length} · no number: ${all.filter((r) => !r.hasNumber).length} · same area: ${all.filter((r) => r.sameArea).length}`)
+    console.log(`  load ${times.join(' / ')} ms (cold first run not timed)`)
   }
 }
 

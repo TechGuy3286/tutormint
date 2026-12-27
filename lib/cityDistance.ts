@@ -72,3 +72,14 @@ export function orderCitiesByDistance(fromCities: string[], candidates: string[]
   scored.sort((a, b) => a.dist - b.dist || a.city.localeCompare(b.city))
   return scored.map((s) => s.city)
 }
+
+/** How many nearby cities the fallbacks use (the tutor tuition feed's third
+ *  level, PR85; the admin Matching tutors box's "Nearby city" close matches,
+ *  PR-38). */
+export const NEARBY_CITY_COUNT = 3
+
+/** THE nearby-city rule: the NEARBY_CITY_COUNT other cities, out of those that
+ *  have something to show (`candidates`), closest to any of `fromCities`. */
+export function nearbyCities(fromCities: string[], candidates: string[]): string[] {
+  return orderCitiesByDistance(fromCities, candidates).slice(0, NEARBY_CITY_COUNT)
+}
