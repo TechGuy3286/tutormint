@@ -16,7 +16,8 @@ import { ONLINE_JOB_TITLE } from '@/lib/jobTitlesCore'
 import { CITY_MAIN_THRESHOLD, CITY_PAGE_THRESHOLD, cityPagePath, cityPagesCachedForLinks, type CityPage, type CityVariant } from '@/lib/cityJobs'
 import PageLinks from '@/components/seo/PageLinks'
 import { nearbyCities, pageCount } from '@/lib/crawlLinksCore'
-import { distinctWords, hubFaq, hubHeading, hubIntro, type HubFacts, type HubKind } from '@/lib/hubCopy'
+import { hubFactsFrom, hubFaq, hubHeading, hubIntro, type HubKind } from '@/lib/hubCopy'
+import ClampedIntro from '@/components/seo/ClampedIntro'
 import { femalePageIntro } from '@/lib/femaleJobsCore'
 import { placeLabel } from '@/lib/place'
 import HubFaq from '@/components/seo/HubFaq'
@@ -64,23 +65,6 @@ export function variantHeading(city: string, variant: CityVariant | null): strin
   return hubHeading(hub.kind, hub.name)
 }
 
-/** The facts the intro, the description and the FAQ are built from. */
-export function hubFactsFrom(
-  count: number,
-  jobs: { area?: string | null; class_level?: string | null; teaching_mode?: string | null; budget_pkr?: number | null; budget_min_pkr?: number | null; budget_max_pkr?: number | null }[],
-  areas?: string[],
-): HubFacts {
-  const mins = jobs.map((j) => j.budget_min_pkr ?? j.budget_pkr).filter((n): n is number => typeof n === 'number' && n > 0)
-  const maxs = jobs.map((j) => j.budget_max_pkr ?? j.budget_pkr).filter((n): n is number => typeof n === 'number' && n > 0)
-  return {
-    count,
-    areas: areas ?? distinctWords(jobs.map((j) => j.area), 4),
-    levels: distinctWords(jobs.map((j) => j.class_level), 4),
-    jobTypes: distinctWords(jobs.map((j) => j.teaching_mode), 4),
-    budgetMin: mins.length ? Math.min(...mins) : null,
-    budgetMax: maxs.length ? Math.max(...maxs) : null,
-  }
-}
 
 export default async function CityJobsView({
   page,
@@ -157,7 +141,7 @@ export default async function CityJobsView({
         <Breadcrumbs items={crumbs} />
         <header className="space-y-1">
           <h1 className="text-xl font-black text-tm-navy sm:text-2xl">{heading}</h1>
-          <p className="max-w-3xl text-xs leading-relaxed text-gray-600 sm:text-sm">{intro}</p>
+          <ClampedIntro text={intro} />
         </header>
 
         {/* A variant always links back to the city's main tuition page.

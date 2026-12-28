@@ -50,6 +50,8 @@ type Props = {
    * Defaults to tutors.
    */
   context?: 'tutors' | 'tuitions'
+  /** PR-40: focus the input on mount (it replaced a plain box the visitor had just focused). */
+  autoFocus?: boolean
 }
 
 const GROUP_LABEL: Record<SuggestGroup, string> = {
@@ -79,6 +81,7 @@ export default function Typeahead({
   city,
   groups = DEFAULT_GROUPS,
   context = 'tutors',
+  autoFocus = false,
 }: Props) {
   const router = useRouter()
   const listId = useId()
@@ -96,6 +99,15 @@ export default function Typeahead({
   const abortRef = useRef<AbortController | null>(null)
   const queryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const fetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    if (!autoFocus) return
+    const el = inputRef.current
+    if (!el) return
+    el.focus()
+    // The caret at the end of the text carried over from the plain box.
+    el.setSelectionRange(el.value.length, el.value.length)
+  }, [autoFocus])
 
   // Recent searches are read once, on mount. Reading during render would
   // differ between the server pass and the client pass and hydrate wrong.

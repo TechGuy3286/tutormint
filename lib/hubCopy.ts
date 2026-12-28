@@ -23,6 +23,8 @@ export type HubFacts = {
   jobTypes: string[]
   budgetMin: number | null
   budgetMax: number | null
+  /** PR-40: the typical (median) monthly pay on the posts, rounded to Rs 500. */
+  budgetTypical?: number | null
 }
 
 export type HubKind = 'city' | 'area' | 'female' | 'online' | 'school'
@@ -44,6 +46,38 @@ export function distinctWords(values: (string | null | undefined)[], max = 5): s
     const t = (v ?? '').trim()
     if (t && !out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t)
     if (out.length >= max) break
+  }
+  return out
+}
+
+/** PR-40: tidy the spacing a post carries — "FA ( Part I" → "FA (Part I", "ICS ," → "ICS,". */
+export function tidySpacing(s: string): string {
+  return s
+    .replace(/\s+/g, ' ')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')')
+    .replace(/\s+([,.;:])/g, '$1')
+    .trim()
+}
+
+/**
+ * PR-40 (owner, 28 Dec 2026): the distinct levels / subjects the posts cover.
+ * A post's level line can hold several ("FSC Part I & Part II, ICS"), so each
+ * is split on commas first; then spacing is tidied and repeats are dropped,
+ * compared without case, spaces or dots ("I Com" = "I.Com"). At most `max`.
+ */
+export function distinctItems(values: (string | null | undefined)[], max = 4): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const v of values) {
+    for (const part of (v ?? '').split(',')) {
+      const t = tidySpacing(part).replace(/^(and|&)\s+/i, '')
+      const key = t.toLowerCase().replace(/[\s.]+/g, '')
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      out.push(t)
+      if (out.length >= max) return out
+    }
   }
   return out
 }
@@ -94,21 +128,64 @@ export function hubDescription(kind: HubKind, name: string, f: HubFacts): string
   )
 }
 
-/** Two or three sentences from the page's own numbers. */
+/**
+ * PR-40 (owner, 28 Dec 2026): two short plain sentences from the page's own
+ * numbers — the count, what the posts cover (at most 4 distinct items) and
+ * where; then the typical monthly pay and that browsing is free. Nothing is
+ * repeated (the levels arrive through distinctItems).
+ */
 export function hubIntro(kind: HubKind, name: string, f: HubFacts): string {
   if (f.count === 0) {
     return 'There are no open posts here right now. New ones are added most days, and the list below updates as they arrive.'
   }
-  const first = `${f.count} open ${plural(f.count, 'post')} ${f.count === 1 ? 'is' : 'are'} listed under ${hubNoun(kind, name)} right now, newest first.`
-  const where = kind !== 'area' && f.areas.length ? ` in ${words(f.areas)}` : ''
-  const what = f.levels.length ? `They cover ${words(f.levels)}${where}.` : where ? `They are${where}.` : ''
-  const pay =
-    f.budgetMin != null && f.budgetMax != null
-      ? f.budgetMin === f.budgetMax
-        ? `Monthly pay on these posts is around ${rs(f.budgetMin)}.`
-        : `Monthly pay on these posts runs from ${rs(f.budgetMin)} to ${rs(f.budgetMax)}.`
-      : ''
-  return [first, what, pay, 'Browsing is free and needs no account.'].filter(Boolean).join(' ')
+  const noun = f.count === 1 ? hubNoun(kind, name).replace(/\bjobs\b/, 'job') : hubNoun(kind, name)
+  const levels = distinctItems(f.levels, 4)
+  const areas = kind !== 'area' ? distinctItems(f.areas, 3) : []
+  const cover = levels.length ? `, covering ${words(levels, 4)}` : ''
+  const where = areas.length ? ` in ${words(areas)}` : ''
+  const first = `${f.count} open ${noun} ${f.count === 1 ? 'is' : 'are'} listed${cover}${where}.`
+  const typical = f.budgetTypical ?? (f.budgetMin != null && f.budgetMin === f.budgetMax ? f.budgetMin : null)
+  const second = typical != null && typical > 0
+    ? `Typical monthly pay is around ${rs(typical)}, and browsing is free and needs no account.`
+    : 'Browsing is free and needs no account.'
+  return `${first} ${second}`
+}
+
+/** PR-40: the typical (median) monthly pay — each post's own figure (the
+ *  middle of its range, or its floor when open-ended), rounded to Rs 500. */
+export function typicalPay(jobs: { budget_pkr?: number | null; budget_min_pkr?: number | null; budget_max_pkr?: number | null }[]): number | null {
+  const each = jobs
+    .map((j) => {
+      const lo = j.budget_min_pkr ?? null
+      const hi = j.budget_max_pkr ?? null
+      if (lo != null && hi != null) return (lo + hi + 1) / 2
+      return lo ?? hi ?? j.budget_pkr ?? null
+    })
+    .filter((n): n is number => typeof n === 'number' && n > 0)
+    .sort((x, y) => x - y)
+  if (each.length === 0) return null
+  const m = each.length % 2 ? each[(each.length - 1) / 2] : (each[each.length / 2 - 1] + each[each.length / 2]) / 2
+  return Math.round(m / 500) * 500
+}
+
+/** The facts the intro, the description and the FAQ are built from. */
+export function hubFactsFrom(
+  count: number,
+  jobs: { area?: string | null; class_level?: string | null; teaching_mode?: string | null; budget_pkr?: number | null; budget_min_pkr?: number | null; budget_max_pkr?: number | null }[],
+  areas?: string[],
+): HubFacts {
+  const mins = jobs.map((j) => j.budget_min_pkr ?? j.budget_pkr).filter((n): n is number => typeof n === 'number' && n > 0)
+  const maxs = jobs.map((j) => j.budget_max_pkr ?? j.budget_pkr).filter((n): n is number => typeof n === 'number' && n > 0)
+  return {
+    count,
+    areas: areas ?? distinctWords(jobs.map((j) => j.area), 4),
+    // PR-40: each post's level line split, tidied and de-duplicated.
+    levels: distinctItems(jobs.map((j) => j.class_level), 4),
+    jobTypes: distinctWords(jobs.map((j) => j.teaching_mode), 4),
+    budgetMin: mins.length ? Math.min(...mins) : null,
+    budgetMax: maxs.length ? Math.max(...maxs) : null,
+    budgetTypical: typicalPay(jobs),
+  }
 }
 
 /** Three questions a job seeker asks of this page, answered from its data. */

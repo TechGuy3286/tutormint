@@ -3,7 +3,7 @@
 import { postGated } from '@/lib/gatedFetch'
 import TimeAgo from '@/components/TimeAgo'
 import { publicAppliedLine } from '@/lib/applicationStageCore'
-import { budgetLabel } from '@/lib/feeBands'
+import { budgetLabel, compactBudgetLabel } from '@/lib/feeBands'
 import { tuitionPath } from '@/lib/slugs'
 import { useUpgradeSheet } from '@/components/upgrade/UpgradeProvider'
 import { useToast } from '@/components/ui/Toast'
@@ -330,8 +330,9 @@ function JobCardInner({
   if (compact) {
     const chips = subjectChips(job.subjects)
     const tag = genderTag(job.gender_preference)
-    const fee = budgetLabel(job.budget_min_pkr, job.budget_max_pkr, job.budget_pkr)
-    const meta = compactMetaParts({ place: placeLabel(job.area, job.city) || 'Flexible', mode, fee: fee ? `${fee} / month` : null })
+    // PR-40: the short fee ("Rs 20,000+/month"), its own run so it is never cut.
+    const fee = compactBudgetLabel(job.budget_min_pkr, job.budget_max_pkr, job.budget_pkr)
+    const meta = compactMetaParts({ place: placeLabel(job.area, job.city) || 'Flexible', mode, fee: null })
     const applyLabel = underReview ? 'Under review' : state === 'done' ? 'Applied' : state === 'sending' ? 'Sending…' : 'Apply'
     return (
       <>
@@ -362,19 +363,33 @@ function JobCardInner({
               {job.title}
             </Link>
           </Heading>
-          <p className="mt-1 flex min-w-0 items-center gap-1 whitespace-nowrap text-[11px] text-slate-700">
-            {meta.map((m, i) => (
-              <span key={i} className={`${i === 0 ? 'min-w-[7.5rem] shrink truncate' : fee && m.startsWith(fee) ? 'min-w-0 shrink-[2] truncate font-black text-tm-navy' : 'shrink-0'}`}>
-                {i > 0 && <span aria-hidden="true" className="mr-1">·</span>}
-                {m}
-              </span>
-            ))}
-            <span className="shrink-0">
-              <span aria-hidden="true" className="mr-1">·</span>
+          {/* PR-40: never cut the fee. Two runs — place · mode, then fee · posted
+              time; on a phone each is its own line, from 640px they sit on one
+              line. Only the place may shorten (…); the fee never does. */}
+          <p data-compact-meta="" className="mt-1 text-[11px] leading-snug text-slate-700 sm:flex sm:flex-wrap sm:items-center">
+            <span className="flex min-w-0 items-center">
+              <span className="min-w-0 truncate">{meta[0]}</span>
+              {meta.slice(1).map((m, i) => (
+                <span key={i} className="shrink-0 whitespace-nowrap">
+                  <span aria-hidden="true" className="mx-1">·</span>
+                  {m}
+                </span>
+              ))}
+            </span>
+            <span className="flex items-center whitespace-nowrap">
+              {fee && (
+                <>
+                  <span aria-hidden="true" className="mx-1 hidden sm:inline">·</span>
+                  <span data-compact-fee="" className="font-black text-tm-navy">{fee}</span>
+                  <span aria-hidden="true" className="mx-1">·</span>
+                </>
+              )}
+              {!fee && <span aria-hidden="true" className="mx-1 hidden sm:inline">·</span>}
               <TimeAgo iso={job.created_at} />
             </span>
           </p>
-          <div className="mt-2 flex items-end gap-2">
+          {/* PR-40: chips left, Apply right, centred on ONE row — no gap above the chips on desktop. */}
+          <div data-compact-actions="" className="mt-1.5 flex items-center gap-2">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
               {matchesYou && (
                 <span data-matches-you="" className="rounded-full bg-tm-tint-green px-2 py-0.5 text-[10px] font-black text-tm-green-deep">Matches you</span>

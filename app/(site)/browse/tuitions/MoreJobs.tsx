@@ -6,7 +6,7 @@ import InfiniteFooter from '@/components/InfiniteFooter'
 import type { JobCardData } from '@/components/JobCard'
 import CompactJobList from '@/components/browse/CompactJobList'
 import { useInfinite } from '@/lib/useInfinite'
-import { JobCardSkeletons } from '@/components/Skeletons'
+import { CompactJobCardSkeletons } from '@/components/Skeletons'
 import type { ApplyBlock } from '@/lib/applyBlock'
 
 // Everything below the server-rendered first window of /browse/tuitions.
@@ -89,7 +89,7 @@ export default function MoreJobs({
         loadedCount={serverCount + items.length}
         total={total}
         noun="tuitions"
-        skeleton={<JobCardSkeletons count={2} />}
+        skeleton={<CompactJobCardSkeletons count={3} />}
       />
     </>
   )

@@ -22,7 +22,7 @@ import { ToastProvider } from '../components/ui/Toast'
 import {
   compactMetaParts,
   genderTag,
-  groupHeading,
+  moreOpeningsLine,
   groupSchoolPostings,
   orderByRank,
   SCHOOL_GROUP_DAYS,
@@ -137,7 +137,7 @@ test('B2: the compact card shows the short set and leaves the rest to the tuitio
   assert.match(html, /Verified tuition/, 'the Verified tuition tick')
   assert.match(html, /Gulberg, Lahore/)
   assert.match(html, /Home/)
-  assert.match(html, /Rs\. 15,000 \/ month/, 'fee as today')
+  assert.match(html, /Rs 15,000\/month/, 'fee, short form (PR-40)')
   assert.match(html, /<time/, 'posted time')
   assert.match(html, /Female tutor/)
   assert.match(html, />\+1</, 'three chips then +N')
@@ -167,7 +167,8 @@ test('B3: same school + same city within 14 days → one group, in the list orde
   assert.deepEqual(out.map((o) => (o.kind === 'job' ? o.job.id : o.jobs.map((x) => x.id).join('+'))), ['a+c+e', 'b', 'd'])
   const g = out[0]
   assert.ok(g.kind === 'group')
-  assert.equal(groupHeading(g.school, g.city, g.jobs.length), 'Beaconhouse School, Lahore: 3 openings')
+  // PR-40: the newest opening leads; the line under it counts the rest.
+  assert.equal(moreOpeningsLine(g.school, g.jobs.length - 1), '+2 more openings at Beaconhouse School')
 })
 
 test('B3: postings more than 14 days apart are not grouped; single postings never', () => {
@@ -182,8 +183,8 @@ test('B3: postings more than 14 days apart are not grouped; single postings neve
 
 test('B3: a group is a native <details>: every card and link stays in the HTML', () => {
   const list = read('components/browse/CompactJobList.tsx')
-  assert.match(list, /<details data-school-group/)
-  assert.match(list, /<div data-group-body=""[^>]*>\s*\{it\.jobs\.map\(card\)\}/)
+  assert.match(list, /<div data-school-group=""[^>]*>\s*\{card\(it\.jobs\[0\]\)\}\s*<details data-more-openings/, 'PR-40: the lead card, then the rest under <details>')
+  assert.match(list, /<div data-group-body=""[^>]*>\s*\{it\.jobs\.slice\(1\)\.map\(card\)\}/)
   // JobPosting stays on each tuition's own page, unchanged.
   assert.match(read('app/(site)/tuitions/[city]/[slug]/page.tsx'), /JobPosting|jobPosting/)
 })
@@ -198,7 +199,7 @@ test('B4: the sticky row uses the existing filters, shows the count and Clear, s
   assert.match(bar, /\{activeCount\} active/)
   assert.match(bar, />\s*Clear\s*</)
   assert.match(bar, /router\.push\(href\)/, 'one search: the URL, re-rendered by the server')
-  assert.match(bar, /return \(\n    <>\n      <Typeahead/, 'a fragment, so the row sticks for the whole list')
+  assert.match(bar, /return \(\n    <>\n      <SearchBox/, 'a fragment, so the row sticks for the whole list')
   const view = read('app/(site)/browse/tuitions/BrowseTuitionsView.tsx')
   assert.match(view, /genderPreference: gender \|\| null/, 'gender → the existing JobFilters.genderPreference')
   assert.match(view, /\['subject', 'city', 'mode', 'budgetMin', 'budgetMax', 'q', 'gender'\]/, 'Load more carries it')
@@ -218,7 +219,7 @@ test('B5: own areas first, then the city, then elsewhere (stable)', () => {
   assert.equal(viewerRank({ city: 'Karachi', area: 'Gulberg' }, tutor), 2)
   const items = groupSchoolPostings([j('x', 9, null), j('y', 8, null), j('z', 7, 'LGS'), j('w', 6, 'LGS')])
   const ordered = orderByRank(items, { x: 2, y: 1, z: 2, w: 0 })
-  assert.deepEqual(ordered.map((o) => (o.kind === 'job' ? o.job.id : o.jobs.map((q) => q.id).join('+'))), ['z+w', 'y', 'x'])
+  assert.deepEqual(ordered.map((o) => (o.kind === 'job' ? o.job.id : o.jobs.map((q) => q.id).join('+'))), ['w+z', 'y', 'x'], 'PR-40: the best-ranked opening leads its group')
 })
 
 test('B5: matches come from the shared rule, in a separate request; the cached page reads nothing', () => {

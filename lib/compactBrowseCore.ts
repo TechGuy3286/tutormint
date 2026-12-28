@@ -5,7 +5,9 @@
 //     "Female tutor" / "Male tutor" tag, the one meta line;
 //   - same-school postings grouped: open tuitions naming the same school or
 //     institution in the same city, posted within 14 days of each other, become
-//     one "<School>, <City>: N openings" card (single postings are never grouped);
+//     one group (single postings are never grouped). PR-40: a group shows its
+//     newest opening as a full compact card, then "+N more openings at
+//     <School> ▾" opens the rest — a group never hides a real tuition;
 //   - a signed-in tutor's order on a cached page: their own areas first, then
 //     their city, then the rest (the PR85 feed's own order, applied in the
 //     browser so the page stays one cached page for everyone).
@@ -96,6 +98,9 @@ export function groupSchoolPostings<T extends GroupableJob>(jobs: readonly T[], 
     flush()
   }
 
+  // The list arrives in the board's own order (newest first), so a group sits
+  // where its newest opening sits, and that opening leads it (PR-40: jobs[0]
+  // is shown as a full card; the rest open under "+N more openings").
   const out: ListItem<T>[] = []
   const placed = new Set<string>()
   for (const j of jobs) {
@@ -114,9 +119,46 @@ export function groupSchoolPostings<T extends GroupableJob>(jobs: readonly T[], 
   return out
 }
 
-/** "Beaconhouse School, Lahore: 3 openings". */
-export function groupHeading(school: string, city: string, n: number): string {
-  return `${school}, ${city}: ${n} opening${n === 1 ? '' : 's'}`
+/** PR-40: the line under a group's lead card — "+2 more openings at Beaconhouse School". */
+export function moreOpeningsLine(school: string, more: number): string {
+  return `+${more} more opening${more === 1 ? '' : 's'} at ${schoolTitleCase(school)}`
+}
+
+// ------------------------------------------------------------- Title Case ---
+
+/** Small words kept lowercase unless they come first (PR-40). */
+const SMALL_WORDS = new Set(['of', 'and', 'the', 'for', 'in'])
+
+const letters = (w: string) => w.replace(/[^\p{L}]/gu, '')
+const isCaps = (w: string) => {
+  const l = letters(w)
+  return l.length > 0 && l === l.toUpperCase() && l !== l.toLowerCase()
+}
+const capWord = (w: string) => w.replace(/[\p{L}\p{N}]+/gu, (part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+
+/**
+ * PR-40 (owner, 28 Dec 2026): a school or group name in Title Case, for display
+ * only (the stored post is never changed). "aspire group of college" →
+ * "Aspire Group of College". Small words (of, and, the, for, in) stay lowercase
+ * unless first. A word already all capitals (LGS, DHA, KIPS) stays as it is —
+ * except when the WHOLE name is shouted ("ASPIRE GROUP OF COLLEGE"): then only
+ * capital words of up to 4 letters are kept, as initials. A word typed with a
+ * capital inside it ("McDonald") is kept as typed.
+ */
+export function schoolTitleCase(name: string): string {
+  const words = name.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
+  const shouted = words.length > 1 && words.every((w) => isCaps(w) || letters(w).length === 0)
+  return words
+    .map((w, i) => {
+      const bare = letters(w)
+      if (!bare) return w
+      const small = SMALL_WORDS.has(bare.toLowerCase()) && bare.length === w.length
+      if (i > 0 && small) return w.toLowerCase()
+      if (isCaps(w) && (!shouted || bare.length <= 4)) return w
+      if (!isCaps(w) && /\p{Lu}/u.test(bare.slice(1))) return w
+      return capWord(w)
+    })
+    .join(' ')
 }
 
 // -------------------------------------------------------- the tutor's order ---
@@ -138,10 +180,17 @@ export function viewerRank(
 }
 
 /** The list re-ordered by rank (stable: the list's own order inside each rank).
- *  A group takes its best member's rank. Ids with no rank keep rank 2. */
+ *  A group takes its best member's rank, and (PR-40) that member becomes the
+ *  group's shown card — the card on show always decides the place, and a
+ *  tutor's own-area tuition is never the one folded away. Ids with no rank
+ *  keep rank 2. */
 export function orderByRank<T extends { id: string }>(items: readonly ListItem<T>[], rank: Readonly<Record<string, number>>): ListItem<T>[] {
-  const r = (it: ListItem<T>) => (it.kind === 'job' ? (rank[it.job.id] ?? 2) : Math.min(...it.jobs.map((j) => rank[j.id] ?? 2)))
-  return items
+  const rk = (id: string) => rank[id] ?? 2
+  const led = items.map((it): ListItem<T> =>
+    it.kind === 'job' ? it : { ...it, jobs: it.jobs.map((j, i) => ({ j, i })).sort((a, b) => rk(a.j.id) - rk(b.j.id) || a.i - b.i).map((x) => x.j) },
+  )
+  const r = (it: ListItem<T>) => rk(it.kind === 'job' ? it.job.id : it.jobs[0].id)
+  return led
     .map((it, i) => ({ it, i, r: r(it) }))
     .sort((a, b) => a.r - b.r || a.i - b.i)
     .map((x) => x.it)

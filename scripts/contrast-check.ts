@@ -311,6 +311,9 @@ const PAIRS: Pair[] = [
   { fg: 'navy', bg: 'white', where: 'sticky filter row pills, top city chips, school group heading (PR-39)' },
   { fg: 'red', bg: 'bg', where: 'sticky filter row "Clear" (PR-39)' },
   { fg: 'gray500', bg: 'white', where: 'top city chip counts, More cities counts (PR-39)' },
+  // PR-40: the school group's "+N more openings" line and the intro's "Read more" sit on the page ground.
+  { fg: 'navy', bg: 'bg', where: 'school group "+N more openings at …" line; city intro "Read more" (PR-40)' },
+  { fg: 'navy', bg: 'white', where: 'compact tuition card fee (PR-40)' },
   { fg: 'red', bg: 'tintRed', where: 'your-things tile value, red tone' },
   { fg: 'goldInk', bg: 'tintGold', where: 'your-things tile value, gold tone' },
   { fg: 'navy', bg: 'tintMint', where: 'your-things tile value, mint tone' },

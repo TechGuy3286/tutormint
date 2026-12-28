@@ -124,7 +124,8 @@ test('the Browse filter lists only cities with tuitions or tutors', () => {
   assert.deepEqual(browseCityOptions(all, ['Lahore', 'Chak 45 GB']), ['Lahore', 'Chak 45 GB'])
   assert.equal(browseCityOptions(all, []).length, 0)
   // Both Browse filter bars use it with the live list; the forms use every city.
-  for (const f of ['app/(site)/browse/tuitions/JobFilterBar.tsx', 'app/(site)/browse/tutors/TutorFilterBar.tsx']) {
+  // PR-40: the tuition bar's panels (city picker included) live in JobFilterPanels.
+  for (const f of ['app/(site)/browse/tuitions/JobFilterPanels.tsx', 'app/(site)/browse/tutors/TutorFilterBar.tsx']) {
     const src = readFileSync(f, 'utf8')
     assert.match(src, /useBrowseCities\(\)/)
     assert.match(src, /browseCityOptions\(/)

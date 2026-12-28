@@ -93,13 +93,20 @@ test('taps answer at once', () => {
 })
 
 test('Browse filter bars load their option lists only once the visitor touches the page', () => {
-  for (const f of ['app/(site)/browse/tutors/TutorFilterBar.tsx', 'app/(site)/browse/tuitions/JobFilterBar.tsx']) {
+  for (const f of ['app/(site)/browse/tutors/TutorFilterBar.tsx']) {
     const s = read(f)
     assert.match(s, /const warm = useWarmOnIntent\(open \|\| hasFilter\)/, f)
     assert.match(s, /if \(!warm\) return\n\s*fetchLevels\(\)/, f)
     assert.match(s, /useJobTitles\(warm\)/, f)
     assert.doesNotMatch(s, /useCityAreas\(\)|useJobTitles\(\)/, f)
   }
+  // PR-40: the tuition bar goes further — its option lists live in a lazy chunk
+  // (JobFilterPanels) that mounts only once a pill is opened, so nothing is read
+  // or downloaded for them while the page loads.
+  const jobBar = read('app/(site)/browse/tuitions/JobFilterBar.tsx')
+  assert.match(jobBar, /dynamic\(\(\) => import\('\.\/JobFilterPanels'\), \{ ssr: false/)
+  assert.match(jobBar, /\{everOpened && \(/)
+  assert.doesNotMatch(jobBar, /fetchLevels|useJobTitles|useBrowseCities/)
   const hook = read('lib/useWarmOnIntent.ts')
   for (const e of ['pointermove', 'pointerdown', 'keydown', 'touchstart']) assert.ok(hook.includes(`'${e}'`), e)
 })

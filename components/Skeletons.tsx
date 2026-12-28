@@ -81,6 +81,52 @@ export function JobCardSkeleton() {
   )
 }
 
+/** PR-40: the compact tuition card (Browse tuitions, the city tuition pages):
+ *  two title lines, the meta line (two on a phone), chips left + Apply right. */
+export function CompactJobCardSkeleton() {
+  return (
+    <article data-compact-skeleton="" className="rounded-2xl border border-gray-200 bg-white p-3 sm:p-4">
+      <div className="space-y-1.5">
+        <Bone className="h-3.5 w-11/12" />
+        <Bone className="h-3.5 w-3/5" />
+      </div>
+      <div className="mt-2 space-y-1.5 sm:flex sm:gap-2 sm:space-y-0">
+        <Bone className="h-2.5 w-2/5 sm:w-1/4" />
+        <Bone className="h-2.5 w-1/3 sm:w-1/5" />
+      </div>
+      <div className="mt-1.5 flex items-center gap-2">
+        <div className="flex min-w-0 flex-1 gap-1">
+          <Bone className="h-[18px] w-16 rounded-full" />
+          <Bone className="h-[18px] w-20 rounded-full" />
+          <Bone className="h-[18px] w-12 rounded-full" />
+        </div>
+        <Bone className="h-11 w-20 shrink-0 rounded-xl" />
+      </div>
+    </article>
+  )
+}
+
+/** PR-40: compact placeholders while Load more fetches — every third one is
+ *  shaped like a school group (its lead card + the "+N more openings" line). */
+export function CompactJobCardSkeletons({ count = 3 }: { count?: number }) {
+  return (
+    <Busy className="space-y-2.5">
+      {Array.from({ length: count }, (_, i) =>
+        i % 3 === 2 ? (
+          <div key={i} className="space-y-1">
+            <CompactJobCardSkeleton />
+            <div className="flex min-h-[44px] items-center px-3">
+              <Bone className="h-3 w-48" />
+            </div>
+          </div>
+        ) : (
+          <CompactJobCardSkeleton key={i} />
+        ),
+      )}
+    </Busy>
+  )
+}
+
 export function TutorCardSkeletons({ count = 3 }: { count?: number }) {
   return (
     <Busy className="space-y-4">

@@ -6,14 +6,15 @@ import { ChevronDown } from 'lucide-react'
 import JobCard, { type JobCardData } from '@/components/JobCard'
 import InlineAd from '@/components/ads/InlineAd'
 import type { ApplyBlock } from '@/lib/applyBlock'
-import { groupHeading, groupSchoolPostings, orderByRank } from '@/lib/compactBrowseCore'
+import { groupSchoolPostings, moreOpeningsLine, orderByRank } from '@/lib/compactBrowseCore'
 import { useViewerJobs } from '@/components/viewer/ViewerJobsProvider'
 
 // PR-39 (owner, 28 Dec 2026): the compact tuition list on Browse tuitions and
 // the city tuition pages. Same-school postings (same school, same city, within
-// 14 days) fold into one "<School>, <City>: N openings ▾" card — a native
-// <details>, so every tuition's own card and link are in the server HTML even
-// while it is closed. A signed-in tutor on a cached page gets their own areas
+// 14 days) are one group. PR-40: a group never hides a real tuition — its
+// newest opening is a full compact card, in that opening's own place, and
+// "+N more openings at <School> ▾" (a native <details>) opens the rest, so
+// every tuition's own card and link are in the server HTML even while closed. A signed-in tutor on a cached page gets their own areas
 // first, then their city (`reorder`), from /api/viewer/jobs — the HTML stays
 // the same for everyone.
 
@@ -91,15 +92,18 @@ export default function CompactJobList({
             {it.kind === 'job' ? (
               card(it.job)
             ) : (
-              <details data-school-group="" className="group rounded-2xl border border-tm-navy/20 bg-white">
-                <summary className="flex min-h-[48px] cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-black text-tm-navy [&::-webkit-details-marker]:hidden">
-                  <span className="min-w-0">{groupHeading(it.school, it.city, it.jobs.length)}</span>
-                  <ChevronDown aria-hidden size={18} className="shrink-0 transition-transform group-open:rotate-180" />
-                </summary>
-                <div data-group-body="" className="space-y-2 border-t border-gray-100 p-2">
-                  {it.jobs.map(card)}
-                </div>
-              </details>
+              <div data-school-group="" className="space-y-1">
+                {card(it.jobs[0])}
+                <details data-more-openings="" className="group">
+                  <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-1 rounded-xl px-3 text-xs font-bold text-tm-navy hover:bg-white [&::-webkit-details-marker]:hidden">
+                    <span className="min-w-0">{moreOpeningsLine(it.school, it.jobs.length - 1)}</span>
+                    <ChevronDown aria-hidden size={16} className="shrink-0 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div data-group-body="" className="space-y-2.5 border-l-2 border-tm-navy/15 pl-2 pt-1">
+                    {it.jobs.slice(1).map(card)}
+                  </div>
+                </details>
+              </div>
             )}
             {ad}
           </Fragment>

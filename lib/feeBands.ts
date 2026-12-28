@@ -85,3 +85,35 @@ export function budgetLabel(
   }
   return null
 }
+
+/** PR-40: the short band words on the compact card (same meaning as the band's label). */
+const SHORT_BAND: Record<string, string> = {
+  u5: 'Under Rs 5,000',
+  '5-10': 'Rs 5,000–10,000',
+  '10-20': 'Rs 10,000–20,000',
+  o20: 'Rs 20,000+',
+}
+
+/**
+ * PR-40 (owner, 28 Dec 2026): a job's budget on the compact Browse card, short
+ * enough never to be cut — "Rs 20,000+/month" (was "Over Rs 20,000 / month"),
+ * "Rs 10,000–20,000/month", "Rs 15,000/month". Same meaning as `budgetLabel`;
+ * the full card and the tuition page keep the long form.
+ */
+export function compactBudgetLabel(
+  min: number | null | undefined,
+  max: number | null | undefined,
+  budgetPkr: number | null | undefined,
+): string | null {
+  const n = (x: number) => x.toLocaleString('en-PK')
+  const has = (x: number | null | undefined): x is number => x !== null && x !== undefined
+  let words: string | null = null
+  if (has(min) || has(max)) {
+    const band = FEE_BANDS.find((b) => b.value !== '' && b.min === (has(min) ? String(min) : '') && b.max === (has(max) ? String(max) : ''))
+    if (band) words = SHORT_BAND[band.value] ?? null
+    else if (has(min) && has(max)) words = min === max ? `Rs ${n(min)}` : `Rs ${n(min)}–${n(max)}`
+    else if (has(min)) words = `Rs ${n(min)}+`
+    else if (has(max)) words = `Up to Rs ${n(max)}`
+  } else if (has(budgetPkr)) words = `Rs ${n(budgetPkr)}`
+  return words ? `${words}/month` : null
+}

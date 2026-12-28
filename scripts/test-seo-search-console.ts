@@ -302,9 +302,10 @@ test('hub pages read the same threshold for robots, the sitemap and their links'
 })
 
 test('hub copy: intro, three FAQs and a title from the page data, within the limits', () => {
-  const f = { count: 7, areas: ['Bahria Town', 'DHA'], levels: ['Grade 6–8', 'O Levels'], jobTypes: ['Home Tutor', 'Primary Teacher'], budgetMin: 10000, budgetMax: 30000 }
+  const f = { count: 7, areas: ['Bahria Town', 'DHA'], levels: ['Grade 6–8', 'O Levels'], jobTypes: ['Home Tutor', 'Primary Teacher'], budgetMin: 10000, budgetMax: 30000, budgetTypical: 20000 }
   const intro = hubIntro('area', 'Bahria Town, Lahore', f)
-  assert.ok(intro.includes('7 open posts') && intro.includes('Grade 6–8') && intro.includes('Rs 10,000'))
+  // PR-40: count + what they cover, then the typical pay (two sentences).
+  assert.ok(intro.includes('7 open teaching jobs') && intro.includes('Grade 6–8') && intro.includes('Rs 20,000'))
   assert.ok(sentenceCount(intro) >= 2 && sentenceCount(intro) <= 4)
   const faq = hubFaq('area', 'Bahria Town, Lahore', f, D)
   assert.equal(faq.length, 3)
