@@ -2,7 +2,9 @@ import Link from 'next/link'
 import { Briefcase, MapPin, Wifi, UserRound } from 'lucide-react'
 
 import Breadcrumbs from '@/components/Breadcrumbs'
-import JobCard from '@/components/JobCard'
+import CompactJobList from '@/components/browse/CompactJobList'
+import JobFilterBar from '@/app/(site)/browse/tuitions/JobFilterBar'
+import { withSchoolNames } from '@/lib/compactBrowse'
 import MoreJobs from '@/app/(site)/browse/tuitions/MoreJobs'
 import { browseJobs, slimForCard, type JobFilters } from '@/lib/jobFeed'
 import { absoluteUrl } from '@/lib/siteUrl'
@@ -91,7 +93,8 @@ export default async function CityJobsView({
 }) {
   const filters = variantFilters(page.citySlug, page.city, variant)
   const { jobs: fullJobs, total, nextCursor } = await browseJobs(filters, CITY_PAGE_SIZE, (pageNo - 1) * CITY_PAGE_SIZE)
-  const jobs = uniqueById(fullJobs).map(slimForCard)
+  // PR-39: the school each post names (same-school postings group).
+  const jobs = (await withSchoolNames(uniqueById(fullJobs))).map(slimForCard)
   const path = cityPagePath(page.citySlug, variant?.slug ?? null)
   const heading = variantHeading(page.city, variant)
 
@@ -157,11 +160,13 @@ export default async function CityJobsView({
           <p className="max-w-3xl text-xs leading-relaxed text-gray-600 sm:text-sm">{intro}</p>
         </header>
 
-        {/* A variant always links back to the city's main tuition page. */}
+        {/* A variant always links back to the city's main tuition page.
+            PR-39: one sideways-scrolling row on a phone (the list starts on the
+            first screen); it wraps from 640px. */}
         {(variant || liveVariants.length > 0) && (
-          <nav aria-label={`More tuition pages in ${page.city}`} className="flex flex-wrap gap-2">
+          <nav aria-label={`More tuition pages in ${page.city}`} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
             {variant && (
-              <Link href={cityPagePath(page.citySlug)} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 text-[11px] font-bold text-tm-navy hover:border-tm-navy">
+              <Link href={cityPagePath(page.citySlug)} className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-gray-200 bg-white px-3 text-[11px] font-bold text-tm-navy hover:border-tm-navy">
                 <Briefcase aria-hidden size={12} /> All tuitions in {page.city}
               </Link>
             )}
@@ -169,7 +174,7 @@ export default async function CityJobsView({
               <Link
                 key={v.slug}
                 href={cityPagePath(page.citySlug, v.slug)}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 text-[11px] font-bold text-tm-navy hover:border-tm-navy"
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-gray-200 bg-white px-3 text-[11px] font-bold text-tm-navy hover:border-tm-navy"
               >
                 {v.kind === 'online' ? <Wifi aria-hidden size={12} /> : v.kind === 'female' ? <UserRound aria-hidden size={12} /> : <MapPin aria-hidden size={12} />}
                 {v.label} ({v.count})
@@ -177,6 +182,13 @@ export default async function CityJobsView({
             ))}
           </nav>
         )}
+
+        {/* PR-39: the same sticky filter bar as Browse tuitions; picking a
+            filter opens Browse tuitions in this city (the one search). */}
+        <JobFilterBar
+          pinnedCity={page.city}
+          values={{ subject: '', subjectLabel: null, city: page.city, mode: variant?.kind === 'online' ? ONLINE_JOB_TITLE : '', budgetMin: '', budgetMax: '', q: '', gender: variant?.kind === 'female' ? 'female' : '' }}
+        />
 
         {jobs.length === 0 ? (
           <div className="space-y-3 rounded-2xl border border-gray-200 bg-white p-8 text-center">
@@ -193,11 +205,9 @@ export default async function CityJobsView({
         ) : (
           <>
             <ViewerJobsProvider ids={jobs.map((j) => j.id)} save>
-            <div className="space-y-4">
-              {jobs.map((job) => (
-                <JobCard key={job.id} job={job} signedIn={false} showApply headingLevel="h2" />
-              ))}
-            </div>
+            {/* PR-39: compact cards, same-school groups; a signed-in tutor's own
+                areas first, then their city (reorder, from /api/viewer/jobs). */}
+            <CompactJobList jobs={jobs} signedIn={false} showApply reorder />
             <MoreJobs
               params={{
                 city: page.city,

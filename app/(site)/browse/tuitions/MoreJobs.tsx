@@ -2,15 +2,16 @@
 
 import { useMemo } from 'react'
 
-import InlineAd from '@/components/ads/InlineAd'
 import InfiniteFooter from '@/components/InfiniteFooter'
-import JobCard, { type JobCardData } from '@/components/JobCard'
+import type { JobCardData } from '@/components/JobCard'
+import CompactJobList from '@/components/browse/CompactJobList'
 import { useInfinite } from '@/lib/useInfinite'
 import { JobCardSkeletons } from '@/components/Skeletons'
 import type { ApplyBlock } from '@/lib/applyBlock'
 
 // Everything below the server-rendered first window of /browse/tuitions.
 // The cards above are real HTML; these are the same component fed from JSON.
+// PR-39: the compact list (same-school groups, "Matches you") as above.
 
 export default function MoreJobs({
   params,
@@ -42,15 +43,15 @@ export default function MoreJobs({
   /** Ids the server already rendered above — never shown again below. */
   serverIds?: string[]
 }) {
-  const saved = useMemo(() => new Set(savedIds), [savedIds])
   const storageKey = useMemo(
     // v2 (PR96): bust stale caches so no pre-masking/pre-hide list is re-served.
-    () => `tm:more:tuitions:v4:${new URLSearchParams(params).toString()}`,
+    // v5 (PR-39): items carry school_name / matchesYou.
+    () => `tm:more:tuitions:v5:${new URLSearchParams(params).toString()}`,
     [params],
   )
 
   const { items, state, done, loadMore, sentinel } = useInfinite<
-    JobCardData & { applied?: boolean; applyBlock?: ApplyBlock | null }
+    JobCardData & { applied?: boolean; applyBlock?: ApplyBlock | null; matchesYou?: boolean }
   >({
     endpoint: '/api/browse/tuitions',
     params,
@@ -65,19 +66,19 @@ export default function MoreJobs({
   return (
     <>
       {items.length > 0 && (
-        <div className="space-y-4">
-          {items.map((j, i) => {
-            const position = serverCount + i + 1
-            return (
-              <div key={j.id} className="space-y-4">
-                <JobCard job={j} signedIn={signedIn} showApply={showApply} applied={!!j.applied} applyBlock={j.applyBlock ?? null} viewerCity={viewerCity} viewerCities={viewerCities} viewerJobTypes={viewerJobTypes} saveable={saveable} initiallySaved={saved.has(j.id)} headingLevel="h2" />
-                {position % adEvery === 0 && (
-                  <InlineAd audience="tutors" index={Math.floor(position / adEvery)} headingLevel="h2" />
-                )}
-              </div>
-            )
-          })}
-        </div>
+        <CompactJobList
+          jobs={items}
+          signedIn={signedIn}
+          showApply={showApply}
+          saveable={saveable}
+          savedIds={savedIds}
+          viewerCity={viewerCity}
+          viewerCities={viewerCities}
+          viewerJobTypes={viewerJobTypes}
+          adEvery={adEvery}
+          adOffset={serverCount}
+          inlineAd
+        />
       )}
 
       <InfiniteFooter

@@ -29,6 +29,7 @@ import { placeLabel } from '@/lib/place'
 import ApplyReasonLine from '@/components/ApplyReasonLine'
 import type { ApplyBlock } from '@/lib/applyBlock'
 import { useViewerJobs } from '@/components/viewer/ViewerJobsProvider'
+import { compactMetaParts, genderTag, subjectChips } from '@/lib/compactBrowseCore'
 
 // A posted tuition, in the same card language as TutorCard.
 //
@@ -146,6 +147,9 @@ export type JobCardData = {
    *  and the 5-digit postal code. Read by the tuition page's JobPosting only. */
   employment_type?: string | null
   postal_code?: string | null
+  /** PR-39: the school or institution the post is a job AT (lib/schoolJobsCore
+   *  schoolForJob), set by the list pages that group same-school postings. */
+  school_name?: string | null
 }
 
 /**
@@ -172,6 +176,7 @@ export default function JobCard(props: React.ComponentProps<typeof JobCardInner>
       viewerJobTypes={props.viewerJobTypes ?? (chip && v.isTutor && v.jobTypes.length ? v.jobTypes : null)}
       saveable={!!props.saveable || (save && v.isTutor)}
       initiallySaved={!!props.initiallySaved || v.saved.includes(id)}
+      matchesYou={!!props.matchesYou || (v.isTutor && !!v.matches?.includes(id))}
     />
   )
 }
@@ -190,7 +195,16 @@ function JobCardInner({
   onSavedChange,
   applyBlock = null,
   headingLevel = 'h3',
+  compact = false,
+  matchesYou = false,
 }: {
+  /** PR-39: the compact list card (Browse tuitions, the city tuition pages) —
+   *  title, one meta line, 3 subject chips, the gender tag, Apply; the whole
+   *  card opens the tuition page. Everything else stays on the tuition page. */
+  compact?: boolean
+  /** PR-39: a signed-in tutor this tuition matches (lib/tutorTeasersCore
+   *  jobMatches), told by /api/viewer/jobs or /api/browse/tuitions. */
+  matchesYou?: boolean
   job: JobCardData
   href?: string
   /**
@@ -299,6 +313,103 @@ function JobCardInner({
       toast.error('Could not send your application.')
       setState('idle')
     }
+  }
+
+  const gate = (
+    <AuthGateModal
+      open={gateOpen}
+      intent="apply"
+      // Back to THIS tuition's page with Apply ready, not to the list the
+      // card sat on (owner, 15 Oct 2026).
+      next={detailHref}
+      draft={{ jobId: job.id, title: job.title }}
+      onClose={() => setGateOpen(false)}
+    />
+  )
+
+  if (compact) {
+    const chips = subjectChips(job.subjects)
+    const tag = genderTag(job.gender_preference)
+    const fee = budgetLabel(job.budget_min_pkr, job.budget_max_pkr, job.budget_pkr)
+    const meta = compactMetaParts({ place: placeLabel(job.area, job.city) || 'Flexible', mode, fee: fee ? `${fee} / month` : null })
+    const applyLabel = underReview ? 'Under review' : state === 'done' ? 'Applied' : state === 'sending' ? 'Sending…' : 'Apply'
+    return (
+      <>
+        <article data-compact-card="" className="relative rounded-2xl border border-gray-200 bg-white p-3 transition-shadow hover:shadow-md sm:p-4">
+          {saveable && (
+            <button
+              type="button"
+              onClick={toggleSave}
+              disabled={savingBusy}
+              aria-pressed={saved}
+              aria-label={saved ? 'Remove from saved tuitions' : 'Save this tuition'}
+              className={`absolute right-1 top-1 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors ${saved ? 'text-tm-red' : 'text-gray-500 hover:text-tm-red'}`}
+            >
+              <Icon name="heart" size={18} fill={saved ? 'currentColor' : 'none'} />
+            </button>
+          )}
+          <Heading className={`text-sm font-black leading-snug text-tm-navy sm:text-base ${saveable ? 'pr-9' : ''}`}>
+            {/* The title is the card's link; its ::after covers the whole card so
+                a tap anywhere opens the tuition page (Apply and the heart sit
+                above it, z-10). */}
+            <Link prefetch={false} href={detailHref} className="line-clamp-2 after:absolute after:inset-0 after:rounded-2xl after:content-[''] hover:underline">
+              {job.posted_by_team && (
+                <span data-team-poster="" title={VERIFIED_TUITION_LABEL} className="mr-1 inline-flex translate-y-0.5 text-tm-green-deep">
+                  <Icon name="shield-check" size={14} />
+                  <span className="sr-only">{VERIFIED_TUITION_LABEL}: </span>
+                </span>
+              )}
+              {job.title}
+            </Link>
+          </Heading>
+          <p className="mt-1 flex min-w-0 items-center gap-1 whitespace-nowrap text-[11px] text-slate-700">
+            {meta.map((m, i) => (
+              <span key={i} className={`${i === 0 ? 'min-w-[7.5rem] shrink truncate' : fee && m.startsWith(fee) ? 'min-w-0 shrink-[2] truncate font-black text-tm-navy' : 'shrink-0'}`}>
+                {i > 0 && <span aria-hidden="true" className="mr-1">·</span>}
+                {m}
+              </span>
+            ))}
+            <span className="shrink-0">
+              <span aria-hidden="true" className="mr-1">·</span>
+              <TimeAgo iso={job.created_at} />
+            </span>
+          </p>
+          <div className="mt-2 flex items-end gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+              {matchesYou && (
+                <span data-matches-you="" className="rounded-full bg-tm-tint-green px-2 py-0.5 text-[10px] font-black text-tm-green-deep">Matches you</span>
+              )}
+              {underReview && (
+                <span className="rounded-full bg-tm-tint-gold px-2 py-0.5 text-[10px] font-black text-tm-gold-ink">Under review</span>
+              )}
+              {tag && <span className="rounded-full bg-tm-tint-navy px-2 py-0.5 text-[10px] font-bold text-tm-navy">{tag}</span>}
+              {chips.shown.map((s) => (
+                <span key={s} className="max-w-[9rem] truncate rounded-full bg-tm-bg px-2 py-0.5 text-[10px] font-bold text-slate-700 ring-1 ring-gray-200">{s}</span>
+              ))}
+              {chips.more > 0 && <span className="text-[10px] font-bold text-slate-700">+{chips.more}</span>}
+            </div>
+            {showApply && (
+              <button
+                type="button"
+                onClick={underReview || block ? undefined : apply}
+                disabled={underReview || state !== 'idle' || !!block}
+                className="relative z-10 inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-tm-red px-4 text-xs font-bold text-white hover:bg-tm-red-hover disabled:bg-gray-200 disabled:text-slate-800"
+              >
+                <Icon name="send" size={14} />
+                {applyLabel}
+              </button>
+            )}
+          </div>
+          {showApply && !underReview && block && (
+            <div className="relative z-10 mt-1">
+              <ApplyReasonLine block={block} align="right" />
+            </div>
+          )}
+          {notice && <p className="relative z-10 mt-1 text-[11px] font-semibold leading-snug text-slate-700">{notice}</p>}
+        </article>
+        {gate}
+      </>
+    )
   }
 
   return (
@@ -606,15 +717,7 @@ function JobCardInner({
         </div>
       </article>
 
-      <AuthGateModal
-        open={gateOpen}
-        intent="apply"
-        // Back to THIS tuition's page with Apply ready, not to the list the
-        // card sat on (owner, 15 Oct 2026).
-        next={detailHref}
-        draft={{ jobId: job.id, title: job.title }}
-        onClose={() => setGateOpen(false)}
-      />
+      {gate}
     </>
   )
 }

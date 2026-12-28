@@ -6,6 +6,7 @@ import { applyBlocksFor } from '@/lib/applyBlockServer'
 import { resolveTutorScope } from '@/lib/jobFeed'
 import type { ViewerJobsPayload } from '@/lib/viewerJobsCore'
 import { genderApplyBlocked } from '@/lib/genderPref'
+import { viewerMatchFacts } from '@/lib/compactBrowse'
 
 // The viewer's side of a list of job cards (push 3, owner 1 Nov 2026). Cached
 // public pages render every card as a guest sees it; when the visitor is signed
@@ -32,12 +33,15 @@ export async function GET(request: Request) {
   }
   const supabase = await createClient()
   const [{ data: jobs }, resolved, { data: savedRows }, { data: me }] = await Promise.all([
-    supabase.from('jobs').select('id, status, gender_preference').in('id', ids),
+    supabase.from('jobs').select('id, status, gender_preference, city, area, teaching_mode, created_at').in('id', ids),
     resolveTutorScope(supabase, session.user.id).catch(() => null),
     supabase.from('saved_jobs').select('job_id').eq('user_id', session.user.id).in('job_id', ids),
     supabase.from('tutor_profiles').select('gender').eq('id', session.user.id).maybeSingle(),
   ])
   const gender = (me?.gender as string | null) ?? null
+  // PR-39: "Matches you" by the shared match rule, and the tutor's own areas
+  // first, then their city — worked out here so the cached page stays one page.
+  const { matches, rank } = await viewerMatchFacts(supabase, resolved, (jobs ?? []) as Parameters<typeof viewerMatchFacts>[2]).catch(() => ({ matches: [] as string[], rank: {} }))
   const blocks = await applyBlocksFor(supabase, session.user.id, ent, (jobs ?? []) as { id: string; status: string | null }[]).catch(() => ({}))
   return NextResponse.json(
     {
@@ -48,6 +52,8 @@ export async function GET(request: Request) {
       blocks,
       saved: (savedRows ?? []).map((r) => r.job_id as string),
       genderBlocked: (jobs ?? []).filter((j) => genderApplyBlocked(j.gender_preference as string | null, gender)).map((j) => j.id as string),
+      matches,
+      rank,
     } satisfies ViewerJobsPayload,
     NO_STORE,
   )

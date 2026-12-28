@@ -587,6 +587,20 @@ export default async function AdminMemberPage({
       </header>
       <MemberTabs memberId={id} current="profile" showProfile showEdit={editTabParts(actor.adminRole, profile.role as string | null).show} />
 
+      {/* "I'm on it" (PR-18 C.4): first tap claims the member; for a tutor in a
+          followed-up stage it counts as that stage's follow-up. PR-39: first
+          thing under the tabs, above "Not interested" and the summary; not sticky. */}
+      {onItAllowed && (
+        <section data-on-it-bar="" className="flex flex-wrap items-center gap-2 rounded-2xl border border-gray-200 bg-white p-3">
+          <OnItButton
+            memberId={id}
+            initial={onItNow ? { staffName: onItNow.staffName, mine: onItNow.staffId === actor.id } : null}
+            isOwner={actor.adminRole === 'owner'}
+            staff={actor.adminRole === 'owner' ? onItStaff : []}
+          />
+        </section>
+      )}
+
       {(niMark || niButton) && (
         <div className="space-y-1 rounded-2xl border border-gray-200 bg-tm-bg p-3" data-member-ni="">
           {niMark && <NotInterestedChip mark={niMark} />}
@@ -779,19 +793,6 @@ export default async function AdminMemberPage({
             </div>
           </div>
         </details>
-      )}
-
-      {/* "I'm on it" (PR-18 C.4): first tap claims the member; for a tutor in a
-          followed-up stage it counts as that stage's follow-up. */}
-      {onItAllowed && (
-        <section className="flex flex-wrap items-center gap-2 rounded-2xl border border-gray-200 bg-white p-3">
-          <OnItButton
-            memberId={id}
-            initial={onItNow ? { staffName: onItNow.staffName, mine: onItNow.staffId === actor.id } : null}
-            isOwner={actor.adminRole === 'owner'}
-            staff={actor.adminRole === 'owner' ? onItStaff : []}
-          />
-        </section>
       )}
 
       <MemberActions

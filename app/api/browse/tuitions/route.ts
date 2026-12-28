@@ -14,6 +14,8 @@ import { createClient } from '@/lib/supabase/server'
 import { cityPageBySlug } from '@/lib/cityJobs'
 import { citySegment } from '@/lib/slugs'
 import { applyBlocksFor, type ApplyBlockMap } from '@/lib/applyBlockServer'
+import { viewerMatchFacts, withSchoolNames } from '@/lib/compactBrowse'
+import type { ResolvedTutor } from '@/lib/jobFeed'
 
 // Load-more for /browse/tuitions.
 //
@@ -50,10 +52,11 @@ export async function GET(request: Request) {
   // window) keeps load-more paging the SAME fallback level. A signed-in tutor is
   // always gender-filtered (Part C), even on the plain board.
   let viewerGender: string | null = null
+  let resolved: ResolvedTutor | null = null
   if (user) {
     const ent = await getEntitlements(user.id)
     if (ent.audience === 'tutor') {
-      const resolved = await resolveTutorScope(supabase, user.id)
+      resolved = await resolveTutorScope(supabase, user.id)
       viewerGender = feedGenderFilter(resolved?.gender)
 
       if (get('scope') === 'mine' && resolved) {
@@ -64,7 +67,7 @@ export async function GET(request: Request) {
           cursor: get('cursor') || null,
           forceLevel,
         })
-        return respond(feed.jobs, feed.nextCursor, user.id, supabase)
+        return respond(await withSchoolNames(feed.jobs), feed.nextCursor, user.id, supabase, resolved)
       }
     }
   }
@@ -97,8 +100,9 @@ export async function GET(request: Request) {
   }
 
   const { jobs: fullJobs, nextCursor } = await browseJobs(filters, PAGE_SIZE, 0, get('cursor') || null)
-  const jobs = fullJobs.map(slimForCard)
-  return respond(jobs, nextCursor, user?.id ?? null, supabase)
+  // PR-39: the school each post names (same-school postings group on the page).
+  const jobs = (await withSchoolNames(fullJobs)).map(slimForCard)
+  return respond(jobs, nextCursor, user?.id ?? null, supabase, resolved)
 }
 
 async function respond(
@@ -106,6 +110,7 @@ async function respond(
   nextCursor: string | null,
   userId: string | null,
   supabase: Awaited<ReturnType<typeof createClient>>,
+  resolved: ResolvedTutor | null = null,
 ) {
 
   // Why Apply is inactive per job (owner, 5 Oct 2026) — the same shared rule the
@@ -115,13 +120,15 @@ async function respond(
     const ent = await getEntitlements(userId)
     if (ent.audience === 'tutor') blocks = await applyBlocksFor(supabase, userId, ent, jobs)
   }
+  // PR-39: the green "Matches you" tag for a signed-in tutor (the shared rule).
+  const matched = new Set(userId ? (await viewerMatchFacts(supabase, resolved, jobs).catch(() => ({ matches: [] as string[] }))).matches : [])
 
   // Merged ONTO each item, not returned beside them. useInfinite appends
   // page.items and reads nothing else off the response, so the sibling
   // `applied` array this used to send was dropped on the floor -- every card
   // after the first window offered Apply to a tutor who had already applied.
   return NextResponse.json({
-    items: jobs.map((j) => ({ ...j, applied: blocks[j.id]?.kind === 'applied', applyBlock: blocks[j.id] ?? null })),
+    items: jobs.map((j) => ({ ...j, applied: blocks[j.id]?.kind === 'applied', applyBlock: blocks[j.id] ?? null, matchesYou: matched.has(j.id) })),
     cursor: nextCursor,
   })
 }

@@ -11,8 +11,10 @@ export default async function CityJobsLinks({
   variant = 'strip',
   heading = 'Tuition jobs by city',
 }: {
-  /** 'strip' — a compact labelled row; 'footer' — plain links for the footer column. */
-  variant?: 'strip' | 'footer'
+  /** 'strip' — a compact labelled row; 'footer' — plain links for the footer
+   *  column; 'list' (PR-39) — every city with its count as a card at the end of
+   *  Browse tuitions, in the Popular searches area. */
+  variant?: 'strip' | 'footer' | 'list'
   heading?: string
 }) {
   // The strip links EVERY city that has an open tuition (owner, 16 Nov 2026);
@@ -31,6 +33,23 @@ export default async function CityJobsLinks({
           </li>
         ))}
       </ul>
+    )
+  }
+
+  if (variant === 'list') {
+    return (
+      <nav id="all-cities" aria-label={heading} data-all-cities="" className="scroll-mt-24 space-y-2 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
+        <p className="text-xs font-black text-tm-navy">{heading}</p>
+        <ul className="flex flex-wrap gap-2">
+          {pages.map((p) => (
+            <li key={p.citySlug}>
+              <Link href={cityPagePath(p.citySlug)} className="inline-flex min-h-[36px] items-center rounded-lg border border-gray-200 bg-tm-bg px-3 text-[11px] font-semibold text-tm-navy hover:border-tm-navy">
+                {p.city} ({p.count})
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
     )
   }
 

@@ -24,7 +24,9 @@ import {
 import SearchChips from '@/components/search/SearchChips'
 import { jobFallback } from '@/lib/searchFallback'
 import { reconcileSubjectQuery } from '@/lib/smartSearch'
-import JobCard from '@/components/JobCard'
+import CompactJobList from '@/components/browse/CompactJobList'
+import TopCityChips from '@/components/tuitionJobs/TopCityChips'
+import { viewerMatchFacts, withSchoolNames } from '@/lib/compactBrowse'
 import AdSlot from '@/components/ads/AdSlot'
 import InlineAd from '@/components/ads/InlineAd'
 import JobFilterBar, { type JobFilterValues } from './JobFilterBar'
@@ -53,6 +55,11 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
 function one(v: string | string[] | undefined): string {
   return (Array.isArray(v) ? v[0] : v)?.trim() ?? ''
+}
+
+/** PR-39: the Female/Male filter — tuitions asking for a tutor of that gender. */
+function genderOrNull(v: string): 'female' | 'male' | null {
+  return v === 'female' || v === 'male' ? v : null
 }
 
 function intOrNull(v: string): number | null {
@@ -142,6 +149,7 @@ export async function tuitionsMetadata(sp: Record<string, string | string[] | un
       budgetMin: intOrNull(one(sp.budgetMin)),
       budgetMax: intOrNull(one(sp.budgetMax)),
       q: one(sp.q) || null,
+      genderPreference: genderOrNull(one(sp.gender)),
     },
     1,
   )
@@ -172,6 +180,7 @@ export async function BrowseTuitionsView({ sp, guest = false }: { sp: Record<str
   const budgetMin = one(sp.budgetMin)
   const budgetMax = one(sp.budgetMax)
   const q = one(sp.q)
+  const gender = genderOrNull(one(sp.gender)) ?? ''
   const page = Math.max(1, intOrNull(one(sp.page)) ?? 1)
 
   // The ONE smart search (owner, 8 Oct 2026): "sahiwal tuition for primary
@@ -199,6 +208,7 @@ export async function BrowseTuitionsView({ sp, guest = false }: { sp: Record<str
   let applyBlocks: ApplyBlockMap = {}
   let tutorEnt: Entitlements | null = null
   let savedIds = new Set<string>()
+  let matchedIds = new Set<string>()
   // PR71/PR85: the tutor's own cities+areas default, resolved BEFORE the query so
   // the first window is scoped (with the 3-level fallback). Applied only on a
   // BARE board with no filter picked — never for a guest or a parent, who see the
@@ -230,7 +240,7 @@ export async function BrowseTuitionsView({ sp, guest = false }: { sp: Record<str
   // budget or a committed query) wins for that visit and suppresses the default
   // area feed; clearing all filters returns to it. The tutor widens via the
   // normal City filter in the filter bar.
-  const filtered = !!(subjectId || city || mode || budgetMin || budgetMax || q)
+  const filtered = !!(subjectId || city || mode || budgetMin || budgetMax || q || gender)
   const defaultApplied = !!resolved && !filtered
 
   const filters: JobFilters = {
@@ -249,6 +259,7 @@ export async function BrowseTuitionsView({ sp, guest = false }: { sp: Record<str
     q: parsed ? null : q || null,
     tutorScope: null,
     viewerGender,
+    genderPreference: gender || null,
   }
 
   // PR85 Part B: the scoped default goes through the 3-level fallback; every
@@ -262,7 +273,9 @@ export async function BrowseTuitionsView({ sp, guest = false }: { sp: Record<str
   const { total, nextCursor } = result
   // Slim card data for the browser (item 14).
   // One card per tuition, whatever the source returned (owner, 10 Oct 2026).
-  const jobs = uniqueById(result.jobs).map(slimForCard)
+  // PR-39: the school each post names (same-school postings group), read off
+  // the full rows before the description is trimmed.
+  const jobs = (await withSchoolNames(uniqueById(result.jobs))).map(slimForCard)
   const feedMessage: FeedMessage = 'message' in result ? (result.message as FeedMessage) : null
   const feedLevel: 1 | 2 | 3 | null = 'level' in result ? (result.level as 1 | 2 | 3) : null
   // Nothing found (owner, 8 Oct 2026): log it, then show the nearest match.
@@ -272,6 +285,7 @@ export async function BrowseTuitionsView({ sp, guest = false }: { sp: Record<str
     // The miss is logged by the beacon (the ticket carries the typed search).
     unmetQuery = q || null
     fallback = await jobFallback(filters, parsed, PAGE_SIZE)
+    if (fallback) fallback = { ...fallback, jobs: await withSchoolNames(fallback.jobs) }
   }
   // SEARCH LOGGING (owner, 13 Oct 2026): rendering this page writes NOTHING. A
   // real browser that has loaded the page posts this signed ticket back once
@@ -303,6 +317,9 @@ export async function BrowseTuitionsView({ sp, guest = false }: { sp: Record<str
         .eq('user_id', user.id)
         .in('job_id', jobs.map((j) => j.id))
       savedIds = new Set((savedRows ?? []).map((s) => s.job_id as string))
+      // PR-39: the green "Matches you" tag (the shared rule). This view is the
+      // live /qs twin for a signed-in visitor; the cached guest page reads nothing.
+      matchedIds = new Set((await viewerMatchFacts(supabase, resolved, [...jobs, ...(fallback?.jobs ?? [])]).catch(() => ({ matches: [] as string[] }))).matches)
     }
   }
 
@@ -321,6 +338,7 @@ export async function BrowseTuitionsView({ sp, guest = false }: { sp: Record<str
     budgetMin,
     budgetMax,
     q,
+    gender,
   }
 
   const pageHref = (n: number) => {
@@ -332,6 +350,7 @@ export async function BrowseTuitionsView({ sp, guest = false }: { sp: Record<str
       budgetMin,
       budgetMax,
       q,
+      gender,
     })) {
       if (v) params.set(k, v)
     }
@@ -356,9 +375,11 @@ export async function BrowseTuitionsView({ sp, guest = false }: { sp: Record<str
           </p>
           {/* What the smart search read, as removable chips (owner, 8 Oct 2026). */}
           <SearchChips parsed={parsed} q={q} basePath="/browse/tuitions" params={{ subject: subjectId ? String(subjectId) : '', city, mode, budgetMin, budgetMax, q }} />
-          {/* The "Tuition jobs in [City]" pages (owner, 6 Oct 2026, item 6). */}
-          <CityJobsLinks />
         </header>
+        {/* PR-39: the 6 busiest cities + "More cities ▾" (the "Tuition jobs in
+            [City]" pages, owner 6 Oct 2026 item 6); the full list with counts
+            moved to the end of the page. */}
+        <TopCityChips />
 
         {/* The verify prompt — shown ONLY to a logged-in tutor who has not paid
             the one-time fee (owner PR2 §1.3). Not an ad row and not the ad slot:
@@ -411,19 +432,15 @@ export async function BrowseTuitionsView({ sp, guest = false }: { sp: Record<str
             <p className="rounded-2xl border border-tm-navy/20 bg-tm-tint-navy p-3 text-xs font-bold text-tm-navy">
               {fallback.line.en}
             </p>
-            {fallback.jobs.map((job) => (
-              <JobCard
-                key={job.id}
-                job={slimForCard(job)}
-                signedIn={!!user}
-                showApply={showApply}
-                viewerCity={viewerCity}
-                viewerCities={viewerCities}
-                viewerJobTypes={viewerJobTypes}
-                saveable={isTutor}
-                headingLevel="h2"
-              />
-            ))}
+            <CompactJobList
+              jobs={fallback.jobs.map((job) => ({ ...slimForCard(job), matchesYou: matchedIds.has(job.id) }))}
+              signedIn={!!user}
+              showApply={showApply}
+              viewerCity={viewerCity}
+              viewerCities={viewerCities}
+              viewerJobTypes={viewerJobTypes}
+              saveable={isTutor}
+            />
           </div>
         ) : jobs.length === 0 ? (
           <div className="space-y-3 rounded-2xl border border-gray-200 bg-white p-8 text-center">
@@ -440,39 +457,32 @@ export async function BrowseTuitionsView({ sp, guest = false }: { sp: Record<str
             </Link>
           </div>
         ) : (
-          <div className="space-y-4">
-            {jobs.map((job, i) => (
-              <div key={job.id} className="space-y-4">
-                <JobCard
-                  job={job}
-                  signedIn={!!user}
-                  showApply={showApply}
-                  applied={appliedIds.has(job.id)}
-                  applyBlock={applyBlocks[job.id] ?? null}
-                  viewerCity={viewerCity}
-                  viewerCities={viewerCities}
-                  viewerJobTypes={viewerJobTypes}
-                  saveable={isTutor}
-                  initiallySaved={savedIds.has(job.id)}
-                  headingLevel="h2"
-                />
-                {(i + 1) % AD_EVERY === 0 && (
-                  guest ? (
-                    <InlineAd audience="tutors" index={Math.floor(i / AD_EVERY)} headingLevel="h2" />
-                  ) : (
-                  <AdSlot
-                    slot="browse-inline"
-                    audience="tutors"
-                    headingLevel="h2"
-                    index={Math.floor(i / AD_EVERY)}
-                    viewerRole={viewerRole}
-                    viewerPlan={viewerPlan}
-                  />
-                  )
-                )}
-              </div>
-            ))}
-          </div>
+          <CompactJobList
+            jobs={jobs.map((job) => ({ ...job, applied: appliedIds.has(job.id), applyBlock: applyBlocks[job.id] ?? null, matchesYou: matchedIds.has(job.id) }))}
+            signedIn={!!user}
+            showApply={showApply}
+            viewerCity={viewerCity}
+            viewerCities={viewerCities}
+            viewerJobTypes={viewerJobTypes}
+            saveable={isTutor}
+            savedIds={Array.from(savedIds)}
+            adEvery={AD_EVERY}
+            ads={Array.from({ length: Math.floor(jobs.length / AD_EVERY) }, (_, k) =>
+              guest ? (
+                <InlineAd key={k} audience="tutors" index={k} headingLevel="h2" />
+              ) : (
+              <AdSlot
+                key={k}
+                slot="browse-inline"
+                audience="tutors"
+                headingLevel="h2"
+                index={k}
+                viewerRole={viewerRole}
+                viewerPlan={viewerPlan}
+              />
+              ),
+            )}
+          />
         )}
 
         {/* "Load more" for people; numbered page links below it for crawlers
@@ -505,7 +515,7 @@ export async function BrowseTuitionsView({ sp, guest = false }: { sp: Record<str
             path="/browse/tuitions"
             page={page}
             pages={pages}
-            params={{ subject: filterValues.subject, city, mode, budgetMin, budgetMax, q }}
+            params={{ subject: filterValues.subject, city, mode, budgetMin, budgetMax, q, gender }}
             label="Pages of open tuitions"
           />
         )}
@@ -515,6 +525,9 @@ export async function BrowseTuitionsView({ sp, guest = false }: { sp: Record<str
             search bar there is nothing but the list. Internal links to the
             city × subject landing pages (PR43 §2), so they are not orphans. */}
         <PopularLandingLinks kind="tuitions" />
+        {/* PR-39: every city with open tuitions, with its count — moved here
+            from the top (the top keeps the 6 busiest + "More cities"). */}
+        <CityJobsLinks variant="list" heading="Tuition jobs by city" />
         {/* Record a committed search / job-ID lookup with its result count
             (PR99 §2); masked server-side before storing. */}
         {q ? <TrackSearch where="browse tuitions" query={q} resultCount={total} /> : null}
@@ -533,7 +546,7 @@ export async function BrowseTuitionsView({ sp, guest = false }: { sp: Record<str
  */
 function jobParams(sp: Record<string, string | string[] | undefined>): Record<string, string> {
   const out: Record<string, string> = {}
-  for (const k of ['subject', 'city', 'mode', 'budgetMin', 'budgetMax', 'q']) {
+  for (const k of ['subject', 'city', 'mode', 'budgetMin', 'budgetMax', 'q', 'gender']) {
     const v = Array.isArray(sp[k]) ? sp[k][0] : sp[k]
     if (v) out[k] = v
   }

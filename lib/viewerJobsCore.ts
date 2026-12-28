@@ -14,6 +14,12 @@ export type ViewerJobsPayload =
       saved: string[]
       /** Tuitions whose gender preference this tutor does not match. */
       genderBlocked: string[]
+      /** PR-39: tuitions this tutor matches (lib/tutorTeasersCore jobMatches —
+       *  subjects, city / Job Type, gender) — the green "Matches you" tag. */
+      matches?: string[]
+      /** PR-39: 0 = one of the tutor's own areas, 1 = their city, 2 = elsewhere
+       *  (lib/compactBrowseCore viewerRank) — the order on a cached list. */
+      rank?: Record<string, number>
     }
 
 /** The ids a cached page asks about: unique, in order, at most 60. */
