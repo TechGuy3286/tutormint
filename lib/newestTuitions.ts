@@ -19,6 +19,7 @@ import { pageAll } from '@/lib/pageAll'
 import { citySegment } from '@/lib/slugs'
 import { maskTuitionText } from '@/lib/maskTuition'
 import { pickNewest, type TuitionLinkRow, type TuitionLink } from '@/lib/newestTuitionsCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 export type { TuitionLink }
 export const NEWEST_TUITIONS_LIMIT = 10
@@ -38,7 +39,7 @@ const liveRows = cache(async (): Promise<TuitionLinkRow[]> => {
     return rows.map((r) => ({
       id: r.id,
       href: `/tuitions/${citySegment(r.city)}/${r.public_slug}`,
-      title: maskTuitionText((r.title ?? '').trim() || 'Tuition required').text,
+      title: maskTuitionText(tidyTitle(r.title) || 'Tuition required').text,
       city: r.city,
       createdAt: r.created_at,
       bumpedAt: r.bumped_at ?? r.created_at,

@@ -182,7 +182,7 @@ test('B1: titles shown with tidy spacing; stored text and slugs untouched', () =
   assert.match(feed, /title: maskTuitionText\(tidyTitle\(composedTitle/)
   assert.match(feed, /public_slug: \(j\.public_slug as string\) \?\? null/, 'slug as stored')
   // Admin, dashboards and messages.
-  for (const f of ['lib/adminJobs.ts', 'lib/applicationTracking.ts', 'lib/applicantForwards.ts', 'app/admin/jobs/[id]/page.tsx', 'app/(site)/parent/dashboard/page.tsx', 'app/(site)/parent/dashboard/jobs/page.tsx', 'app/(site)/tutor/dashboard/applications/page.tsx', 'lib/applications.ts', 'lib/jobs.ts', 'lib/waUpdates.ts', 'lib/featuredMatches.ts', 'lib/applicationWhatsApp.ts']) {
+  for (const f of ['lib/adminJobs.ts', 'lib/applicationTracking.ts', 'lib/applicantForwards.ts', 'app/admin/jobs/[id]/page.tsx', 'app/(site)/parent/dashboard/page.tsx', 'app/(site)/parent/dashboard/jobs/page.tsx', 'app/(site)/tutor/dashboard/applications/page.tsx', 'lib/applications.ts', 'lib/jobs.ts', 'lib/waUpdates.ts', 'lib/featuredMatches.ts', 'lib/applicationWhatsApp.ts', 'lib/newestTuitions.ts', 'app/api/admin/jobs/action/route.ts']) {
     assert.match(read(f), /tidyTitle\(/, f)
   }
   assert.equal(displayTitle('FA ( Part I & Part II) TUTOR'), 'FA (Part I & Part II) Tutor')

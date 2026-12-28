@@ -11,6 +11,7 @@ import { mergeTuition, refreshTuition } from '@/lib/tuitionMerge'
 import { parseBody, z, uuid, text } from '@/lib/validate'
 import { contactFactsForJobs } from '@/lib/tuitionContact'
 import { resumeContactProblem } from '@/lib/tuitionContactCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 // Close, pause/resume, or un-feature a tuition.
 //
@@ -106,7 +107,7 @@ export async function POST(request: Request) {
     patch.closed_at = new Date().toISOString()
     kind = 'job_closed_by_admin'
     title = 'Your tuition is closed'
-    body = `Your tuition “${job.title}” is now closed. Tutors can no longer apply.${reason ? ` Reason: ${reason}` : ''}`
+    body = `Your tuition “${tidyTitle(job.title)}” is now closed. Tutors can no longer apply.${reason ? ` Reason: ${reason}` : ''}`
   }
 
   if (action === 'unfeature') {
@@ -116,7 +117,7 @@ export async function POST(request: Request) {
     patch.is_featured = false
     kind = 'job_unfeatured_by_admin'
     title = 'Your tuition no longer has the Featured tag'
-    body = `Your tuition “${job.title}” no longer has the Featured tag.${reason ? ` Reason: ${reason}` : ''}`
+    body = `Your tuition “${tidyTitle(job.title)}” no longer has the Featured tag.${reason ? ` Reason: ${reason}` : ''}`
   }
 
   // PR27 §3.4 — admin can pause/resume any (team-posted) tuition, with a reason,
@@ -130,7 +131,7 @@ export async function POST(request: Request) {
     patch.pause_source = 'admin'
     kind = 'tuition_paused'
     title = 'Your tuition is paused'
-    body = `Your tuition “${job.title}” is paused for now. Tutors cannot apply while it is paused.${reason ? ` Reason: ${reason}` : ''}`
+    body = `Your tuition “${tidyTitle(job.title)}” is paused for now. Tutors cannot apply while it is paused.${reason ? ` Reason: ${reason}` : ''}`
   }
 
   if (action === 'resume') {
@@ -149,7 +150,7 @@ export async function POST(request: Request) {
     patch.pause_source = null
     kind = 'tuition_resumed'
     title = 'Your tuition is live again'
-    body = `Your tuition “${job.title}” is live again. Tutors can apply.${reason ? ` Reason: ${reason}` : ''}`
+    body = `Your tuition “${tidyTitle(job.title)}” is live again. Tutors can apply.${reason ? ` Reason: ${reason}` : ''}`
   }
 
   const { error } = await admin.from('jobs').update(patch).eq('id', jobId)
