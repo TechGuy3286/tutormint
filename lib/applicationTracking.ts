@@ -53,6 +53,7 @@ import {
   type Stage,
   type StageTally,
 } from '@/lib/applicationStageCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
 
@@ -393,7 +394,7 @@ function buildBoardRows(p: {
       tutorVerified: p.eligible.has(a.tutor_id),
       jobRef: j?.ref_id ?? null,
       jobTx: j?.job_tx_id ?? null,
-      jobTitle: (j?.title ?? '').trim() || 'Tuition',
+      jobTitle: tidyTitle(j?.title) || 'Tuition',
       jobCity: j?.city ?? null,
       jobPath: j ? tuitionPath({ public_slug: j.public_slug, city: j.city, job_tx_id: j.job_tx_id, id: j.id }) : null,
       ownerName: owner ? (p.staffName.get(owner) ?? 'Former staff') : null,
@@ -803,7 +804,7 @@ export async function tutorApplicationCards(tutorId: string): Promise<TutorAppli
     return {
       id: a.id as string,
       // The title a tutor sees is masked like every non-staff surface (PR91).
-      title: maskTuitionText((j?.title ?? '').trim() || 'Tuition').text,
+      title: maskTuitionText(tidyTitle(j?.title) || 'Tuition').text,
       city: j?.city ?? null,
       appliedAt: a.created_at as string,
       stage: ((a.stage as Stage) ?? 'applied') as Stage,

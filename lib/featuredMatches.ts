@@ -47,6 +47,7 @@ import {
   type FeaturedJob,
   type MatchRules,
 } from '@/lib/featuredMatchesCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
 type R = Record<string, unknown>
@@ -94,7 +95,7 @@ async function loadJobs(admin: Admin, ids: string[] | null, sinceIso: string | n
     jobType: (j.teaching_mode as string | null) ?? null,
     genderPreference: (j.gender_preference as string | null) ?? null,
     createdAt: j.created_at as string,
-    title: ((j.title as string | null) ?? '').trim() || 'Tuition',
+    title: tidyTitle(j.title as string | null) || 'Tuition',
     area: (j.area as string | null) ?? null,
     url: absoluteUrl(tuitionPath({ public_slug: j.public_slug as string | null, city: j.city as string | null, job_tx_id: j.job_tx_id as string | null, id: j.id as string })),
   }))

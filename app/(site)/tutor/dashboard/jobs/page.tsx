@@ -10,6 +10,7 @@ import JobCard from '@/components/JobCard'
 import MoreOpenJobs from './MoreOpenJobs'
 import MyApplications, { type MyApplication } from './MyApplications'
 import { applyBlocksFor } from '@/lib/applyBlockServer'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 // Every open tuition, featured first, plus the tutor's own applications.
 //
@@ -69,7 +70,7 @@ export default async function TutorJobsPage() {
     const { data: jobRows } = await admin.from('jobs').select('id, title, status').in('id', myJobIds)
     for (const j of jobRows ?? []) {
       titles.set(j.id as string, {
-        title: (j.title as string) ?? 'Tuition',
+        title: tidyTitle(j.title as string | null) || 'Tuition',
         status: (j.status as string) ?? 'open',
       })
     }

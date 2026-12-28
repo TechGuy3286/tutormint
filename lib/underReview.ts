@@ -3,6 +3,7 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { notify } from '@/lib/notifications'
 import { crossesReviewThreshold } from '@/lib/underReviewCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 export { crossesReviewThreshold }
 
@@ -96,7 +97,7 @@ export async function evaluateUnderReview(report: {
           userId: job.parent_id as string,
           kind: 'under_review',
           title: 'Your tuition is under review',
-          body: `"${job.title as string}" is paused while our team checks a report. Applications are paused until it is resolved.`,
+          body: `"${tidyTitle(job.title as string)}" is paused while our team checks a report. Applications are paused until it is resolved.`,
           href: `/parent/dashboard/job/${job.id}`,
         })
       }
@@ -179,7 +180,7 @@ export async function clearUnderReview(
           userId: job.parent_id as string,
           kind: 'under_review_cleared',
           title: 'Your tuition is live again',
-          body: `We reviewed the report on "${job.title as string}" and cleared it. Tutors can apply again.`,
+          body: `We reviewed the report on "${tidyTitle(job.title as string)}" and cleared it. Tutors can apply again.`,
           href: `/parent/dashboard/job/${job.id}`,
         })
       }

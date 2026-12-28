@@ -38,6 +38,7 @@ import { loadDirectory } from '@/lib/peopleDirectory'
 import { loadNotInterested, type NotInterestedMark } from '@/lib/followUpDismissals'
 import { loadStartedNotFinished } from '@/lib/startedPayment'
 import { fillPaymentNotFinished, payAgainLink, PAYMENT_NOT_FINISHED_FALLBACK, PAYMENT_NOT_FINISHED_KEY } from '@/lib/startedPaymentCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 type Actor = { id: string; adminRole: AdminRole; email?: string | null }
 
@@ -366,7 +367,7 @@ export async function loadFeaturedWhatsapp(now = new Date()): Promise<{ cutoff: 
       .map((j) => ({
         jobId: j.id,
         refId: j.ref_id,
-        title: (j.title ?? '').trim() || 'Tuition',
+        title: tidyTitle(j.title) || 'Tuition',
         area: j.area,
         city: j.city,
         url: absoluteUrl(tuitionPath({ public_slug: j.public_slug, city: j.city, id: j.id })),

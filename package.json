@@ -318,6 +318,7 @@
     "test:pr38": "tsx --test scripts/test-pr38.ts",
     "test:pr39": "tsx --test scripts/test-pr39.ts",
     "test:pr40": "tsx --test scripts/test-pr40.ts",
+    "test:pr41": "tsx --test scripts/test-pr41.ts",
     "check:onboarding": "tsx scripts/check-onboarding.ts",
     "test:ledgerpdf": "tsx --test scripts/test-ledger-pdf.mts"
   },

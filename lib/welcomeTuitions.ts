@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { tuitionPath } from '@/lib/slugs'
 import { budgetLabel } from '@/lib/feeBands'
 import { isFixtureTuition } from '@/lib/fixtures'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 // The recent open tuitions a tutor's welcome email lists (PR29 §1.2).
 //
@@ -52,7 +53,7 @@ export async function recentOpenTuitionsForWelcome(limit = 4): Promise<WelcomeTu
       continue
     }
     out.push({
-      title: ((j.title as string | null) ?? '').trim() || 'Tuition',
+      title: tidyTitle(j.title as string | null) || 'Tuition',
       city: ((j.city as string | null) ?? '').trim(),
       budget: budgetLabel(j.budget_min_pkr as number | null, j.budget_max_pkr as number | null, j.budget_pkr as number | null) ?? '',
       href: tuitionPath(j),

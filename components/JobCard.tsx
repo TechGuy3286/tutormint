@@ -197,7 +197,12 @@ function JobCardInner({
   headingLevel = 'h3',
   compact = false,
   matchesYou = false,
+  schoolName = null,
 }: {
+  /** PR-41: a school group's shown card leads its place line with the school
+   *  ("Aspire Group of College · Sharqpur, Lahore · At school"), Title Case,
+   *  display only. Compact cards only. */
+  schoolName?: string | null
   /** PR-39: the compact list card (Browse tuitions, the city tuition pages) —
    *  title, one meta line, 3 subject chips, the gender tag, Apply; the whole
    *  card opens the tuition page. Everything else stays on the tuition page. */
@@ -367,6 +372,13 @@ function JobCardInner({
               time; on a phone each is its own line, from 640px they sit on one
               line. Only the place may shorten (…); the fee never does. */}
           <p data-compact-meta="" className="mt-1 text-[11px] leading-snug text-slate-700 sm:flex sm:flex-wrap sm:items-center">
+            {/* PR-41: the school first — its own line on a phone, then "·" from 640px. */}
+            {schoolName && (
+              <span data-compact-school="" className="flex min-w-0 items-center font-bold text-tm-navy">
+                <span className="min-w-0 truncate">{schoolName}</span>
+                <span aria-hidden="true" className="mx-1 hidden sm:inline">·</span>
+              </span>
+            )}
             <span className="flex min-w-0 items-center">
               <span className="min-w-0 truncate">{meta[0]}</span>
               {meta.slice(1).map((m, i) => (

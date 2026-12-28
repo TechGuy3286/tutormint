@@ -43,6 +43,7 @@ import { loadAppTemplates, loadSupportWhatsApp } from '@/lib/applicationTemplate
 import { writeStage } from '@/lib/applicationTracking'
 import { alertApplicationsForwarded, undoForwardAlert } from '@/lib/tutorTeasers'
 import { senderRefCode } from '@/lib/staffSignups'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
 
@@ -234,7 +235,7 @@ export async function sendStageFollowUp(actor: AdminActor, applicationId: string
     {
       stage,
       ref: (job?.ref_id as string | null) ?? null,
-      title: (job?.title as string | null) ?? 'Tuition',
+      title: tidyTitle(job?.title as string | null) || 'Tuition',
       parentName: parent?.name ?? null,
       tutorName: formatName(tutor?.full_name as string | null),
       tutorProfilePath: tutorPath(tp?.slug as string | null),
@@ -362,7 +363,7 @@ export async function sendTutorUpdate(actor: AdminActor, tutorId: string): Promi
   ])
   const text = tutorUpdateMessage(
     formatName(person.full_name as string | null),
-    items.map(({ a, j }) => ({ ref: j?.ref_id ?? null, title: j?.title ?? 'Tuition', stage: a.stage as Stage })),
+    items.map(({ a, j }) => ({ ref: j?.ref_id ?? null, title: tidyTitle(j?.title) || 'Tuition', stage: a.stage as Stage })),
     { template: templates.get('app_tutor_update') ?? null, supportWhatsApp: support, tutorCity: (tp?.city as string | null) ?? null },
   )
   const href = adminWaLink(raw, text, await senderRefCode(actor.id))

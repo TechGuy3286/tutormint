@@ -57,6 +57,7 @@ import {
   type WaSend,
   type WeeklyNumbers,
 } from '@/lib/tutorTeasersCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
 
@@ -156,7 +157,7 @@ async function loadFacts(admin: Admin, nowMs: number, ids?: string[]): Promise<F
       kind: 'application_opened',
       applicationId: a.id as string,
       at: seenAt.get(a.id as string) as string,
-      jobTitle: (j.title as string | null) ?? null,
+      jobTitle: tidyTitle(j.title as string | null) || null,
       area: (j.area as string | null) ?? null,
       city: (j.city as string | null) ?? null,
     })
@@ -168,7 +169,7 @@ async function loadFacts(admin: Admin, nowMs: number, ids?: string[]): Promise<F
       kind: 'application_forwarded',
       applicationId: x.application_id as string,
       at: x.forwarded_at as string,
-      jobTitle: (j.title as string | null) ?? null,
+      jobTitle: tidyTitle(j.title as string | null) || null,
       area: (j.area as string | null) ?? null,
       city: (j.city as string | null) ?? null,
     })

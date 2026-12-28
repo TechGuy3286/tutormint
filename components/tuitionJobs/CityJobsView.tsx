@@ -146,9 +146,10 @@ export default async function CityJobsView({
 
         {/* A variant always links back to the city's main tuition page.
             PR-39: one sideways-scrolling row on a phone (the list starts on the
-            first screen); it wraps from 640px. */}
+            first screen); it wraps from 640px. PR-41: it opens at its left
+            edge, first chip whole (data-chip-row, lib/chipRowStart). */}
         {(variant || liveVariants.length > 0) && (
-          <nav aria-label={`More tuition pages in ${page.city}`} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
+          <nav aria-label={`More tuition pages in ${page.city}`} data-chip-row="" className="-mx-4 flex scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
             {variant && (
               <Link href={cityPagePath(page.citySlug)} className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-gray-200 bg-white px-3 text-[11px] font-bold text-tm-navy hover:border-tm-navy">
                 <Briefcase aria-hidden size={12} /> All tuitions in {page.city}

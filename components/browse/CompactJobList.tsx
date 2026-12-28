@@ -6,7 +6,7 @@ import { ChevronDown } from 'lucide-react'
 import JobCard, { type JobCardData } from '@/components/JobCard'
 import InlineAd from '@/components/ads/InlineAd'
 import type { ApplyBlock } from '@/lib/applyBlock'
-import { groupSchoolPostings, moreOpeningsLine, orderByRank } from '@/lib/compactBrowseCore'
+import { groupSchoolPostings, moreOpeningsLine, orderByRank, schoolTitleCase } from '@/lib/compactBrowseCore'
 import { useViewerJobs } from '@/components/viewer/ViewerJobsProvider'
 
 // PR-39 (owner, 28 Dec 2026): the compact tuition list on Browse tuitions and
@@ -62,10 +62,11 @@ export default function CompactJobList({
   }, [jobs, rank])
   const saved = useMemo(() => new Set(savedIds), [savedIds])
 
-  const card = (j: ListJob) => (
+  const card = (j: ListJob, school: string | null = null) => (
     <JobCard
       key={j.id}
       compact
+      schoolName={school}
       job={j}
       signedIn={signedIn}
       showApply={showApply}
@@ -93,14 +94,15 @@ export default function CompactJobList({
               card(it.job)
             ) : (
               <div data-school-group="" className="space-y-1">
-                {card(it.jobs[0])}
+                {/* PR-41: the shown card names the school at the start of its place line. */}
+                {card(it.jobs[0], it.school ? schoolTitleCase(it.school) : null)}
                 <details data-more-openings="" className="group">
                   <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-1 rounded-xl px-3 text-xs font-bold text-tm-navy hover:bg-white [&::-webkit-details-marker]:hidden">
                     <span className="min-w-0">{moreOpeningsLine(it.school, it.jobs.length - 1)}</span>
                     <ChevronDown aria-hidden size={16} className="shrink-0 transition-transform group-open:rotate-180" />
                   </summary>
                   <div data-group-body="" className="space-y-2.5 border-l-2 border-tm-navy/15 pl-2 pt-1">
-                    {it.jobs.slice(1).map(card)}
+                    {it.jobs.slice(1).map((j) => card(j))}
                   </div>
                 </details>
               </div>

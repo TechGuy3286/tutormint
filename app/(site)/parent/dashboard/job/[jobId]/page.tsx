@@ -16,6 +16,7 @@ import JobActions from './JobActions'
 import { formatName } from '@/lib/formatName'
 import { recordParentApplicationViews } from '@/lib/tutorTeasers'
 import { getViewAsContext } from '@/lib/viewAsContext'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 // One of the parent's own tuitions, with its applicants.
 //
@@ -142,7 +143,7 @@ export default async function ParentJobPage({ params }: { params: Promise<{ jobI
           items={[
             { label: 'Parent dashboard', href: '/parent/dashboard' },
             { label: 'Posted tuitions', href: '/parent/dashboard/jobs' },
-            { label: job.title },
+            { label: tidyTitle(job.title as string | null) },
           ]}
         />
 
@@ -151,7 +152,7 @@ export default async function ParentJobPage({ params }: { params: Promise<{ jobI
 
           <div className="space-y-1 pr-16 sm:pr-20">
             <h1 className="text-lg font-black leading-snug text-tm-navy sm:text-xl">
-              {job.title as string}
+              {tidyTitle(job.title as string | null)}
             </h1>
             <p className="text-[11px] text-gray-500">
               {job.job_tx_id as string} ·{' '}

@@ -19,6 +19,7 @@ import { formatName } from '@/lib/formatName'
 import { revalidateTutorRating } from '@/lib/publicRevalidate'
 import type { AdminRole } from '@/lib/adminAccessCore'
 import { parseReviewStatus, reviewEligibility, reviewInputProblem, REVIEW_ALREADY, type HireFacts, type ReviewStatus } from '@/lib/reviewsCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 type Fail = { ok: false; status: number; error: string }
 
@@ -93,7 +94,7 @@ export async function reviewableHires(parentId: string): Promise<ReviewableHire[
   const { data: jobs } = await admin.from('jobs').select('id, title').eq('parent_id', parentId)
   const jobIds = (jobs ?? []).map((j) => j.id as string)
   if (!jobIds.length) return []
-  const title = new Map((jobs ?? []).map((j) => [j.id as string, ((j.title as string | null) ?? 'Tuition').trim()]))
+  const title = new Map((jobs ?? []).map((j) => [j.id as string, tidyTitle(j.title as string | null) || 'Tuition']))
   const { data: apps } = await admin
     .from('applications')
     .select('id, job_id, tutor_id, stage, status, stage_changed_at')
@@ -215,7 +216,7 @@ export async function loadReviewQueue(status: ReviewStatus): Promise<{ rows: Que
   const tt = new Map(
     (apps ?? []).map((a) => {
       const j = (Array.isArray(a.jobs) ? a.jobs[0] : a.jobs) as { title?: string | null } | null
-      return [a.id as string, (j?.title ?? null) as string | null]
+      return [a.id as string, (j?.title ? tidyTitle(j.title as string) : null) as string | null]
     }),
   )
   const n = (i: number) => counts[i]?.count ?? 0

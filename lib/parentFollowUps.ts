@@ -20,6 +20,7 @@ import {
   type ParentReason,
   type ParentTuition,
 } from '@/lib/parentFollowUpCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
 
@@ -139,7 +140,7 @@ export const loadParentFollowUps = cache(async (): Promise<Loaded> => {
     const hire = list.filter((a) => a.stage === 'hired').sort((x, y) => String(y.stage_changed_at).localeCompare(String(x.stage_changed_at)))[0]
     const t: ParentTuition = {
       id: j.id as string,
-      title: ((j.title as string | null) ?? 'Tuition').trim(),
+      title: tidyTitle(j.title as string | null) || 'Tuition',
       status: j.status as string,
       createdAt: j.created_at as string,
       publicPath: j.public_slug ? tuitionPath({ public_slug: j.public_slug as string, city: j.city as string | null }) : null,

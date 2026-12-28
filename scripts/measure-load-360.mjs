@@ -7,7 +7,8 @@
 //   fcp   — first contentful paint (observed)
 //   jsKb  — JavaScript downloaded (transfer size, KB)
 //   node scripts/measure-load-360.mjs <out.json> [base]
-// Env: RUNS, PAGES="/a,/b" (default Browse tuitions + two city pages).
+// Env: RUNS, PAGES="/a,/b" (default Browse tuitions + two city pages),
+// BLOCK="*pattern*,…" (requests Chrome refuses, e.g. the snowfall switch).
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -36,6 +37,8 @@ for (const p of PAGES) {
           '--form-factor=mobile', '--screenEmulation.mobile', '--screenEmulation.width=360', '--screenEmulation.height=740',
           '--screenEmulation.deviceScaleFactor=2', '--throttling-method=provided',
           '--output=json', `--output-path=${file}`, '--chrome-flags=--headless=new',
+          // PR-41: BLOCK="*api/seasonal*" measures a page with the snowfall kept off.
+          ...(process.env.BLOCK ? process.env.BLOCK.split(',').map((u) => `--blocked-url-patterns=${u}`) : []),
         ],
         { stdio: 'ignore', timeout: 240000, shell: process.platform === 'win32' },
       )

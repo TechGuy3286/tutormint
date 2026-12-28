@@ -56,6 +56,7 @@ import {
   restoreUpdate,
   type HoldSnapshot,
 } from '@/lib/contactWithdrawCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
 
@@ -258,7 +259,7 @@ export async function searchContact(msisdn: string): Promise<SearchResult> {
       tuitions.push({
         id: j.id,
         ref: j.ref_id,
-        title: (j.title ?? '').trim() || 'Untitled tuition',
+        title: tidyTitle(j.title) || 'Untitled tuition',
         city: j.city,
         status: j.status ?? 'open',
         statusLabel: withdrawn ? WITHDRAWN_LABEL : complaint ? COMPLAINT_LABEL : STATUS_WORDS[j.status ?? 'open'] ?? (j.status ?? 'open'),

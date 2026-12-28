@@ -38,6 +38,7 @@ import { jobType } from '@/lib/display'
 import { matchVisibility } from '@/lib/matchChip'
 import { genderPrefWord, genderApplyBlocked } from '@/lib/genderPref'
 import { jobDisplayTitle } from '@/lib/jobDisplayTitle'
+import { tidyTitle } from '@/lib/cleanTitle'
 import { maskTuitionText, extractTuitionContacts, phoneTeaser, EMAIL_TEASER } from '@/lib/maskTuition'
 import { normalisePkMobile } from '@/lib/phone'
 import { parseJobRef } from '@/lib/jobRef'
@@ -309,7 +310,8 @@ async function decorate(rawJobs: Record<string, unknown>[]): Promise<JobCardData
     // the tuition page, More strips, dashboard lists, My applications, the page
     // <title>/meta, OG and the JobPosting JSON-LD description). Admin reads jobs
     // directly, not through here, so staff screens keep the full text.
-    const maskedHeadline = maskTuitionText((j.title as string | null)?.trim() || null)
+    // PR-41: titles are shown with tidy spacing ("FA (Part I"); stored as written.
+    const maskedHeadline = maskTuitionText(tidyTitle(j.title as string | null) || null)
     const maskedDescription = maskTuitionText((j.description as string) ?? null)
 
     // PR92 Part A: the always-visible masked "Contact:" line. A tuition has a
@@ -343,10 +345,10 @@ async function decorate(rawJobs: Record<string, unknown>[]): Promise<JobCardData
       status: (j.status as string) ?? 'open',
       // CARD title: the composed field list (masked defensively — the stored
       // fallback below is free text).
-      title: maskTuitionText(composedTitle || (j.title as string) || 'Tuition required').text,
+      title: maskTuitionText(tidyTitle(composedTitle || (j.title as string)) || 'Tuition required').text,
       // PAGE title: the stored human headline (or null → page falls back to the
       // composed string via preferHumanTitle).
-      headline: maskedHeadline.masked ? maskedHeadline.text : ((j.title as string | null)?.trim() || null),
+      headline: maskedHeadline.masked ? maskedHeadline.text : (tidyTitle(j.title as string | null) || null),
       /** True when the tuition's free text hides a phone/email behind the mask —
        *  drives the inline "View number" affordance on the card and page. */
       textHasContact: maskedHeadline.masked || maskedDescription.masked,

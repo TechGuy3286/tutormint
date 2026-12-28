@@ -2,6 +2,8 @@ import { requireOwnerOnly } from '@/lib/adminAuth'
 import { loadPauseAfterDays } from '@/lib/tuitionPauseSetting'
 import { PAUSE_AFTER_MAX_DAYS, PAUSE_AFTER_MIN_DAYS } from '@/lib/tuitionStatus'
 import TuitionPauseForm from './TuitionPauseForm'
+import { loadSnowfallOn } from '@/lib/holidaySnowSetting'
+import HolidaySnowForm from './HolidaySnowForm'
 
 // Admin → Settings → Tuition postings (PR-31 Part A). STRICTLY the single
 // Owner: every other role, the Project Managers included, never sees the menu
@@ -12,7 +14,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function TuitionSettingsPage() {
   await requireOwnerOnly()
-  const days = await loadPauseAfterDays()
+  const [days, snow] = await Promise.all([loadPauseAfterDays(), loadSnowfallOn()])
   return (
     <div className="mx-auto max-w-xl space-y-5" data-tuition-settings="">
       <header className="space-y-1">
@@ -23,6 +25,8 @@ export default async function TuitionSettingsPage() {
         </p>
       </header>
       <TuitionPauseForm initial={days} min={PAUSE_AFTER_MIN_DAYS} max={PAUSE_AFTER_MAX_DAYS} />
+      {/* PR-41 Part A: Seasonal — the holiday snowfall switch (Owner only). */}
+      <HolidaySnowForm initial={snow} />
     </div>
   )
 }

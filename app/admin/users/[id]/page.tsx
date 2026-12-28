@@ -92,6 +92,7 @@ import { ERASE_BANNER, eraseContactPolicy, eraseDateLine } from '@/lib/eraseRequ
 import OnItButton from '@/components/admin/OnItButton'
 import { liveOnIt } from '@/lib/memberClaims'
 import { loadStaffOptions } from '@/lib/applicationTracking'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 // One member, everything about them in one place.
 //
@@ -223,7 +224,7 @@ export default async function AdminMemberPage({
     ? await admin.from('jobs').select('id, title').in('id', appliedJobIds)
     : { data: [] as Record<string, unknown>[] }
   const appliedJobTitle = new Map(
-    (appliedJobs ?? []).map((j) => [j.id as string, j.title as string]),
+    (appliedJobs ?? []).map((j) => [j.id as string, tidyTitle(j.title as string | null)]),
   )
 
   // ONE timeline (owner, 20 Oct 2026): the member's own events, every admin
@@ -885,7 +886,7 @@ export default async function AdminMemberPage({
             <Row
               key={j.id as string}
               href={`/admin/jobs/${j.id as string}`}
-              main={j.title as string}
+              main={tidyTitle(j.title as string | null)}
               sub={`${(j.job_tx_id as string) ?? ''} · ${jobStatus(j.status as string)}${j.is_featured ? ' · featured' : ''} · ${formatDate(j.created_at as string)}${postedAsParent(profile.role as string) ? ' · posted as a parent' : ''}`}
             />
           ))}

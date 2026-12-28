@@ -33,7 +33,7 @@ import { flagIfAbusive } from '@/lib/abuse/flag'
 import { detectAbuse } from '@/lib/abuse/filter'
 import { WITHHELD_TUITION_LINE } from '@/lib/abuse/warnings'
 import { checkQuota, consumeQuota } from '@/lib/quota'
-import { cleanTuitionTitle } from '@/lib/cleanTitle'
+import { cleanTuitionTitle, tidyTitle } from '@/lib/cleanTitle'
 import { upgradeHref } from '@/lib/upgradePath'
 import { buildGate, type Gate } from '@/lib/gate'
 import { logActivity } from '@/lib/activityLog'
@@ -606,7 +606,7 @@ export async function createTeamJob(
     return {
       ok: false,
       status: 409,
-      error: `A tuition like this is already open: ${existing.refId ?? ''} — ${existing.title ?? ''}. Reopen it, or post anyway with a reason.`,
+      error: `A tuition like this is already open: ${existing.refId ?? ''} — ${tidyTitle(existing.title)}. Reopen it, or post anyway with a reason.`,
       duplicate: existing,
     }
   }
@@ -1040,7 +1040,7 @@ export async function closeJob(parentId: string, jobId: string): Promise<{ ok: t
       {
         kind: 'job_closed',
         title: 'A job you applied for was closed',
-        body: job.title as string,
+        body: tidyTitle(job.title as string),
         // Not the tuition's own page: a closed tuition answers 410. The
         // tutor's applications list is where this application still exists.
         href: '/tutor/dashboard/applications',
@@ -1247,7 +1247,7 @@ export async function hireApplicant(
         {
           kind: 'job_filled',
           title: 'A job you applied for has been filled',
-          body: job.title as string,
+          body: tidyTitle(job.title as string),
           href: '/tutor/dashboard/applications',
         },
       )
@@ -1268,7 +1268,7 @@ export async function hireApplicant(
     userId: application.tutor_id as string,
     kind: 'hired',
     title: 'You have been hired',
-    body: job.title as string,
+    body: tidyTitle(job.title as string),
     href: '/tutor/dashboard/applications',
   })
 
@@ -1287,7 +1287,7 @@ export async function hireApplicant(
         id: 'application_progress',
         name: formatName(tutor?.full_name as string | null) || 'there',
         outcome: 'hired',
-        jobTitle: job.title as string,
+        jobTitle: tidyTitle(job.title as string),
         ref: (job.ref_id as string) ?? null,
         href: '/tutor/dashboard/applications',
       },

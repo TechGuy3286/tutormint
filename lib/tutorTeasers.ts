@@ -57,6 +57,7 @@ import {
   type TeaserKind,
   type WeeklyNumbers,
 } from '@/lib/tutorTeasersCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
 type R = Record<string, unknown>
@@ -492,7 +493,7 @@ export async function alertApplicationsForwarded(applicationIds: string[]): Prom
         posterTest: testPoster.has(j.parent_id as string),
       })
       if (!goes) continue
-      const text = applicationForwardedText({ title: (j.title as string | null) ?? null, area: (j.area as string | null) ?? null, city: (j.city as string | null) ?? null })
+      const text = applicationForwardedText({ title: tidyTitle(j.title as string | null) || null, area: (j.area as string | null) ?? null, city: (j.city as string | null) ?? null })
       await notify({ userId: a.tutor_id as string, kind: APPLICATION_FORWARDED_KIND, title: text.title, body: text.body, href: text.href, meta: { application_id: a.id } })
       await admin.from('application_forward_alerts').update({ notified: true }).eq('application_id', a.id as string)
       sent++

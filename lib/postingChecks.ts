@@ -28,6 +28,7 @@ import { logAdminAction } from '@/lib/auditLog'
 import { findPhoneSpans } from '@/lib/masking'
 import type { AdminRole } from '@/lib/adminAuth'
 import { blockFor, repeatsFor, REPEAT_WINDOW_DAYS, type BlockKind, type ContactBlock, type ContactCheckResult, type RepeatCandidate, type RepeatHit } from '@/lib/postingChecksCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
 
@@ -102,7 +103,7 @@ export async function numberRepeats(
     const rows: RepeatCandidate[] = live.map((j) => ({
       id: j.id as string,
       ref: (j.ref_id as string | null) ?? null,
-      title: (j.title as string | null) ?? 'Tuition',
+      title: tidyTitle(j.title as string | null) || 'Tuition',
       status: j.status as string,
       postedAt: String(j.created_at),
       href: `/admin/jobs/${j.id as string}`,

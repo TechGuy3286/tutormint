@@ -12,6 +12,7 @@ import { adminWaLink } from '@/lib/adminWhatsAppCore'
 import { checkInMessage, isStage, type Stage } from '@/lib/applicationStageCore'
 import { formatName } from '@/lib/formatName'
 import { tuitionPath } from '@/lib/slugs'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 export async function applicationCheckInLink(
   applicationId: string,
@@ -29,7 +30,7 @@ export async function applicationCheckInLink(
   const text = checkInMessage({
     stage,
     tutorName: formatName(person?.full_name as string | null),
-    title: (job?.title as string | null) ?? 'your tuition',
+    title: tidyTitle(job?.title as string | null) || 'your tuition',
     city: (job?.city as string | null) ?? null,
     tuitionPath: job
       ? tuitionPath({ public_slug: job.public_slug as string | null, city: job.city as string | null, job_tx_id: job.job_tx_id as string | null, id: job.id as string })

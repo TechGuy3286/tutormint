@@ -28,6 +28,7 @@ import { PRIORITY_CHANGE } from '@/lib/googleIndexingCore'
 import { pageAll } from '@/lib/pageAll'
 import { revalidatePublicTuition } from '@/lib/publicRevalidate'
 import { planPauseBatch, nextBatchAt } from '@/lib/tuitionPauseCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 type OpenRow = { id: string; parent_id: string; title: string | null; created_at: string; resumed_at: string | null; public_slug: string | null; city: string | null; pause_extend_days: number | null; pause_extend_base: string | null }
 
@@ -87,7 +88,7 @@ export async function pauseStaleTuitions(now = new Date()): Promise<{
     const url = tuitionUrl(j)
     if (url) urls.push(url)
 
-    const title = j.title ?? 'your tuition'
+    const title = tidyTitle(j.title) || 'your tuition'
     await notify({
       userId: j.parent_id,
       kind: 'tuition_paused',

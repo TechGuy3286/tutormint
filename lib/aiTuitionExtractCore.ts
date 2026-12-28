@@ -15,6 +15,7 @@
 
 import type { DaySlot, DayKey, SlotKey } from '@/lib/timeSlots'
 import { collapseLevels } from '@/lib/levelDisplay'
+import { cleanTuitionTitle } from '@/lib/cleanTitle'
 import { hasNumberLeft, redactForAi } from '@/lib/postRedactCore'
 import { hasParentVoice, institutionDescription, isInstitutionPost } from '@/lib/tuitionVoiceCore'
 
@@ -179,7 +180,8 @@ function slotsOf(raw: string[] | null | undefined): SlotKey[] {
 /** "Post type | Class | School name | City" — empty parts left out. */
 export function formatTitle(p: { jobType: string; levels: string[]; school: string; area: string; city: string }): string {
   const cls = collapseLevels(p.levels)
-  return [p.jobType, cls, p.school.trim() || p.area.trim(), p.city].map((x) => (x ?? '').trim()).filter(Boolean).join(' | ')
+  // PR-41: written already clean ("FA (Part I & II)", no stray spaces).
+  return cleanTuitionTitle([p.jobType, cls, p.school.trim() || p.area.trim(), p.city].map((x) => (x ?? '').trim()).filter(Boolean).join(' | '))
 }
 
 const UNSURE_MAP: Record<string, FillKey> = {

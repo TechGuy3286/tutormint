@@ -7,6 +7,7 @@ import { tuitionPath } from '@/lib/slugs'
 import { cityJobsMatchingNothing } from '@/lib/funnel'
 import { deriveCnicStatus } from '@/lib/cnicStatus'
 import { readBeforeFeeDone } from '@/lib/onboardingStateRead'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 // What is BLOCKED ON THIS PERSON, and nothing else.
 //
@@ -252,7 +253,7 @@ export async function parentNeeds({
             ? 'One tutor is waiting for your decision'
             : `${waiting.length} tutors are waiting for your decision`,
         why: only
-          ? `They applied to “${only.title as string}” and have not heard back.`
+          ? `They applied to “${tidyTitle(only.title as string)}” and have not heard back.`
           : `They applied across ${jobsWithApps.size} of your tuitions and have not heard back.`,
         action: only
           ? {
@@ -288,7 +289,7 @@ export async function parentNeeds({
           stale.length === 1
             ? 'A tuition has had no applicants for a week'
             : `${stale.length} tuitions have had no applicants for a week`,
-        why: `“${j.title as string}” has been open ${STALE_JOB_DAYS}+ days with nobody applying. Widening the area or the budget usually fixes it.`,
+        why: `“${tidyTitle(j.title as string)}” has been open ${STALE_JOB_DAYS}+ days with nobody applying. Widening the area or the budget usually fixes it.`,
         action: {
           label: 'Open the tuition',
           href: `/parent/dashboard/job/${(j.job_tx_id as string) ?? (j.id as string)}`,
@@ -401,7 +402,7 @@ export async function tutorNeeds({
         .select('title, job_tx_id, id, public_slug, city, status')
         .eq('id', shortlisted![0].job_id as string)
         .maybeSingle()
-      title = (job?.title as string) ?? null
+      title = job?.title ? tidyTitle(job.title as string) : null
       // The tuition's own page, while it is still open. A closed one answers
       // 410, so that case falls through to the applications list -- which is
       // where the shortlist itself is recorded anyway.

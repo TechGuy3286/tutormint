@@ -53,6 +53,7 @@ import { TEAM_MEMBER_NAME } from '@/lib/teamPosterCore'
 import type { ReportTarget, ReporterApplication, ReporterFacts } from '@/lib/reportCardCore'
 import { deletedUserLine } from '@/lib/deletedUserCore'
 import { bankMatchedReceipts } from '@/lib/bankStatement'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 // The admin lists that still ended at a hard cap, on the platform's
 // infinite-scroll pattern.
@@ -1036,7 +1037,7 @@ export async function loadReportQueue({
         kind: 'tuition',
         jobId: j.id as string,
         refId: (j.ref_id as string | null) ?? null,
-        title: (j.title as string | null) ?? 'Tuition',
+        title: tidyTitle(j.title as string | null) || 'Tuition',
         adminHref: `/admin/jobs/${j.id as string}`,
         publicHref: tuitionPath({ public_slug: j.public_slug as string | null, city: j.city as string | null, job_tx_id: j.job_tx_id as string | null, id: j.id as string }),
         postedByTeam: !!teamId && (j.parent_id as string | null) === teamId,

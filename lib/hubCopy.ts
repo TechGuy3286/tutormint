@@ -12,6 +12,7 @@
 import { fitTitle, seoDescription, BRAND } from '@/lib/seo'
 import { liveDaysLabel } from '@/lib/tuitionStatus'
 import { FREE_PROFILE_APPLY_LINE } from '@/lib/feePositioningCore'
+import { tidyTitleSpacing } from '@/lib/cleanTitle'
 
 export type HubFacts = {
   count: number
@@ -25,6 +26,8 @@ export type HubFacts = {
   budgetMax: number | null
   /** PR-40: the typical (median) monthly pay on the posts, rounded to Rs 500. */
   budgetTypical?: number | null
+  /** PR-41: the levels the INTRO names, grouped by level name (introLevelGroups). */
+  introLevels?: string[]
 }
 
 export type HubKind = 'city' | 'area' | 'female' | 'online' | 'school'
@@ -50,14 +53,10 @@ export function distinctWords(values: (string | null | undefined)[], max = 5): s
   return out
 }
 
-/** PR-40: tidy the spacing a post carries — "FA ( Part I" → "FA (Part I", "ICS ," → "ICS,". */
+/** PR-40: tidy the spacing a post carries — "FA ( Part I" → "FA (Part I", "ICS ," → "ICS,".
+ *  PR-41: the one rule shared with tuition titles (lib/cleanTitle). */
 export function tidySpacing(s: string): string {
-  return s
-    .replace(/\s+/g, ' ')
-    .replace(/\(\s+/g, '(')
-    .replace(/\s+\)/g, ')')
-    .replace(/\s+([,.;:])/g, '$1')
-    .trim()
+  return tidyTitleSpacing(s)
 }
 
 /**
@@ -80,6 +79,82 @@ export function distinctItems(values: (string | null | undefined)[], max = 4): s
     }
   }
   return out
+}
+
+// ------------------------------------------------- PR-41: intro level groups ---
+
+/** Pakistan's school bands: a grade is grouped with the others in its band. */
+const GRADE_BANDS: readonly [number, number][] = [[1, 5], [6, 8], [9, 10], [11, 12]]
+const bandOf = (n: number) => GRADE_BANDS.findIndex(([lo, hi]) => n >= lo && n <= hi)
+
+const GRADE_RE = /^grade\s+(\d{1,2})(?:\s*[–—-]\s*(\d{1,2}))?\b/i
+const FA_FSC_RE = /^(fa|f\.?\s?sc)\b/i
+const O_LEVEL_RE = /^o[\s-]*levels?\b/i
+const A_LEVEL_RE = /^a[\s-]*levels?\b/i
+
+/**
+ * PR-41 (owner, 28 Dec 2026): the levels a city intro names, grouped by their
+ * level name so the sentence stays short. Used by the intro ONLY (the FAQ and
+ * the meta description keep their own list).
+ *   - "Grade 9–10 - Arts", "Grade 10 - Science", "Grade 9 - Science" → "Grade 9–10"
+ *     (the stream is dropped; grades merge inside their school band — 1–5,
+ *     6–8, 9–10, 11–12 — and show only the grades the posts really have);
+ *   - "FA (Part I & Part II)", "FSC Part I & Part II" → "FA / FSC (Part I & II)";
+ *   - any O Level / A Level line → "O Levels" / "A Levels";
+ *   - anything else as written (spacing tidied), repeats dropped.
+ * Kept in the order the groups first appear; at most `max`.
+ */
+export function introLevelGroups(values: (string | null | undefined)[], max = 4): string[] {
+  type G = { key: string; label: () => string }
+  const order: G[] = []
+  const seen = new Map<string, G>()
+  const bands = new Map<number, Set<number>>()
+  const fa = { names: new Set<string>(), p1: false, p2: false }
+  const add = (key: string, label: () => string) => {
+    if (seen.has(key)) return
+    const g = { key, label }
+    seen.set(key, g)
+    order.push(g)
+  }
+  for (const v of values) {
+    for (const part of (v ?? '').split(',')) {
+      const t = tidySpacing(part).replace(/^(and|&)\s+/i, '')
+      if (!t) continue
+      const g = t.match(GRADE_RE)
+      if (g) {
+        const a = Number(g[1])
+        const b = g[2] ? Number(g[2]) : a
+        for (let n = Math.min(a, b); n <= Math.max(a, b); n++) {
+          const band = bandOf(n)
+          if (band < 0) continue
+          ;(bands.get(band) ?? bands.set(band, new Set()).get(band)!).add(n)
+          add(`band:${band}`, () => {
+            const ns = [...(bands.get(band) ?? [])].sort((x, y) => x - y)
+            return ns.length > 1 ? `Grade ${ns[0]}–${ns[ns.length - 1]}` : `Grade ${ns[0]}`
+          })
+        }
+        if (bandOf(a) < 0 && bandOf(b) < 0) add(t.toLowerCase(), () => t)
+        continue
+      }
+      const f = t.match(FA_FSC_RE)
+      if (f) {
+        fa.names.add(/^fa$/i.test(f[1]) ? 'FA' : 'FSC')
+        const rest = t.slice(f[0].length)
+        if (/\bpart\s*(i\b|1\b)|\bi\s*&|\(\s*i\b/i.test(rest)) fa.p1 = true
+        if (/\bii\b|\b2\b/i.test(rest)) fa.p2 = true
+        add('fa-fsc', () => {
+          const names = ['FA', 'FSC'].filter((n) => fa.names.has(n)).join(' / ')
+          const parts = fa.p1 && fa.p2 ? ' (Part I & II)' : fa.p2 ? ' (Part II)' : fa.p1 ? ' (Part I)' : ''
+          return names + parts
+        })
+        continue
+      }
+      if (O_LEVEL_RE.test(t)) { add('o-levels', () => 'O Levels'); continue }
+      if (A_LEVEL_RE.test(t)) { add('a-levels', () => 'A Levels'); continue }
+      add(t.toLowerCase().replace(/[\s.]+/g, ''), () => t)
+    }
+  }
+  return order.slice(0, max).map((g) => g.label())
 }
 
 /** What the page lists, as a noun phrase: "teaching jobs in Bahria Town, Lahore". */
@@ -139,7 +214,8 @@ export function hubIntro(kind: HubKind, name: string, f: HubFacts): string {
     return 'There are no open posts here right now. New ones are added most days, and the list below updates as they arrive.'
   }
   const noun = f.count === 1 ? hubNoun(kind, name).replace(/\bjobs\b/, 'job') : hubNoun(kind, name)
-  const levels = distinctItems(f.levels, 4)
+  // PR-41: grouped by level name ("Grade 9–10", "FA / FSC (Part I & II)").
+  const levels = f.introLevels ?? introLevelGroups(f.levels, 4)
   const areas = kind !== 'area' ? distinctItems(f.areas, 3) : []
   const cover = levels.length ? `, covering ${words(levels, 4)}` : ''
   const where = areas.length ? ` in ${words(areas)}` : ''
@@ -181,6 +257,7 @@ export function hubFactsFrom(
     areas: areas ?? distinctWords(jobs.map((j) => j.area), 4),
     // PR-40: each post's level line split, tidied and de-duplicated.
     levels: distinctItems(jobs.map((j) => j.class_level), 4),
+    introLevels: introLevelGroups(jobs.map((j) => j.class_level), 4),
     jobTypes: distinctWords(jobs.map((j) => j.teaching_mode), 4),
     budgetMin: mins.length ? Math.min(...mins) : null,
     budgetMax: maxs.length ? Math.max(...maxs) : null,

@@ -28,6 +28,7 @@ import { consentLabel, isRecorded } from '@/lib/tuitionConsentCore'
 import { hasFee } from '@/lib/jobFieldsCore'
 import { normalisePkMobile } from '@/lib/phone'
 import { jobCodeOrTerms } from '@/lib/jobCodeSearchCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 export type AdminJobRow = {
   id: string
@@ -208,7 +209,7 @@ export async function adminJobPage({
       id: j.id as string,
       jobTxId: (j.job_tx_id as string) ?? null,
       refId: (j.ref_id as string) ?? null,
-      title: (j.title as string) ?? 'Tuition',
+      title: tidyTitle(j.title as string | null) || 'Tuition',
       status: (j.status as string) ?? 'open',
       isFeatured: !!j.is_featured,
       feeMissing: j.status === 'open' && !hasFee(j.budget_min_pkr as number | null, j.budget_max_pkr as number | null, j.budget_pkr as number | null),

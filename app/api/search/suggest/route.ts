@@ -8,6 +8,7 @@ import { parseJobRef } from '@/lib/jobRef'
 import { citySegment } from '@/lib/slugs'
 import { resolveSmartQuery } from '@/lib/smartSearch'
 import { schoolSuggestionFor } from '@/lib/schoolSearch'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 // GET /api/search/suggest?q=…&city=…
 //
@@ -210,7 +211,7 @@ export async function GET(request: Request) {
       {
         group: 'job' as SuggestGroup,
         ref: refJob.ref_id,
-        label: maskTuitionText(refJob.title).text,
+        label: maskTuitionText(tidyTitle(refJob.title)).text,
         sublabel: refJob.ref_id,
         href,
       },

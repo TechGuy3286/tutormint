@@ -12,6 +12,7 @@ import { tuitionPath } from '@/lib/slugs'
 import { maskTuitionText } from '@/lib/maskTuition'
 import { placeLabel } from '@/lib/place'
 import { TUTOR_STAGE_TEXT } from '@/lib/applicationStageCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 // One application, in full.
 //
@@ -81,7 +82,7 @@ export default async function ApplicationDetailPage({ params }: { params: Params
 
   // PR91 Part A: mask any phone/email a parent typed into the tuition text on
   // this tutor-facing page.
-  const jobTitleMasked = job?.title ? maskTuitionText(job.title as string).text : null
+  const jobTitleMasked = job?.title ? maskTuitionText(tidyTitle(job.title as string)).text : null
   const jobDescriptionMasked = job?.description ? maskTuitionText(job.description as string).text : null
 
   // The subjects, through the join table and the taxonomy slugs -- never the

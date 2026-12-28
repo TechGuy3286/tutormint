@@ -149,10 +149,11 @@ test('C2: the Lahore-style intro: two short sentences, no repeats, the pay, brow
   const intro = hubIntro('city', 'Lahore', f)
   assert.equal(
     intro,
-    '17 open tuition and teaching jobs in Lahore are listed, covering FA (Part I & Part II), FSC Part I & Part II, ICS and I Com in Badian Road, Bahria Town and DHA. Typical monthly pay is around Rs 15,000, and browsing is free and needs no account.',
+    // PR-41: the intro groups levels by name — FA and FSC are one item.
+    '17 open tuition and teaching jobs in Lahore are listed, covering FA / FSC (Part I & II), ICS and I Com in Badian Road, Bahria Town and DHA. Typical monthly pay is around Rs 15,000, and browsing is free and needs no account.',
   )
   assert.equal(intro.split(/(?<=\.)\s+(?=[A-Z0-9])/).length, 2, 'two sentences')
-  assert.equal((intro.match(/FSC Part I & Part II/g) ?? []).length, 1, 'no repeats')
+  assert.equal((intro.match(/FSC/g) ?? []).length, 1, 'no repeats')
   assert.ok(!/\( /.test(intro))
   assert.equal(typicalPay([{ budget_min_pkr: 10000, budget_max_pkr: 19999 }, { budget_pkr: 30000 }, { budget_min_pkr: 20000 }]), 20000)
   // No pay on the posts: the second sentence is the browsing line alone.

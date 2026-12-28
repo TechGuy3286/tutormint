@@ -29,6 +29,7 @@ import {
   type ConsentStatus,
   type StaffConsentMethod,
 } from '@/lib/tuitionConsentCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 type Actor = { id: string; adminRole: AdminRole; email: string | null }
 
@@ -215,7 +216,7 @@ export async function consentAskLink(jobId: string, refCode: string | null): Pro
   const firstName = formatName((jc?.contact_name as string | null) ?? null).split(' ')[0] || ''
   const text = fillConsentAsk((tpl?.body as string | null) ?? CONSENT_ASK_DEFAULT, {
     parentName: firstName,
-    tuitionTitle: (job.title as string | null) ?? '',
+    tuitionTitle: tidyTitle(job.title as string | null),
     tmNumber: (job.ref_id as string | null) ?? '',
   })
   return { href: waSendHref(msisdn, finishWaText(text, refCode), refCode) }

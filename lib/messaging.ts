@@ -48,6 +48,7 @@ import { abuseWarning, type AbuseWarning } from '@/lib/abuse/warnings'
 import { SUPPORT_WHATSAPP_DISPLAY, SUPPORT_EMAIL_FALLBACK } from '@/lib/supportContacts'
 import { formatName } from '@/lib/formatName'
 import { TEAM_MEMBER_NAME } from '@/lib/teamPosterCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 // PR16 §2.3 — an unverified tutor (fee unpaid) may RECEIVE parent messages and
 // demo requests but cannot read or reply to them until the fee is paid. This is
@@ -951,7 +952,7 @@ export async function threadPage({
   const jobInfo = new Map<string, { title: string; ref: string | null }>()
   for (const j of jobs.data ?? []) {
     jobInfo.set(j.id as string, {
-      title: (j.title as string) ?? 'Tuition',
+      title: tidyTitle(j.title as string | null) || 'Tuition',
       ref: (j.job_tx_id as string) ?? null,
     })
   }
@@ -1016,7 +1017,7 @@ export async function threadPage({
       return {
         id: t.id as string,
         jobId: (t.job_id as string) ?? null,
-        jobTitle: job?.title ?? null,
+        jobTitle: job?.title ? tidyTitle(job.title) : null,
         jobRef: job?.ref ?? null,
         otherId,
         otherName: names.get(otherId)?.name ?? NAME_FALLBACK,
@@ -1125,7 +1126,7 @@ export async function threadHeader(userId: string, threadId: string): Promise<Th
       .select('title, job_tx_id, public_slug, city, status')
       .eq('id', thread.job_id)
       .maybeSingle()
-    jobTitle = (job?.title as string) ?? null
+    jobTitle = job?.title ? tidyTitle(job.title as string) : null
     jobRef = (job?.job_tx_id as string) ?? null
     // The tuition's own public page, for the side of the conversation that
     // does not own the job. Only while it is open -- a closed one answers 410,

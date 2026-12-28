@@ -8,6 +8,7 @@ import { getSessionUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { pauseCountdownLabel } from '@/lib/tuitionStatus'
 import { loadPauseAfterDays } from '@/lib/tuitionPauseSetting'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 // The parent's tuitions, in full.
 //
@@ -110,7 +111,7 @@ export default async function ParentJobsPage() {
                   >
                     <span className="min-w-0 space-y-1">
                       <span className="block truncate text-xs font-black text-tm-navy">
-                        {j.title as string}
+                        {tidyTitle(j.title as string | null)}
                       </span>
                       <span className="block text-[11px] text-gray-500">
                         {(j.city as string) ?? '—'} ·{' '}

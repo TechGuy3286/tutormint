@@ -9,9 +9,10 @@
 //     (DHA, FSC, O/A) and the known abbreviations keep their own form.
 
 import { displayCase, KEEP } from '@/lib/cv/textRules'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 export function displayTitle(title: string): string {
-  const v = (title ?? '').trim()
+  const v = tidyTitle(title) // PR-41: spacing tidied too
   if (!v) return v
   if (/[A-Z]/.test(v) && !/[a-z]/.test(v)) return displayCase(v)
   return v.replace(/\b[A-Z][A-Z'’]{3,}\b/g, (w) => {

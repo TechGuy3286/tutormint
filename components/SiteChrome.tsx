@@ -6,6 +6,7 @@ import { getSupportContact, supportContactFromEnv, whatsappHref } from '@/lib/su
 import { getCompany } from '@/lib/company'
 import { jsonLdScript, siteGraphJsonLd } from '@/lib/seo'
 import StaffRefCapture from '@/components/StaffRefCapture'
+import HolidaySnowGate from '@/components/snow/HolidaySnowGate'
 
 // The public site's chrome: header, main, footer — plus (PR 4) the desktop
 // messages dock. The floating WhatsApp support button was removed (PR21 — it
@@ -68,6 +69,9 @@ export default async function SiteChrome({ children }: { children: React.ReactNo
       <main className="flex-1">{children}</main>
       <Footer />
       <MemberDock supportHref={supportHref} />
+      {/* PR-41: the holiday snowfall (15 Dec – 2 Jan PKT, Owner switch). Renders
+          nothing; decides in the browser after load and fetches its own chunk. */}
+      <HolidaySnowGate />
     </HeaderSessionProvider>
   )
 }

@@ -34,6 +34,7 @@ import AdminWhatsAppLink from '@/components/admin/AdminWhatsAppLink'
 import { formatName } from '@/lib/formatName'
 import { subjectLabels } from '@/lib/jobs'
 import { gradeSubjectsLine } from '@/lib/gradeSubjects'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 // One tuition, as staff.
 //
@@ -182,7 +183,7 @@ export default async function AdminJobDetailPage({ params }: { params: Promise<{
               {job.ref_id as string}
             </span>
           )}
-          <h2 className="text-xl font-black text-tm-navy">{job.title as string}</h2>
+          <h2 className="text-xl font-black text-tm-navy">{tidyTitle(job.title as string | null)}</h2>
           {job.is_featured && (
             <span className="rounded-full bg-tm-gold px-2 py-0.5 text-[10px] font-black text-tm-navy">
               Featured

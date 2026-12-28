@@ -23,6 +23,7 @@ import { notify } from '@/lib/notifications'
 import type { AdminActor } from '@/lib/adminAuth'
 import { jobsWithoutContactNumber } from '@/lib/tuitionContact'
 import { NO_CONTACT_REASON, NO_CONTACT_SOURCE } from '@/lib/tuitionContactCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 export type PausedFilters = { city?: string; age?: 'week' | 'older' | ''; apps?: 'with' | 'without' | ''; reason?: 'no_contact' | '' }
 
@@ -89,7 +90,7 @@ export async function loadPausedTuitions(filters: PausedFilters = {}, now = Date
   const all: PausedRow[] = jobs.map((j) => ({
     id: j.id as string,
     refId: (j.ref_id as string | null) ?? null,
-    title: (j.title as string | null) ?? 'Tuition',
+    title: tidyTitle(j.title as string | null) || 'Tuition',
     city: (j.city as string | null) ?? null,
     area: (j.area as string | null) ?? null,
     grade: (j.class_level as string | null) ?? null,
@@ -161,7 +162,7 @@ export async function resumeTuitionsAsStaff(actor: AdminActor, ids: string[]): P
         userId: job.parent_id as string,
         kind: 'tuition_resumed',
         title: 'Your tuition is live again',
-        body: `Your tuition “${job.title as string}” is live again for ${liveDaysLabel(await loadPauseAfterDays())}. Tutors can apply.`,
+        body: `Your tuition “${tidyTitle(job.title as string)}” is live again for ${liveDaysLabel(await loadPauseAfterDays())}. Tutors can apply.`,
         href: `/parent/dashboard/job/${(job.job_tx_id as string | null) ?? id}`,
       })
     }

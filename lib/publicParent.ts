@@ -22,6 +22,7 @@ import { createClient } from '@/lib/supabase/server'
 import type { BadgeName } from '@/lib/planBadges'
 import { formatName } from '@/lib/formatName'
 import { parentCardResolves } from '@/lib/hiddenTuitionCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 export type PublicParentJob = {
   id: string
@@ -130,7 +131,7 @@ export async function publicParent(id: string): Promise<PublicParent | null> {
       id: j.id as string,
       jobTxId: (j.job_tx_id as string) ?? null,
       publicSlug: (j.public_slug as string) ?? null,
-      title: (j.title as string) ?? 'Tuition',
+      title: tidyTitle(j.title as string | null) || 'Tuition',
       classLevel: (j.class_level as string) ?? null,
       city: (j.city as string) ?? null,
       area: (j.area as string) ?? null,

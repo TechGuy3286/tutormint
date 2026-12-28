@@ -19,6 +19,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getEntitlements } from '@/lib/entitlements'
 import { unreadMessageCount } from '@/lib/messaging'
 import { tutorCardsByIds, listedTutorsInCity } from '@/lib/browseTutors'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 // The parent dashboard — the SAME shape as the tutor dashboard (PR24): one
 // narrow centred column (~480px) at every width, phone-first, no desktop grid.
@@ -166,7 +167,7 @@ export default async function ParentDashboardPage() {
                 <li key={j.id as string} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3">
                   <span className="min-w-0 flex-1 truncate text-xs font-bold text-tm-navy">
                     {(j.ref_id as string | null) ? `${j.ref_id as string} · ` : ''}
-                    {(j.title as string | null) ?? 'Tuition'}
+                    {tidyTitle(j.title as string | null) || 'Tuition'}
                   </span>
                   <ResumeInline jobId={j.id as string} label="Reopen" />
                 </li>

@@ -305,6 +305,8 @@ const ROUTES: Record<string, 'edit' | 'view' | 'owner' | 'self' | 'mixed' | 'ret
   'settings/otp-alerts': 'view',
   // PR-31: Tuition postings — the site Owner only (refuseUnlessOwner).
   'settings/tuition-pause': 'view',
+  // PR-41: Seasonal → Holiday snowfall — the site Owner only (refuseUnlessOwner).
+  'settings/holiday-snowfall': 'view',
   // PR-35: Tutor onboarding — the site Owner only (refuseUnlessOwner).
   'settings/tutor-onboarding': 'view',
   'payments/reconciliation': 'view',

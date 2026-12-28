@@ -63,6 +63,7 @@ import {
   type FunnelTutor,
   type OverviewItemKey,
 } from '@/lib/overviewItemsCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 export type OverviewRow = {
   id: string
@@ -378,7 +379,7 @@ export async function loadOverviewList(
         card: cardFigures(of, { bottom: { label: 'Open now', value: jobs.length.toLocaleString('en-US') } }),
         rows: jobs.map((j) => ({
           id: j.id as string,
-          title: `${(j.ref_id as string | null) ?? ''} ${(j.title as string | null) ?? ''}`.trim() || 'Tuition',
+          title: `${(j.ref_id as string | null) ?? ''} ${tidyTitle(j.title as string | null)}`.trim() || 'Tuition',
           detail: `${(j.city as string | null) ?? '—'} · posted ${PK_DATE(j.created_at as string)}`,
           href: `/admin/jobs/${j.id}`,
         })),
@@ -726,7 +727,7 @@ export async function loadOverviewList(
           const due = dueOf(j)
           return {
             id: j.id as string,
-            title: `${(j.ref_id as string | null) ?? ''} ${(j.title as string | null) ?? ''}`.trim() || 'Tuition',
+            title: `${(j.ref_id as string | null) ?? ''} ${tidyTitle(j.title as string | null)}`.trim() || 'Tuition',
             detail: `${(j.city as string | null) ?? '—'} · pauses ${formatDate(new Date(due).toISOString())}`,
             href: `/admin/jobs/${j.id}`,
           }

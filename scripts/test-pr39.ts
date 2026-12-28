@@ -183,8 +183,8 @@ test('B3: postings more than 14 days apart are not grouped; single postings neve
 
 test('B3: a group is a native <details>: every card and link stays in the HTML', () => {
   const list = read('components/browse/CompactJobList.tsx')
-  assert.match(list, /<div data-school-group=""[^>]*>\s*\{card\(it\.jobs\[0\]\)\}\s*<details data-more-openings/, 'PR-40: the lead card, then the rest under <details>')
-  assert.match(list, /<div data-group-body=""[^>]*>\s*\{it\.jobs\.slice\(1\)\.map\(card\)\}/)
+  assert.match(list, /<div data-school-group=""[^>]*>\s*(?:\{\/\*[^*]*\*\/\}\s*)?\{card\(it\.jobs\[0\][^}]*\)\}\s*<details data-more-openings/, 'PR-40: the lead card, then the rest under <details>')
+  assert.match(list, /<div data-group-body=""[^>]*>\s*\{it\.jobs\.slice\(1\)\.map\((?:card|\(j\) => card\(j\))\)\}/)
   // JobPosting stays on each tuition's own page, unchanged.
   assert.match(read('app/(site)/tuitions/[city]/[slug]/page.tsx'), /JobPosting|jobPosting/)
 })

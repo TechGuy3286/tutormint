@@ -10,6 +10,7 @@ import { appliedLabel } from '@/lib/datetime'
 import { maskTuitionText } from '@/lib/maskTuition'
 import { placeLabel } from '@/lib/place'
 import { TUTOR_STAGE_TEXT } from '@/lib/applicationStageCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 // The tutor's own applications.
 //
@@ -61,7 +62,7 @@ export default async function TutorApplicationsPage() {
         jobs.set(j.id as string, {
           // PR91 Part A: mask any phone/email in the tuition title on this
           // tutor-facing list.
-          title: maskTuitionText((j.title as string) ?? 'Tuition').text || 'Tuition',
+          title: maskTuitionText(tidyTitle(j.title as string | null) || 'Tuition').text || 'Tuition',
           // The location under a row comes from the TUITION itself (jobs.city /
           // jobs.area), never the tutor (PR78 §A.3).
           city: (j.city as string) ?? null,

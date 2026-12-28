@@ -22,6 +22,7 @@ import {
 } from '@/lib/numberFirstCore'
 import type { AdminRole } from '@/lib/adminAuth'
 import { postingBlock } from '@/lib/postingChecks'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 export async function checkNumberFirst(
   msisdn: string,
@@ -90,7 +91,7 @@ export async function checkNumberFirst(
       tuitions.push({
         id: j.id as string,
         ref: (j.ref_id as string | null) ?? null,
-        title: (j.title as string | null) ?? 'Tuition',
+        title: tidyTitle(j.title as string | null) || 'Tuition',
         city: (j.city as string | null) ?? null,
         status: j.status as string,
         postedAt: j.created_at as string,

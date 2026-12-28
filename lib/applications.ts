@@ -35,6 +35,7 @@ import { formatName } from '@/lib/formatName'
 import { detectAbuse } from '@/lib/abuse/filter'
 import { flagIfAbusive } from '@/lib/abuse/flag'
 import { WITHHELD_CONTENT_LINE } from '@/lib/abuse/warnings'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 type Fail = { ok: false; status: number; error: string; upgrade?: string; gate?: Gate; completeProfile?: boolean }
 
@@ -236,7 +237,7 @@ export async function applyToJob(params: {
     userId: job.parent_id as string,
     kind: 'application_received',
     title: 'New application',
-    body: `A tutor applied for "${job.title}".`,
+    body: `A tutor applied for "${tidyTitle(job.title)}".`,
     href: `/parent/dashboard/job/${job.job_tx_id ?? job.id}`,
   })
 
@@ -295,7 +296,7 @@ export async function withdrawApplication(
         userId: job.parent_id as string,
         kind: 'application_withdrawn',
         title: 'An applicant withdrew',
-        body: job.title as string,
+        body: tidyTitle(job.title as string),
         href: `/parent/dashboard/job/${job.job_tx_id ?? job.id}`,
       })
     }
@@ -366,7 +367,7 @@ export async function setApplicationStatus(params: {
         id: 'application_progress',
         name: formatName(tutor?.full_name as string | null) || 'there',
         outcome: 'shortlisted',
-        jobTitle: job.title as string,
+        jobTitle: tidyTitle(job.title as string),
         ref: (job.ref_id as string) ?? null,
         href: '/tutor/dashboard/applications',
       },
@@ -381,7 +382,7 @@ export async function setApplicationStatus(params: {
         params.status === 'shortlisted'
           ? 'You have been shortlisted'
           : 'An application was not taken forward',
-      body: job.title as string,
+      body: tidyTitle(job.title as string),
       // The tutor's own applications, not the open board. This card used to
       // land on /tutor/dashboard/jobs -- a list of every open tuition, which
       // says nothing about the one they were just shortlisted for and does not

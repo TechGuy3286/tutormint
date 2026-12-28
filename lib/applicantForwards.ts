@@ -47,6 +47,7 @@ import {
   type OutcomeKind,
   type OutcomeRow,
 } from '@/lib/applicantForwardCore'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 export type ForwardTutor = {
   id: string
@@ -394,7 +395,7 @@ export async function loadForwardBoard(opts: { stepwise?: boolean } = {}): Promi
     cards.push({
       jobId: s.jobId,
       ref: (job.ref_id as string | null) ?? null,
-      title: (job.title as string | null) ?? 'Tuition',
+      title: tidyTitle(job.title as string | null) || 'Tuition',
       level: (job.class_level as string | null) ?? null,
       subjects: namesFor(jobSubjectIds.get(s.jobId) ?? []),
       area: areaWithoutCity(area, city) || area,

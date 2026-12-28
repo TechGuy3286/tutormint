@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { ChevronDown, Search, X } from 'lucide-react'
 import { useWarmOnIntent } from '@/lib/useWarmOnIntent'
 import { feeChipLabel } from '@/lib/feeBands'
+import { keepChipRowsAtStart } from '@/lib/chipRowStart'
 import type { Panel } from './JobFilterPanels'
 
 // Filters for the tuition board. Like the tutor filter bar, it writes the URL
@@ -72,6 +73,9 @@ export default function JobFilterBar({ values, pinnedCity = null }: {
     ro.observe(header)
     return () => ro.disconnect()
   }, [])
+  // PR-41 Part D: every sideways chip row on the page (this pill row, the city
+  // page's variant row) opens at its left edge, first chip whole.
+  useEffect(() => keepChipRowsAtStart(), [])
   // A tap outside the bar closes its panel.
   useEffect(() => {
     if (!open) return
@@ -141,7 +145,7 @@ export default function JobFilterBar({ values, pinnedCity = null }: {
         style={top !== null ? { top } : undefined}
         className="sticky top-[69px] z-30 -mx-4 bg-tm-bg px-4 py-2 sm:top-[81px] sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
       >
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+        <div data-chip-row="" className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
           {pills.map((p) => (
             <button
               key={p.key}

@@ -119,6 +119,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   'tuition.ai_fill_failed': 'AI fill of Post a tuition failed (technical reason only)',
   'settings.otp_alerts': 'Changed who gets OTP alerts',
   'settings.tuition_pause_days': 'Changed when open tuitions pause',
+  'settings.holiday_snowfall': 'Switched the holiday snowfall on or off',
   'settings.tutor_onboarding': 'Changed the tutor onboarding steps (Before / After fee)',
   'job.pause_extend': 'Extended a tuition by 7 days before it pauses',
   'job.match_whatsapp': 'Sent a matching tuition to a tutor on WhatsApp',

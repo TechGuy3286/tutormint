@@ -14,6 +14,7 @@ import {
   type StaffMetricKey,
 } from '@/lib/staffActivityCore'
 import { formatName } from '@/lib/formatName'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 // Staff activity, read from admin_audit_log BY ACTOR (PR29 §2.2).
 //
@@ -202,7 +203,7 @@ export async function loadStaffDetail(
     if (action === 'job.post') {
       const detail = (r.detail as Record<string, unknown> | null) ?? {}
       const job = jobById.get(r.target_id as string)
-      const title = ((detail.title as string | null) ?? (job?.title as string | null) ?? 'Tuition').trim()
+      const title = tidyTitle((detail.title as string | null) ?? (job?.title as string | null)) || 'Tuition'
       const city = ((job?.city as string | null) ?? (detail.city as string | null) ?? '').trim()
       items.push({
         id: r.id as string,
@@ -307,7 +308,7 @@ export async function loadTuitionActivity(
         actorName: nameById.get(r.actor_id as string) ?? '—',
         action: r.action as string,
         label: tuitionActionLabel(r.action as string, postedAnyway),
-        title: ((job?.title as string | null) ?? (detail.title as string | null) ?? 'Tuition').trim(),
+        title: tidyTitle((job?.title as string | null) ?? (detail.title as string | null)) || 'Tuition',
         refId: (job?.ref_id as string | null) ?? (detail.repeatRef as string | null) ?? null,
         reason: postedAnyway ? ((job?.duplicate_reason as string | null) ?? null) : null,
         href: `/admin/jobs/${r.target_id as string}`,

@@ -17,6 +17,7 @@ import { jobDisplayTitle } from '@/lib/jobDisplayTitle'
 import { jobType } from '@/lib/display'
 import { genderPrefWord } from '@/lib/genderPref'
 import { collapseLevels } from '@/lib/levelDisplay'
+import { tidyTitle } from '@/lib/cleanTitle'
 
 export type Position = {
   /** 1-based rank among listed tutors for this subject and city. */
@@ -391,7 +392,7 @@ export async function jobsThisWeek(
     return {
       id: r.id,
       job_tx_id: r.job_tx_id,
-      title: composedTitle || r.title,
+      title: tidyTitle(composedTitle || r.title),
       city: r.city,
       area: r.area,
       created_at: r.created_at,
