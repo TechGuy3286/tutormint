@@ -16,6 +16,7 @@ import { RELOAD_AND_RETRY } from '@/lib/tutorSubjectCap'
 import { cnicApprovedMarker } from '@/lib/docLocks'
 import { LOCKED_ERROR } from '@/lib/docLockCore'
 import { checkErasedBlock } from '@/lib/eraseFingerprint'
+import { syncDocPeriod } from '@/lib/docPeriod'
 
 // The identity card's three writes, for either role.
 //
@@ -136,6 +137,8 @@ export async function POST(request: Request) {
     ])
     await recomputeCompletion(user.id)
     after(() => markOnboardedIfComplete(user.id, 'cnic_number'))
+    // PR-42: the number may be the last of the three — unlock at once.
+    await syncDocPeriod(user.id)
     return NextResponse.json({ success: true, cnicNumber: formatCnic(cnicNumber) })
   }
 

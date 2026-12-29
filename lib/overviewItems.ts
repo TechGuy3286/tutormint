@@ -32,6 +32,7 @@ import { feePendingDue, pipelineRows } from '@/lib/tutorPipeline'
 import { cardRejectedUninformed } from '@/lib/pipelineRowUpdateCore'
 import { blankPhotoFlags } from '@/lib/photoBlank'
 import { approvedTodayDue, blankLine, readyForReviewFrom } from '@/lib/tutorPipelineCardCore'
+import { DOCS_DUE_HREF, docsDueSoon, periodStaffLabel } from '@/lib/docPeriodCore'
 import { FU_APPROVED_TODAY, stageHref } from '@/lib/tutorPipelineCore'
 import { welcomeDue } from '@/lib/paidWelcomeCore'
 import { loadInterestInboxFresh } from '@/lib/interestInbox'
@@ -460,6 +461,21 @@ export async function loadOverviewList(
         rows: list.map((r) => ({ id: r.id, title: r.name, detail: 'Approved today · never contacted', href: `/admin/users/${r.id}`, memberId: r.id })),
         filter: 'with the CNIC approved today (Pakistan time), the Verification Fee not paid, and not contacted yet',
         workHref: stageHref('approved', FU_APPROVED_TODAY),
+      }
+    }
+
+    case 'todo-docs-due': {
+      // "Documents due soon (3 days or less)" (PR-42): People → Tutors →
+      // Documents due — the same pipeline cards, due within 3 days.
+      const nowMs = now.getTime()
+      const list = (await pipelineRows((c) => c.stage === 'paid' && docsDueSoon(c.docPeriod, nowMs))).sort(
+        (x, y) => Date.parse(x.card.docPeriod?.dueAt ?? '') - Date.parse(y.card.docPeriod?.dueAt ?? ''),
+      )
+      return {
+        key,
+        rows: list.map((r) => ({ id: r.id, title: r.name, detail: periodStaffLabel(r.card.docPeriod, nowMs), href: `/admin/users/${r.id}`, memberId: r.id })),
+        filter: 'who paid the Verification Fee, have not uploaded their CNIC number and both photos, and are due within 3 days',
+        workHref: DOCS_DUE_HREF,
       }
     }
 

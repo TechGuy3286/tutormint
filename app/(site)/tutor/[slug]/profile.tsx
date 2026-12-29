@@ -11,6 +11,7 @@ import { cityTutorPageIndexable, cityTutorPath } from '@/lib/tutorCrawlCore'
 import { publicPhoto } from '@/lib/photoPrivacyCore'
 import Breadcrumbs from '@/components/Breadcrumbs'
 import NotFoundView from '@/components/NotFoundView'
+import ErrorShell from '@/components/ErrorShell'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, permanentRedirect } from 'next/navigation'
@@ -23,6 +24,8 @@ import { getEntitlements, badgesForPlan } from '@/lib/entitlements'
 import { degreeLabels, linkedCertificateDocIds } from '@/lib/degrees'
 import { tutorProfileNoindex } from '@/lib/planBadges'
 import { readBeforeFeeDone } from '@/lib/onboardingStateRead'
+import { readDocPeriod } from '@/lib/docPeriodRead'
+import { docsLocked, NOT_AVAILABLE_TEXT, type DocPeriod } from '@/lib/docPeriodCore'
 import { tutorProfileIndexable } from '@/lib/seo/indexable'
 import { deriveCnicStatus } from '@/lib/cnicStatus'
 import { experienceLabel } from '@/lib/experienceLabel'
@@ -477,6 +480,29 @@ async function convertedTutorCity(slug: string): Promise<{ city: string | null }
   return { city: ((data.city as string | null) || (p.city as string | null)) ?? null }
 }
 
+/** PR-42: is this slug a tutor paused for missing documents (the stored lock)? */
+async function tutorSlugLocked(slug: string): Promise<boolean> {
+  const admin = createAdminClient()
+  if (!admin) return false
+  const { data } = await admin.from('tutor_profiles').select('id').eq('slug', slug).limit(1).maybeSingle()
+  if (!data?.id) return false
+  return docsLocked(await readDocPeriod(data.id as string, admin))
+}
+
+/** PR-42: what a parent sees on a paused-for-documents tutor's page. */
+function NotAvailableView() {
+  return (
+    <ErrorShell
+      title={NOT_AVAILABLE_TEXT}
+      message="You can still find other verified tutors near you."
+      actions={[
+        { label: 'Find a tutor', href: '/browse/tutors' },
+        { label: 'Go to the homepage', href: '/', tone: 'quiet' },
+      ]}
+    />
+  )
+}
+
 async function tutorSlugExists(slug: string): Promise<boolean> {
   const admin = createAdminClient()
   if (!admin) return false
@@ -527,6 +553,8 @@ type TutorMetaFlags = {
   cnicApproved: boolean
   /** PR-35: every Before-fee step completed (the stored flag). */
   beforeFeeDone: boolean
+  /** PR-42: the document period (null = none) — noindex until the CNIC is uploaded. */
+  docPeriod: DocPeriod | null
   profilePicApproved: boolean
   selfieApproved: boolean
   /** "Hide my photo from parents" (owner, 17 Oct 2026). */
@@ -536,11 +564,11 @@ type TutorMetaFlags = {
 async function tutorMetaFlags(tutorId: string): Promise<TutorMetaFlags> {
   const openDefault: TutorMetaFlags = {
     underReview: false, shareHidden: false, isSeed: false, verified: true, completion: 100,
-    cnicApproved: true, beforeFeeDone: true, profilePicApproved: true, selfieApproved: true, photoHidden: false,
+    cnicApproved: true, beforeFeeDone: true, docPeriod: null, profilePicApproved: true, selfieApproved: true, photoHidden: false,
   }
   const admin = createAdminClient()
   if (!admin) return openDefault
-  const [{ data: tp }, { data: prof }, beforeFee] = await Promise.all([
+  const [{ data: tp }, { data: prof }, beforeFee, docPeriod] = await Promise.all([
     admin
       .from('tutor_profiles')
       .select('under_review, imported, claimed_at, verified_fee_paid_at, show_avatar')
@@ -552,6 +580,7 @@ async function tutorMetaFlags(tutorId: string): Promise<TutorMetaFlags> {
       .eq('id', tutorId)
       .maybeSingle(),
     readBeforeFeeDone([tutorId], admin),
+    readDocPeriod(tutorId, admin),
   ])
   // A tutor who paused their own account (owner, 8 Oct 2026) is held out of
   // Google exactly like one under review: the page renders, noindex. Folded into
@@ -576,6 +605,7 @@ async function tutorMetaFlags(tutorId: string): Promise<TutorMetaFlags> {
     completion: (prof?.profile_completion as number | null) ?? 0,
     cnicApproved,
     beforeFeeDone: beforeFee.has(tutorId),
+    docPeriod,
     profilePicApproved: (prof?.profile_pic_status as string | null) === 'approved',
     selfieApproved: (prof?.selfie_status as string | null) === 'approved',
     photoHidden: (tp as { show_avatar?: boolean | null } | null)?.show_avatar === false,
@@ -631,6 +661,15 @@ export async function TutorProfileView({ slug, ownerId }: { slug: string; ownerI
     // 5 Oct 2026, item 4 — "as now"), so an indexed URL never flaps. A slug that
     // exists nowhere is a REAL 404 (notFound(), no streaming boundary above).
     // The tutor themselves is sent on to their preview (OwnPreviewRedirect).
+    // PR-42: a tutor paused for missing documents — "This tutor is not
+    // available right now." (200 + noindex; nothing is deleted).
+    if (await tutorSlugLocked(slug))
+      return (
+        <>
+          <NotAvailableView />
+          <OwnPreviewRedirect slug={slug} />
+        </>
+      )
     if (await tutorSlugExists(slug))
       return (
         <>
@@ -659,13 +698,14 @@ export async function TutorProfileView({ slug, ownerId }: { slug: string; ownerI
   let isSeedAcct = false
   let cnicApproved = false
   let beforeFeeDone = false
+  let docPeriod: DocPeriod | null = null
   let profilePicApproved = false
   let selfieApproved = false
   let photoHidden = false
   {
     const admin = createAdminClient()
     if (admin) {
-      const [{ data: fp }, { data: pr }, beforeFee] = await Promise.all([
+      const [{ data: fp }, { data: pr }, beforeFee, period] = await Promise.all([
         admin.from('tutor_profiles').select('verified_fee_paid_at, show_avatar').eq('id', tutor.id).maybeSingle(),
         admin
           .from('profiles')
@@ -673,8 +713,10 @@ export async function TutorProfileView({ slug, ownerId }: { slug: string; ownerI
           .eq('id', tutor.id)
           .maybeSingle(),
         readBeforeFeeDone([tutor.id], admin),
+        readDocPeriod(tutor.id, admin),
       ])
       beforeFeeDone = beforeFee.has(tutor.id)
+      docPeriod = period
       feePaid = !!(fp?.verified_fee_paid_at as string | null)
       photoHidden = (fp as { show_avatar?: boolean | null } | null)?.show_avatar === false
       completion = (pr?.profile_completion as number | null) ?? 0
@@ -696,7 +738,7 @@ export async function TutorProfileView({ slug, ownerId }: { slug: string; ownerI
   // crawler is never handed schema for a page held out of Google.
   const indexable = tutorProfileIndexable({
     feePaid, completion, isSeed: isSeedAcct, underReview: underReview || selfPaused,
-    cnicApproved, beforeFeeDone, profilePicApproved, selfieApproved,
+    cnicApproved, beforeFeeDone, profilePicApproved, selfieApproved, docPeriod,
   })
   const effectivePlan = tutor.plan_code ?? (feePaid ? 'basic' : null)
   // PR-11: an indexable profile links to up to 6 similar indexable tutors
@@ -719,7 +761,7 @@ export async function TutorProfileView({ slug, ownerId }: { slug: string; ownerI
   // PR-35: the one Verified rule (lib/badgeRule) — the fee (the plan gate
   // below) + the CNIC approved or every Before-fee step completed. A rejected
   // document takes the tutor out of the listing (and the stored flag).
-  const docsApproved = cnicApproved || beforeFeeDone
+  const docsApproved = (cnicApproved || beforeFeeDone) && !docsLocked(docPeriod)
   const wouldBeBadges = badgesForPlan(effectivePlan, feePaid, docsApproved)
   // §3.3: in the OWNER PREVIEW the tutor is not listed, so no badge is true yet
   // — the badge row is suppressed and the plan-derived ones are named as pending

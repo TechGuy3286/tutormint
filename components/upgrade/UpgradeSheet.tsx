@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { X, Lock, ShieldAlert, BadgeCheck, ArrowRight } from 'lucide-react'
 import type { Gate } from '@/lib/gate'
 import { COMING_SOON_LABEL, upgradeBlocked } from '@/lib/upgradesPausedCore'
-import TutorVerifyGate from '@/components/upgrade/TutorVerifyGate'
-import { DEFAULT_CHECKOUT_METHODS, type CheckoutMethods } from '@/lib/payments/gatewaySettingsCore'
+import VerifyAccountSheet from '@/components/upgrade/VerifyAccountSheet'
+import { VERIFY_BADGE_HREF } from '@/lib/verifyIntent'
 
 // The one answer to "you cannot do that yet".
 //
@@ -75,21 +75,6 @@ export default function UpgradeSheet({ gate, onClose }: { gate: Gate; onClose: (
   // (owner PR3 §1.3), never the CNIC modal.
   const tutorVerify = gate.kind === 'verify' && gate.audience === 'tutor' && !gate.missing
 
-  // Payment gateways (owner, 6 Oct 2026, item 19): which options are on —
-  // bank transfer shows only when the owner has switched them on.
-  // Default = today's state (online only) until the read returns.
-  const [methods, setMethods] = useState<CheckoutMethods>(DEFAULT_CHECKOUT_METHODS)
-  useEffect(() => {
-    if (!tutorVerify) return
-    let live = true
-    fetch('/api/payments/methods')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (live && j) setMethods({ online: !!j.online, bankTransfer: !!j.bankTransfer })
-      })
-      .catch(() => { /* keep the default */ })
-    return () => { live = false }
-  }, [tutorVerify])
   // Premium / Featured are paused (owner, 9 Nov 2026): the sheet names the plan
   // but shows no price and offers a disabled "Coming soon" instead of a link.
   const paused = !!gate.plan && upgradeBlocked(gate.plan.code, gate.plan.pricePkr)
@@ -108,7 +93,7 @@ export default function UpgradeSheet({ gate, onClose }: { gate: Gate; onClose: (
         role="dialog"
         aria-modal="true"
         aria-labelledby="upgrade-sheet-title"
-        className={`max-h-[100dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 shadow-lg sm:rounded-3xl sm:p-6 ${tutorVerify ? 'lg:max-w-3xl' : ''}`}
+        className="max-h-[100dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 shadow-lg sm:rounded-3xl sm:p-6"
       >
         {/* Grab handle: the affordance that says "this slides away", on mobile only. */}
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-gray-200 sm:hidden" aria-hidden />
@@ -138,7 +123,7 @@ export default function UpgradeSheet({ gate, onClose }: { gate: Gate; onClose: (
         </div>
 
         {tutorVerify ? (
-          <TutorVerifyGate onClose={onClose} methods={methods} />
+          <VerifyAccountSheet onClose={onClose} source={gate.href === VERIFY_BADGE_HREF ? 'badge' : null} />
         ) : (
           <>
         <p className="mt-3 text-xs leading-relaxed text-slate-700">{gate.body}</p>

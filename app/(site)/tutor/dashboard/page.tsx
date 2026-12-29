@@ -19,7 +19,10 @@ import { getSessionUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { computeCompletion } from '@/lib/completion'
 import { getEntitlements } from '@/lib/entitlements'
-import { savedJobsForTutor, resolveTutorScope, tutorFeedCount, feedGenderFilter, browseJobs, NO_JOB_FILTERS } from '@/lib/jobFeed'
+import { savedJobsForTutor, resolveTutorScope, tutorFeed, feedGenderFilter, browseJobs, NO_JOB_FILTERS } from '@/lib/jobFeed'
+import TuitionsWaitingCard from '@/components/tutor/TuitionsWaitingCard'
+import { readDocPeriod } from '@/lib/docPeriodRead'
+import { docsDue, REMINDER_TEXT, UPLOAD_NOW, DOCS_UPLOAD_HREF } from '@/lib/docPeriodCore'
 import { unreadMessageCount } from '@/lib/messaging'
 import { loadDirectoryStatus } from '@/lib/directoryStatus'
 import { viewSummary } from '@/lib/profileViews'
@@ -107,7 +110,7 @@ export default async function TutorDashboardPage() {
   const tutorScope = await resolveTutorScope(supabase, userId)
   const viewerGender = feedGenderFilter(tutorScope?.gender)
 
-  const [views, unread, { data: apps }, { data: demos }, savedJobs, boardCount] =
+  const [views, unread, { data: apps }, { data: demos }, savedJobs, feed, docPeriod] =
     await Promise.all([
       viewSummary(userId, ent.canSeeViewerIdentity, 20),
       unreadMessageCount(userId),
@@ -115,10 +118,13 @@ export default async function TutorDashboardPage() {
       supabase.from('demo_requests').select('id, status').eq('tutor_id', userId),
       savedJobsForTutor(userId),
       // PR85: the count is the feed's first non-empty fallback level, gender-filtered.
+      // PR-42: the same call returns the first 3 tuitions for the unpaid top card.
       tutorScope
-        ? tutorFeedCount(supabase, tutorScope, viewerGender)
-        : browseJobs({ ...NO_JOB_FILTERS, viewerGender }, 1).then((r) => r.total),
+        ? tutorFeed(supabase, tutorScope, viewerGender, { limit: 3 })
+        : browseJobs({ ...NO_JOB_FILTERS, viewerGender }, 3).then((r) => ({ ...r, level: 2 as const, message: null, nearby: [] as string[] })),
+      readDocPeriod(userId),
     ])
+  const boardCount = feed.total
 
   const liveApps = (apps ?? []).filter((a) => !a.withdrawn_at)
   // My applications, with each one's stage, and the Hired count — on the
@@ -131,6 +137,9 @@ export default async function TutorDashboardPage() {
   const hasVideo = !!(tutorProfile?.video_youtube_id as string | null)
   // Why Apply is inactive on each saved tuition (owner, 5 Oct 2026).
   const savedApplyBlocks = await applyBlocksFor(supabase, userId, ent, savedJobs)
+  // PR-42: the unpaid top card's three tuitions and why Apply is inactive on each.
+  const feePaidForCard = (whatsMissing?.summary.steps ?? []).some((i) => i.key === 'verify' && i.done)
+  const waitingBlocks = !feePaidForCard ? await applyBlocksFor(supabase, userId, ent, feed.jobs) : {}
   const appliedJobIds = liveApps.map((a) => a.job_id as string)
   const liveDemos = (demos ?? []).filter((d) => ['requested', 'accepted'].includes(d.status as string)).length
 
@@ -218,9 +227,37 @@ export default async function TutorDashboardPage() {
 
         {feeReceipt && <PaymentReviewNotice receipt={feeReceipt} href="/pay/choose?plan=verified" />}
 
-        {/* PR-17 E.3: ONE "Your next step" card — replaces the stacked
-            completion chips, the "N tuitions waiting" card and the duplicate
-            prompts. Hidden when nothing is left. */}
+        {/* PR-42: paid tutors who signed up from 1 Jan 2027 — on every visit
+            until the CNIC number and both photos are uploaded. No date, no countdown. */}
+        {docsDue(docPeriod) && (
+          <div data-docs-banner="" className="space-y-2 rounded-2xl border border-tm-red/30 bg-tm-tint-red px-4 py-3 text-center">
+            <p className="text-sm font-black text-tm-red-hover">{REMINDER_TEXT}</p>
+            <Link
+              href={DOCS_UPLOAD_HREF}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-tm-red px-5 text-xs font-bold text-white hover:bg-tm-red-hover"
+            >
+              {UPLOAD_NOW}
+            </Link>
+          </div>
+        )}
+
+        {/* PR-42: unpaid — "[N] tuitions in [City] are waiting for you" with three
+            matching tuitions; Apply opens "Verify your account to apply". */}
+        {!feePaidNow && (
+          <TuitionsWaitingCard
+            total={boardCount}
+            city={city}
+            level={feed.level}
+            fallback={feed.message?.en ?? null}
+            jobs={feed.jobs}
+            blocks={waitingBlocks}
+            appliedIds={appliedJobIds}
+          />
+        )}
+
+        {/* PR-17 E.3: "Continue onboarding" while a required step is left
+            (PR-42: the "Pay the Verification Fee" box is gone — paying is asked
+            at the moment of action). */}
         <NextStepCard items={stepItems} tuitions={boardCount} city={city} feeUnderReview={feeUnderReview} />
 
         {/* PR-35 B.6: after the fee — "Complete your profile: X%", each item a
@@ -257,14 +294,15 @@ export default async function TutorDashboardPage() {
           </div>
         ))}
 
-        {/* Action bar — the main thing a tutor comes back to do (PR42 §2). */}
-        <DashboardActionBar
+        {/* Action bar — the main thing a tutor comes back to do (PR42 §2). PR-42:
+            unpaid tutors have the tuitions card at the top instead. */}
+        {feePaidNow && <DashboardActionBar
           href={findTuitionsHref}
           label="Find tuitions to apply for"
           line={findTuitionsLine}
           tone="green"
           icon={<Search aria-hidden size={20} />}
-        />
+        />}
 
         {/* PR106-D §8: the "Your verification fee" card is removed — its content
             is now the pop-up behind the dashboard badge. §9: the applications

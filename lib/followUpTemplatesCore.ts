@@ -33,6 +33,8 @@
 // Unit-tested by scripts/test-tutor-journey.ts.
 
 import { fillTemplate as fillApp, templateWarnings, type AppTemplateDef } from '@/lib/applicationTemplatesCore'
+import { DOCS_UPLOAD_HREF, FU_CNIC_DUE_DEFAULT, FU_CNIC_DUE_KEY } from '@/lib/docPeriodCore'
+import { siteLink } from '@/lib/waLinkCore'
 import { PAYMENT_NOT_FINISHED_FALLBACK, PAYMENT_NOT_FINISHED_KEY } from '@/lib/startedPaymentCore'
 import type { FollowStep, RejectedDoc, TutorFollowFacts } from '@/lib/tutorFollowUpCore'
 import { missingPhrase } from '@/lib/profileRequired'
@@ -86,6 +88,7 @@ export type FuTemplateKey =
   | 'fu_reupload'
   | 'fu_paid_unfinished'
   | 'fu_fee_reply'
+  | typeof FU_CNIC_DUE_KEY
 
 /** The template each reason sends; null = not a message (waiting on us). */
 export const REASON_TEMPLATE: Record<FollowReason, FuTemplateKey | null> = {
@@ -193,6 +196,8 @@ export const FU_TEMPLATES: readonly FuTemplateDef[] = [
   { key: 'fu_paid_unfinished', title: 'Follow-ups — paid, profile not finished', reason: 'paid_unfinished', isNew: true, defaultBody: FU_NEW_DEFAULTS.fu_paid_unfinished },
   { key: 'profile_completion_nudge', title: 'Finish your profile', reason: 'profile', isNew: false, defaultBody: FU_REUSED_DEFAULTS.profile_completion_nudge },
   { key: FU_FEE_REPLY_KEY, title: 'About the Verification Fee', reason: null, isNew: true, defaultBody: FU_FEE_REPLY_DEFAULT, priceExpected: true },
+  // PR-42: paid tutors who signed up from 1 Jan 2027 and have not uploaded the CNIC.
+  { key: FU_CNIC_DUE_KEY, title: 'Follow-ups — CNIC due', reason: null, isNew: true, defaultBody: FU_CNIC_DUE_DEFAULT },
 ]
 
 export const FU_TEMPLATE_KEYS: readonly string[] = FU_TEMPLATES.map((t) => t.key)
@@ -281,3 +286,10 @@ export function withStillToDo(body: string, line: string): string {
 }
 
 export { templateWarnings }
+
+/** PR-42: the "CNIC due" WhatsApp text for one tutor — the stored wording
+ *  (Team inbox → Templates → Follow-ups — CNIC due) or the built-in one. */
+export function cnicDueMessage(stored: string | null | undefined, firstName: string, supportWhatsapp: string): string {
+  const body = (stored ?? '').trim() || FU_CNIC_DUE_DEFAULT
+  return fillFollowUp(body, { firstName, completion: 0, nextStep: '', continueLink: siteLink(DOCS_UPLOAD_HREF), payLink: siteLink(DOCS_UPLOAD_HREF), supportWhatsapp }, 'continue', FU_CNIC_DUE_KEY)
+}

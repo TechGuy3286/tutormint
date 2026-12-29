@@ -80,9 +80,10 @@ const NEEDS_SPLIT: Record<string, number> = {
 }
 /** Calls whose settings / stored flag are optional in the type but required in shipped code. */
 const OBJECT_NEEDS: Record<string, RegExp> = {
-  pipeCardFrom: /\bsplit\b/,
+  // PR-42: the card carries the document period (People chips, badge).
+  pipeCardFrom: /\bsplit\b[\s\S]*\bdocPeriod\b|\bdocPeriod\b[\s\S]*\bsplit\b/,
   pipelineStage: /\bsplit\b/,
-  tutorVerifiedBadgeOk: /,[^,]+,[^,]+/, // three arguments
+  tutorVerifiedBadgeOk: /,[^,]+,[^,]+,[^,]+/, // PR-42: four arguments (the document period)
   // PR-36: the Tutor status line takes the shared badge answer.
   tutorStatusFact: /\bverified\b/,
 }
@@ -163,7 +164,7 @@ function scanFile(r: string, raw: string): string[] {
   for (const [name, need] of Object.entries(OBJECT_NEEDS)) {
     for (const c of calls(s, name)) {
       const text = c.args.join(',')
-      if (name === 'tutorVerifiedBadgeOk' ? c.args.length < 3 : !need.test(text)) {
+      if (name === 'tutorVerifiedBadgeOk' ? c.args.length < 4 : !need.test(text)) {
         problems.push(`${r}:${lineOf(s, c.at)}: ${name}(…) in shipped code must pass the onboarding settings / stored flag / shared badge answer`)
       }
     }
@@ -172,6 +173,27 @@ function scanFile(r: string, raw: string): string[] {
     for (const c of calls(s, name)) {
       const a = c.args[0]?.trim() ?? ''
       if (a.startsWith('{') && !/beforeFeeDone/.test(a)) problems.push(`${r}:${lineOf(s, c.at)}: ${name}({…}) must pass beforeFeeDone`)
+    }
+  }
+  // PR-42 (rule 7): every status, badge, Browse, index and sitemap decision
+  // reads the document period (tutors who sign up from 1 Jan 2027).
+  if (!PERIOD_HOMES.has(r)) {
+    for (const name of ['adminTutorVerified', 'adminNotVerifiedReason', 'notVerifiedReason']) {
+      for (const c of calls(s, name)) if (c.args.length < 4) problems.push(`${r}:${lineOf(s, c.at)}: ${name}(…) must pass the document period (4th argument)`)
+    }
+    for (const name of ['tutorProfileIndexable', 'tutorIndexRequirements', 'tutorProfileNoindex', 'tutorSitemapEligible']) {
+      for (const c of calls(s, name)) {
+        const a = c.args[0]?.trim() ?? ''
+        if (a.startsWith('{') && !/\bdocPeriod\b/.test(a)) problems.push(`${r}:${lineOf(s, c.at)}: ${name}({…}) must pass docPeriod`)
+      }
+    }
+    for (const c of calls(s, 'directoryBlockers')) {
+      const a = c.args[0]?.trim() ?? ''
+      if (a.startsWith('{') && !/\bdocsLocked\b/.test(a)) problems.push(`${r}:${lineOf(s, c.at)}: directoryBlockers({…}) must pass docsLocked (the document period)`)
+    }
+    // One tutor's page reads that tutor's own split (the 1 Jan 2027 group gives the CNIC after the fee).
+    if (PER_TUTOR_SPLIT.has(r) && !/\b(splitForTutor|loadTutorSplit)\b/.test(s)) {
+      problems.push(`${r}: reads the Owner's split for one tutor without splitForTutor / loadTutorSplit — the 1 Jan 2027 group gives the CNIC after the fee`)
     }
   }
 
@@ -189,6 +211,30 @@ function scanFile(r: string, raw: string): string[] {
   return problems
 }
 
+/** PR-42: the files that ARE the document-period rules (they may call the badge rule with fewer arguments). */
+const PERIOD_HOMES = new Set(['lib/badgeRule.ts', 'lib/tutorDocSummaryCore.ts', 'lib/seo/indexable.ts', 'lib/planBadges.ts', 'lib/docPeriodCore.ts'])
+/** PR-42: per-tutor pages that must read the tutor's own split. */
+const PER_TUTOR_SPLIT = new Set(['app/admin/users/[id]/page.tsx', 'app/(site)/tutor/onboarding/page.tsx', 'app/(site)/tutor/complete-profile/page.tsx'])
+
+/** PR-42: the SQL mirrors must read the document period (the latest definition in the ledger). */
+function sqlPeriodProblems(): string[] {
+  const dir = path.join(root, 'supabase', 'migrations')
+  const files = readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
+  const out: string[] = []
+  const latest = (re: RegExp) => [...files].reverse().find((f) => re.test(readFileSync(path.join(dir, f), 'utf8')))
+  const checks: { what: string; re: RegExp }[] = [
+    { what: 'listed_tutor_slugs()', re: /create\s+or\s+replace\s+function\s+(public\.)?listed_tutor_slugs\b/i },
+    { what: 'tutor_directory', re: /create\s+or\s+replace\s+view\s+(public\.)?tutor_directory\b|'public\.tutor_directory'/i },
+    { what: 'tutor_visible_profiles', re: /create\s+or\s+replace\s+view\s+(public\.)?tutor_visible_profiles\b|'public\.tutor_visible_profiles'/i },
+  ]
+  for (const c of checks) {
+    const f = latest(c.re)
+    if (!f) out.push(`supabase/migrations: no definition of ${c.what} found`)
+    else if (!/tutor_document_periods/.test(readFileSync(path.join(dir, f), 'utf8'))) out.push(`supabase/migrations/${f}: the latest ${c.what} does not read tutor_document_periods (PR-42 lock)`)
+  }
+  return out
+}
+
 // ── Self-test: planted violations must be caught, a clean file must pass ──
 const PLANTED: { name: string; file: string; src: string }[] = [
   { name: 'old "CNIC missing" label on the member page', file: 'app/admin/users/[id]/page.tsx', src: "const label = kind === 'none' ? 'Pending: CNIC missing' : 'ok'\n" },
@@ -202,13 +248,21 @@ const PLANTED: { name: string; file: string; src: string }[] = [
   { name: 'follow-up "documents done" without the settings', file: 'lib/followQueue.ts', src: 'const f = docFactsFrom(statuses)\n' },
   { name: 'Tutor status without the shared badge answer', file: 'app/admin/users/[id]/page.tsx', src: "const t = tutorStatusFact('pending', { feePaid, docKind })\n" },
   { name: 'badge rule without the stored flag', file: 'lib/paidList.ts', src: 'const ok = tutorVerifiedBadgeOk(feePaid, docs)\n' },
+  { name: 'PR-42: badge rule without the document period', file: 'lib/paidList.ts', src: 'const ok = tutorVerifiedBadgeOk(feePaid, docs, beforeFeeDone)\n' },
+  { name: 'PR-42: admin Verified without the document period', file: 'lib/memberCard.ts', src: 'const v = adminTutorVerified(feePaid, statuses, beforeFeeDone)\n' },
+  { name: 'PR-42: Google index decision without the document period', file: 'lib/whatsMissing.ts', src: 'const ok = tutorProfileIndexable({ feePaid, cnicApproved, beforeFeeDone, profilePicApproved, selfieApproved })\n' },
+  { name: 'PR-42: sitemap decision without the document period', file: 'lib/sitemaps.ts', src: 'const ok = tutorSitemapEligible({ feePaid, cnicApproved, beforeFeeDone })\n' },
+  { name: 'PR-42: Browse listing blockers without the lock', file: 'lib/adminQueues.ts', src: 'const b = directoryBlockers({ role, isSuspended, isBanned })\n' },
+  { name: 'PR-42: one tutor read with the Owner split only', file: 'app/(site)/tutor/onboarding/page.tsx', src: 'const split = await loadOnboardingSplit()\n' },
+  { name: 'PR-42: People card without the document period', file: 'lib/tutorPipeline.ts', src: 'const c = pipeCardFrom({ name, feePaid, split })\n' },
   { name: 'paid-list document word without the settings', file: 'lib/feePayers.ts', src: 'const w = docOverall(docs)\n' },
 ]
 const CLEAN = {
   file: 'lib/cleanExample.ts',
   src:
-    "const split = await loadOnboardingSplit()\nconst s = docSummary(statuses, null, split)\nconst v = adminTutorVerified(feePaid, statuses, beforeFeeDone)\n" +
-    "const t = tutorStatusFact('pending', { feePaid, verified: v, notVerified: null, stage, missing })\nconst ok = tutorVerifiedBadgeOk(feePaid, docs, beforeFeeDone)\n",
+    "const split = await loadOnboardingSplit()\nconst s = docSummary(statuses, null, split)\nconst v = adminTutorVerified(feePaid, statuses, beforeFeeDone, period)\n" +
+    "const t = tutorStatusFact('pending', { feePaid, verified: v, notVerified: null, stage, missing })\nconst ok = tutorVerifiedBadgeOk(feePaid, docs, beforeFeeDone, period)\n" +
+    "const v2 = adminTutorVerified(feePaid, statuses, beforeFeeDone, period)\nconst i = tutorProfileIndexable({ feePaid, cnicApproved, beforeFeeDone, docPeriod })\nconst b = directoryBlockers({ role, docsLocked })\n",
 }
 const selfTest: string[] = []
 for (const p of PLANTED) if (scanFile(p.file, p.src).length === 0) selfTest.push(`self-test: the planted violation "${p.name}" was NOT caught`)
@@ -223,6 +277,7 @@ if (selfTest.length) {
 const problems: string[] = []
 const files = DIRS.flatMap((d) => walk(path.join(root, d)))
 for (const file of files) problems.push(...scanFile(rel(file), readFileSync(file, 'utf8')))
+problems.push(...sqlPeriodProblems())
 
 // The home itself must define the defaults the spec names.
 const home = readFileSync(path.join(root, HOME), 'utf8')
@@ -235,4 +290,4 @@ if (problems.length) {
   for (const p of problems) console.error(`  - ${p}`)
   process.exit(1)
 }
-console.log(`check:onboarding OK — self-test caught all ${PLANTED.length} planted violations; ${files.length} files scanned; one source decides the onboarding steps and every admin document / verified label.`)
+console.log(`check:onboarding OK — self-test caught all ${PLANTED.length} planted violations; ${files.length} files scanned; one source decides the onboarding steps and every admin document / verified label; every badge, Browse, index and sitemap decision reads the document period (PR-42).`)

@@ -52,6 +52,9 @@ export type NotificationKind =
   | 'demo_cancelled'
   | 'demo_feedback'
   | 'onboarding_continue'
+  // PR-42: "Upload your CNIC to keep your account active." (days 1, 3, 7, 11),
+  // the "paused soon" one, and "Your account is paused" — no days, no date.
+  | 'documents_due'
   // T6 — money and plan lifecycle.
   | 'plan_activated'
   | 'plan_expiring'

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
@@ -9,7 +9,8 @@ import { submitSignal } from '@/lib/submit'
 import { goCompleteProfile } from '@/lib/gatedFetch'
 import RevealedNumber from '@/components/RevealedNumber'
 import { uniqueNumbers } from '@/lib/revealedNumberCore'
-import { authHref } from '@/lib/returnTo'
+import { authHref, PAID_PARAM } from '@/lib/returnTo'
+import { REVEAL_PARAM, setVerifyIntent } from '@/lib/verifyIntent'
 
 // The inline "View number" affordance (PR91 Part A/B) that sits after a masked
 // tuition sentence — a plain text link, same size as the sentence, not a button.
@@ -84,6 +85,8 @@ export default function ViewNumberLink({
       const json = await res.json().catch(() => ({}))
       if (!res.ok) {
         if (json.completeProfile) return goCompleteProfile()
+        // PR-42: remember this tuition so the tutor comes back to the number after paying.
+        if (json.gate?.kind === 'verify') setVerifyIntent({ path: window.location.pathname + window.location.search, action: 'number' })
         if (json.gate && upgradeSheet?.showGate) upgradeSheet.showGate(json.gate)
         else setError(json.error ?? 'Could not show the number.')
         setState('idle')
@@ -100,6 +103,26 @@ export default function ViewNumberLink({
       setState('idle')
     }
   }, [signedIn, canReveal, jobId, upgradeSheet])
+
+  // PR-42: back from paying the fee after tapping View number (?reveal=1&paid=1):
+  // show the number by itself, once.
+  const resumed = useRef(false)
+  useEffect(() => {
+    if (resumed.current || !signedIn || !canReveal || phones) return
+    const params = new URLSearchParams(window.location.search)
+    if (params.get(REVEAL_PARAM) !== '1' || params.get(PAID_PARAM) !== '1') return
+    // Started from a timer, not in the effect body (no state change while the
+    // effect runs); the guard is set inside it so a re-run never doubles it.
+    const t = window.setTimeout(() => {
+      if (resumed.current) return
+      resumed.current = true
+      params.delete(REVEAL_PARAM)
+      const qs = params.toString()
+      window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash)
+      void reveal()
+    }, 0)
+    return () => window.clearTimeout(t)
+  }, [signedIn, canReveal, phones, reveal])
 
   if (phones) {
     if (phones.length === 0 && emails.length === 0) return <span className="font-bold text-tm-navy">No number on file</span>

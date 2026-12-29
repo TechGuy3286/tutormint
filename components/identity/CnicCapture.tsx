@@ -12,6 +12,8 @@ import DocLockNotice, { combinedView } from '@/components/identity/DocLockNotice
 import { useCnicSuggestion } from '@/lib/useCnicSuggestion'
 import { CNIC_SUGGESTED_MEMBER, CNIC_SUGGESTED_MEMBER_UR } from '@/lib/cnicReaderCore'
 import { normaliseCnic } from '@/lib/cnic'
+import Link from 'next/link'
+import { CNIC_PRIVACY_LINE, cnicDigitsError, PRIVACY_HREF, SCAN_FILLED, SCAN_FROM_PHOTO, SCAN_NOTHING } from '@/lib/cnicStepCore'
 
 // The ONE shared CNIC entry (PR81), used everywhere a CNIC is typed and
 // photographed: the tutor onboarding CNIC step, the tutor Settings identity card,
@@ -111,6 +113,10 @@ export default function CnicCapture({
   const [front, setFront] = useState(initialFront)
   const [back, setBack] = useState(initialBack)
   const [error, setError] = useState<string | null>(null)
+  // PR-42 Part C: the 13-digit error once the tutor leaves the box.
+  const [touched, setTouched] = useState(false)
+  // PR-42 Part C: "Scan from photo" — read the number from the uploaded front.
+  const [scan, setScan] = useState<'idle' | 'busy' | 'filled' | 'none'>('idle')
 
   // Left empty with a number on file = keep the stored number.
   const keepsStored = !!numberOnFile && normaliseCnic(number).length === 0
@@ -158,6 +164,13 @@ export default function CnicCapture({
       setError(null)
       return true
     }
+    // PR-42 Part C: a member may upload the photos before typing the number
+    // ("Scan from photo" then reads it from the front). The number is still
+    // needed before the CNIC counts as complete.
+    if (!saveNumber && memberUpload && normaliseCnic(number).length === 0) {
+      setError(null)
+      return true
+    }
     if (!isValidCnic(number)) {
       setError(CNIC_FORMAT_HINT)
       return false
@@ -189,7 +202,31 @@ export default function CnicCapture({
     }
     setError(null)
     return true
-  }, [number, saveNumber, keepsStored, numberReadOnly])
+  }, [number, saveNumber, keepsStored, numberReadOnly, memberUpload])
+
+  const scanFromPhoto = useCallback(async () => {
+    setScan('busy')
+    const ask = async () => {
+      const res = await fetch('/api/identity/cnic-suggestion', { cache: 'no-store' })
+      return res.ok ? ((await res.json().catch(() => null)) as { suggestion?: string | null; pending?: boolean } | null) : null
+    }
+    try {
+      let data = await ask()
+      if (!data?.suggestion && data?.pending) {
+        await new Promise((r) => setTimeout(r, 5000))
+        data = await ask()
+      }
+      if (data?.suggestion) {
+        setNumber(formatCnic(data.suggestion))
+        setTouched(true)
+        setScan('filled')
+      } else setScan('none')
+    } catch {
+      setScan('none')
+    }
+  }, [])
+  const digitsError = touched ? cnicDigitsError(number) : null
+  const canScan = memberUpload && !numberLocked && !numberReadOnly && show !== 'photos' && front && !isValidCnic(number)
 
   const items = cnicChecklistItems({ valid, front, back })
   const shownItems =
@@ -205,10 +242,26 @@ export default function CnicCapture({
       )}
       {show !== 'photos' && !numberReadOnly && (
         <div className="space-y-4">
+          {memberUpload && (
+            <p data-cnic-privacy="" className="rounded-xl bg-tm-tint-navy p-3 text-[12px] font-semibold leading-relaxed text-tm-navy">
+              {CNIC_PRIVACY_LINE}{' '}
+              <Link href={PRIVACY_HREF} target="_blank" className="font-black underline underline-offset-2">
+                Privacy Policy
+              </Link>
+            </p>
+          )}
           <input
             value={number}
             inputMode="numeric"
-            onChange={(e) => setNumber(formatCnic(e.target.value))}
+            pattern="[0-9-]*"
+            autoComplete="off"
+            maxLength={15}
+            onBlur={() => setTouched(true)}
+            aria-invalid={digitsError ? true : undefined}
+            onChange={(e) => {
+              setNumber(formatCnic(e.target.value))
+              if (scan === 'filled' || scan === 'none') setScan('idle')
+            }}
             readOnly={numberLocked}
             placeholder="CNIC number, e.g. 35201-1234567-1"
             aria-label="CNIC number"
@@ -216,6 +269,26 @@ export default function CnicCapture({
               fieldState({ value: number, valid }),
             )}`}
           />
+          {digitsError && (
+            <p role="alert" data-cnic-digits-error="" className="-mt-1.5 text-[12px] font-bold text-tm-red">
+              {digitsError}
+            </p>
+          )}
+          {canScan && (
+            <button
+              type="button"
+              onClick={() => void scanFromPhoto()}
+              disabled={scan === 'busy'}
+              data-cnic-scan=""
+              className="-mt-1.5 inline-flex min-h-[44px] items-center justify-center rounded-xl border border-tm-navy px-4 text-xs font-bold text-tm-navy disabled:opacity-60"
+            >
+              {scan === 'busy' ? 'Reading the photo…' : SCAN_FROM_PHOTO}
+            </button>
+          )}
+          {scan === 'filled' && (
+            <p role="status" className="-mt-1.5 rounded-lg bg-tm-tint-gold p-2 text-[11px] font-semibold text-tm-gold-ink">{SCAN_FILLED}</p>
+          )}
+          {scan === 'none' && <p role="status" className="-mt-1.5 text-[11px] font-semibold text-slate-700">{SCAN_NOTHING}</p>}
           {numberOnFile && (
             <p className="-mt-1.5 text-[11px] font-semibold text-slate-700">
               Number on file: <Ltr>{numberOnFile}</Ltr>. Leave the box empty to keep it, or type the full number to change it.

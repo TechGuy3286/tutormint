@@ -1,4 +1,5 @@
 import { shownEmail } from '@/lib/actorLabelCore'
+import { DOCS_DUE_HREF } from '@/lib/docPeriodCore'
 import { OVERVIEW_KEY_PEOPLE } from '@/lib/peopleDirectoryCore'
 import Link from 'next/link'
 import { ArrowRight, BadgeCheck, Briefcase, GraduationCap, UserPlus, Users, Wallet } from 'lucide-react'
@@ -54,6 +55,7 @@ const CARD_KEYS: OverviewItemKey[] = ['revenue', 'paid-today', 'tutors', 'parent
 const TODO_KEYS: OverviewItemKey[] = [
   'todo-docs',
   'todo-approved-today',
+  'todo-docs-due',
   'todo-interest',
   'todo-blank-photos',
   'todo-fee-pending',
@@ -114,7 +116,7 @@ export default async function AdminHome({
   // The "Paid" card opens the paid sign-ups view (owner, 9 Nov 2026).
   const paidView = roleSatisfies(actor.adminRole, SCREEN_ACCESS.paidSignups)
   const href = (k: OverviewItemKey) =>
-    k === 'signups-today' ? SIGNUPS_TODAY_HREF : k === 'paid-today' && paidView ? '/admin/paid-signups' : k === FEE_PENDING_KEY ? stageHref('approved', 'not') : k === 'todo-approved-today' ? stageHref('approved', FU_APPROVED_TODAY) : k === INTEREST_TODO_KEY ? INBOX_HREF : k === 'todo-blocked-signups' ? '/admin/blocked-signups' : OVERVIEW_KEY_PEOPLE[k] ? OVERVIEW_KEY_PEOPLE[k] : `/admin/overview/${k}${OVERVIEW_ITEMS[k].funnel ? `?days=${funnelDays}` : ''}`
+    k === 'signups-today' ? SIGNUPS_TODAY_HREF : k === 'paid-today' && paidView ? '/admin/paid-signups' : k === FEE_PENDING_KEY ? stageHref('approved', 'not') : k === 'todo-approved-today' ? stageHref('approved', FU_APPROVED_TODAY) : k === 'todo-docs-due' ? DOCS_DUE_HREF : k === INTEREST_TODO_KEY ? INBOX_HREF : k === 'todo-blocked-signups' ? '/admin/blocked-signups' : OVERVIEW_KEY_PEOPLE[k] ? OVERVIEW_KEY_PEOPLE[k] : `/admin/overview/${k}${OVERVIEW_ITEMS[k].funnel ? `?days=${funnelDays}` : ''}`
 
   const tiles = CARD_KEYS.filter((k) => lists.has(k)).map((k) => {
     const l = lists.get(k)!

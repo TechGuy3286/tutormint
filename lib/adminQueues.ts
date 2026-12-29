@@ -1,4 +1,6 @@
 import { loadTutorDocSummaries } from '@/lib/tutorDocSummaries'
+import { readDocPeriods } from '@/lib/docPeriodRead'
+import { docsLocked } from '@/lib/docPeriodCore'
 import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 import { loadAvatarFacts } from '@/lib/memberAvatars'
 import { bankFeeLabel, bankFeeShort } from '@/lib/feeMatchCore'
@@ -327,7 +329,7 @@ export async function loadTutorQueue({
   // People cards and the member page show (lib/tutorDocSummaries).
   const docSummaries = await loadTutorDocSummaries(ids, await loadOnboardingSplit())
   // The shared completion rule over the flow's facts (owner, 4 Nov 2026).
-  const flowFacts = admin ? await flowFactsByTutor(admin, ids) : new Map()
+  const [flowFacts, periods] = await Promise.all([admin ? flowFactsByTutor(admin, ids) : Promise.resolve(new Map()), readDocPeriods(ids as string[])])
 
   const rows: QueueTutorRow[] = page.map((t) => {
     const p = profiles?.find((x) => x.id === t.id)
@@ -357,6 +359,8 @@ export async function loadTutorQueue({
       claimedAt: (t.claimed_at as string | null) ?? null,
       isSeed: (p?.is_seed as boolean | null) ?? null,
       isTeamAccount: (p?.is_team_account as boolean | null) ?? null,
+      // PR-42: paused for missing documents (the stored lock).
+      docsLocked: docsLocked(periods.get(t.id as string) ?? null),
       // ONE SOURCE (item 8): the view's own conditions, role + hidden included.
       role: (p?.role as string | null) ?? null,
       hiddenFromPublic: (p?.hidden_from_public as boolean | null) ?? null,

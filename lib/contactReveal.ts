@@ -24,6 +24,8 @@
 // Team account as the reveal TARGET on a parent card: never (jobs@ mailbox).
 
 import { createAdminClient } from '@/lib/supabase/admin'
+import { PAUSED_TEXT } from '@/lib/docPeriodCore'
+import { logActivity } from '@/lib/activityLog'
 import { getEntitlements, isUnlimitedDisplay, type Entitlements } from '@/lib/entitlements'
 import { buildGate, buildDocRejectedGate, type Gate } from '@/lib/gate'
 import { REUPLOAD_HREF } from '@/lib/badgeRule'
@@ -165,7 +167,8 @@ async function tutorGate(
     return { ok: false, status: { eligible: false, plan: null, remaining: null, alreadyRevealed: false, reason: 'not_tutor' } }
   }
   if (ent.suspended) {
-    return { ok: false, status: { eligible: false, plan: null, remaining: null, alreadyRevealed: false, reason: 'suspended' } }
+    // PR-42: a tutor paused for missing documents gets the upload gate.
+    return { ok: false, status: { eligible: false, plan: null, remaining: null, alreadyRevealed: false, reason: 'suspended', ...(ent.docsLocked ? { gate: await buildGate('suspended', ent) } : {}) } }
   }
   // PR85 Part D: revealing needs a FINISHED profile too.
   if (await needsOnboarding(tutorId)) {
@@ -219,7 +222,10 @@ export async function revealParentContact(tutorId: string, parentId: string): Pr
   if (!admin) return { ok: false, status: 503, error: 'This is not working right now. Please try again in a few minutes, or message us on WhatsApp 0321 5872222.' }
 
   const gate = await tutorGate(tutorId)
-  if (!gate.ok) return gateFail(gate.status)
+  if (!gate.ok) {
+    if (gate.status.reason === 'verify') await logVerifyTap(tutorId, parentId)
+    return gateFail(gate.status)
+  }
 
   const parent = await loadParent(admin, parentId)
   if (!parent.ok) return { ok: false, status: 403, error: parentMessage(parent.reason) }
@@ -339,7 +345,10 @@ export async function revealJobContact(tutorId: string, jobId: string): Promise<
   if (!admin) return { ok: false, status: 503, error: 'This is not working right now. Please try again in a few minutes, or message us on WhatsApp 0321 5872222.' }
 
   const gate = await tutorGate(tutorId)
-  if (!gate.ok) return gateFail(gate.status)
+  if (!gate.ok) {
+    if (gate.status.reason === 'verify') await logVerifyTap(tutorId, jobId)
+    return gateFail(gate.status)
+  }
 
   if (await jobGenderBlocks(admin, tutorId, jobId)) {
     return { ok: false, status: 403, error: 'This tuition asks for a different tutor gender.' }
@@ -394,10 +403,16 @@ async function finishReveal(
   return { ok: true, contact, remaining: shownRemaining(ent, null), alreadyRevealed: false }
 }
 
+/** PR-42: an unpaid tutor tapped View number (the verify funnel's first step). */
+async function logVerifyTap(tutorId: string, targetId: string): Promise<void> {
+  await logActivity({ userId: tutorId, event: 'verify_sheet_tap', targetId, meta: { intent: 'number' } }).catch(() => {})
+}
+
 function gateFail(s: RevealStatus): RevealResult {
   if (s.reason === 'complete') return { ok: false, status: 403, error: 'Complete your profile first to apply.', completeProfile: true }
   if (s.reason === 'verify') return { ok: false, status: 403, error: 'Verify your account first.', gate: s.gate }
-  if (s.reason === 'suspended') return { ok: false, status: 403, error: 'Your account is suspended.' }
+  // PR-42: paused for missing documents carries the upload gate.
+  if (s.reason === 'suspended') return { ok: false, status: 403, error: s.gate ? PAUSED_TEXT : 'Your account is suspended.', ...(s.gate ? { gate: s.gate } : {}) }
   return { ok: false, status: 403, error: 'Only verified tutors can see contact details.' }
 }
 

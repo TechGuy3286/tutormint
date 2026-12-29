@@ -11,6 +11,7 @@ import { alertIfReupload } from '@/lib/docReupload'
 import { RELOAD_AND_RETRY } from '@/lib/tutorSubjectCap'
 import { decideUpload, spendUnlock } from '@/lib/docLocks'
 import { readCnicFromDocument } from '@/lib/cnicReader'
+import { syncDocPeriod } from '@/lib/docPeriod'
 import { readAddressFromDocument } from '@/lib/cnicAddress'
 import { isValidCnic } from '@/lib/cnic'
 import { checkSelfieAgainstProfilePhoto } from '@/lib/selfieMatch'
@@ -151,6 +152,10 @@ export async function POST(request: Request) {
 
   // A selfie or CNIC side can be the last onboarding step (owner, 15 Oct 2026).
   if (kind === 'selfie' || kind === 'cnic') after(() => markOnboardedIfComplete(user.id, 'document_upload'))
+
+  // PR-42: the CNIC number + front + back on file → the document period is
+  // done and a paused account unlocks AT ONCE (no staff approval first).
+  if (kind === 'cnic') await syncDocPeriod(user.id)
 
   await logActivity({
     userId: user.id, event: 'document_uploaded', targetType: 'user_document', targetId: result.doc.id,

@@ -96,6 +96,8 @@ export async function tutorSitemap(): Promise<SitemapEntry[]> {
       beforeFeeDone: true,
       profilePicApproved: true,
       selfieApproved: true,
+      // PR-42: the document period is applied in SQL (listed_tutor_slugs, migration 262).
+      docPeriod: null,
       lastmod: r.updated_at,
     })),
   )

@@ -163,7 +163,12 @@ test('the verification sheet opens only on a tap and is drawn on <body>', () => 
     // Every setOpen(true)/setBenefits(true) sits in an onClick, never in an effect.
     const opens = src.match(/set(Open|Benefits)\(true\)/g) ?? []
     const inClick = src.match(/onClick=\{\(\) => set(Open|Benefits)\(true\)\}/g) ?? []
-    assert.equal(opens.length, inClick.length, `${f}: the sheet is opened outside a tap`)
+    // PR-42: the "Not verified yet" chip opens the "Verify your account to apply"
+    // sheet through a named tap handler (falling back to the old dialog); that
+    // handler is used only as an onClick.
+    const viaHandler = /const openVerifySheet = \(\) => \{\s*if \(!upgradeSheet\) return setOpen\(true\)/.test(src) ? 1 : 0
+    if (viaHandler) assert.equal((src.match(/openVerifySheet/g) ?? []).length, (src.match(/onClick=\{openVerifySheet\}/g) ?? []).length + 1)
+    assert.equal(opens.length, inClick.length + viaHandler, `${f}: the sheet is opened outside a tap`)
     assert.doesNotMatch(src, /useEffect\([^)]*set(Open|Benefits)\(true\)/)
   }
 })

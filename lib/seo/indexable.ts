@@ -7,8 +7,10 @@
 // inline expression, and two SQL functions) that happened to agree; now the TS
 // side is one module and the SQL side is documented as its bulk mirror.
 //
-// PURE — no imports — so the pages, the sitemap builder and the tests all read
-// the same predicates.
+// PURE — its only import is the pure document-period rule (PR-42) — so the
+// pages, the sitemap builder and the tests all read the same predicates.
+
+import { periodBlocksIndex, type DocPeriod } from '@/lib/docPeriodCore'
 //
 // THE SITEMAP'S BULK QUERY. tutor_profiles and profiles are RLS-protected from
 // the publishable key, so the sitemap cannot read completion / fee / is_seed
@@ -42,6 +44,10 @@ export type TutorIndexFacts = {
   isSeed?: boolean | null
   /** A reported profile, temporarily delisted. */
   underReview?: boolean | null
+  /** PR-42: the document period of a tutor who signed up from 1 Jan 2027
+   *  (null = none). Indexable only once the CNIC number + front + back are
+   *  uploaded, never while paused. Shipped callers always pass it. */
+  docPeriod?: DocPeriod | null
 }
 
 /**
@@ -70,12 +76,14 @@ export function tutorProfileIndexable(f: TutorIndexFacts): boolean {
   if (f.isSeed) return false
   if (f.underReview) return false
   if (!f.feePaid) return false
+  // PR-42: noindex until the CNIC is uploaded (SQL mirror: listed_tutor_slugs, migration 262).
+  if (periodBlocksIndex(f.docPeriod)) return false
   // PR-35: the Verified rule — fee + (CNIC approved, or every Before-fee step
   // completed). SQL mirror: listed_tutor_slugs() (migration 258).
   return !!f.cnicApproved || !!f.beforeFeeDone
 }
 
-export type IndexRequirement = { key: 'fee' | 'cnic' | 'photo'; label: string; met: boolean }
+export type IndexRequirement = { key: 'fee' | 'cnic' | 'photo' | 'cnic_upload'; label: string; met: boolean }
 
 /**
  * The SAME rule as tutorProfileIndexable, as the list of what it needs — for
@@ -90,6 +98,8 @@ export function tutorIndexRequirements(f: TutorIndexFacts): IndexRequirement[] {
     // PR-35: the Before-fee steps (with the default settings: your CNIC number
     // and contact details); an approved CNIC meets it too.
     { key: 'cnic', label: 'your required profile steps are complete', met: !!f.cnicApproved || !!f.beforeFeeDone },
+    // PR-42: a tutor with a document period also needs the CNIC uploaded.
+    ...(f.docPeriod ? [{ key: 'cnic_upload' as const, label: 'your CNIC number and photos are uploaded', met: !periodBlocksIndex(f.docPeriod) }] : []),
   ]
 }
 

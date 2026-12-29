@@ -66,7 +66,7 @@ export async function flowFactsByTutor(admin: SupabaseClient, ids: string[]): Pr
   if (unique.length === 0) return out
   const [ps, tps, docs] = await Promise.all([
     pageAllIn(unique, (part, from, to) =>
-      admin.from('profiles').select('id, full_name, city, phone_verified_at, whatsapp, cnic_number').in('id', part).order('id').range(from, to),
+      admin.from('profiles').select('id, full_name, city, phone_verified_at, whatsapp, cnic_number, created_at').in('id', part).order('id').range(from, to),
     ),
     pageAllIn(unique, (part, from, to) =>
       admin
@@ -128,6 +128,8 @@ export async function flowFactsByTutor(admin: SupabaseClient, ids: string[]): Pr
       noDegreeYet: !!tp.no_degree_yet,
       isSeed: false, isTeamAccount: false, isBanned: false, isSuspended: false, underReview: false,
       verificationStatus: null, imported: false, claimedAt: null,
+      // PR-42: the sign-up time decides the tutor's own split (no CNIC before the fee from 1 Jan 2027).
+      signedUpAt: (p.created_at as string | null) ?? null,
     } satisfies FlowFacts
     out.set(id, facts)
   }

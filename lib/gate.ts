@@ -18,6 +18,8 @@
 // forbids hardcoded pricing, and the packages pages already read the same rows.
 
 import { createAdminClient } from '@/lib/supabase/admin'
+import { VERIFY_NOW, VERIFY_SHEET_TEXT, VERIFY_SHEET_TITLE } from '@/lib/verifyIntent'
+import { DOCS_PAUSED_HREF, PAUSED_TEXT } from '@/lib/docPeriodCore'
 import { createClient } from '@/lib/supabase/server'
 import type { Entitlements } from '@/lib/entitlements'
 import { packagesHref, type Audience } from '@/lib/upgradePath'
@@ -198,7 +200,7 @@ async function loadPlan(code: string): Promise<GatePlan | undefined> {
  */
 export async function buildGate(
   reason: GateReason,
-  ent?: Pick<Entitlements, 'audience' | 'plan' | 'quota' | 'profileCompletion'> | null,
+  ent?: (Pick<Entitlements, 'audience' | 'plan' | 'quota' | 'profileCompletion'> & { docsLocked?: boolean }) | null,
   // The plan to OFFER, for the tutor apply-quota gate only (PR52 §3): the caller
   // chooses it from the tutor's current plan, so a Premium tutor at the cap is
   // offered Featured (not Premium) and a Featured tutor is offered nothing. null
@@ -215,7 +217,7 @@ export async function buildGate(
 
 async function buildBaseGate(
   reason: GateReason,
-  ent?: Pick<Entitlements, 'audience' | 'plan' | 'quota'> | null,
+  ent?: (Pick<Entitlements, 'audience' | 'plan' | 'quota'> & { docsLocked?: boolean }) | null,
   offeredPlanCode?: string | null,
 ): Promise<Gate> {
   const audience: Audience | null = ent?.audience ?? defaultAudience(reason)
@@ -229,6 +231,17 @@ async function buildBaseGate(
 
   switch (reason) {
     case 'suspended':
+      // PR-42: paused for missing documents — the way back is the upload.
+      if (ent?.docsLocked)
+        return {
+          kind: 'suspended',
+          title: 'Your account is paused',
+          body: PAUSED_TEXT,
+          audience,
+          href: DOCS_PAUSED_HREF,
+          ctaLabel: 'Upload your CNIC',
+          actionable: true,
+        }
       return {
         kind: 'suspended',
         title: 'Your account is suspended',
@@ -268,21 +281,17 @@ async function buildBaseGate(
       }
 
     case 'tutor_verify':
-      // The Rs 199 one-time verification fee gate (owner, 15 Sep 2026). English
-      // only (owner, 2 Nov 2026). The client renders the
-      // inline CNIC-upload modal for a tutor 'verify' gate; the exact
-      // outcome line below is the ONLY outcome language allowed here — visibility,
-      // never a promise of being hired.
+      // The one-time Verification Fee gate (owner, 15 Sep 2026). English only.
+      // PR-42: "Verify your account to apply" — one line and "Verify now" to
+      // the payment-choice page; no CNIC here and no amount (not even in the
+      // JSON: the plan is left out).
       return {
         kind: 'verify',
-        title: 'Get verified to apply',
-        body:
-          'Upload your CNIC (front and back) to become a verified tutor. Verified tutors are shown ' +
-          'to parents first.',
+        title: VERIFY_SHEET_TITLE,
+        body: VERIFY_SHEET_TEXT,
         audience: 'tutor',
-        plan,
-        href: '/tutor/complete-profile?step=verify',
-        ctaLabel: 'Verify',
+        href: '/pay/choose?plan=verified',
+        ctaLabel: VERIFY_NOW,
         actionable: true,
       }
 

@@ -23,6 +23,7 @@ import { pageAll, pageAllIn } from '@/lib/pageAll'
 import { flowFactsByTutor } from '@/lib/onboardingStop'
 import { beforeFeeStatus, tutorCompletion, type DocApprovals } from '@/lib/profileRequired'
 import { splitDigest, type OnboardingSplit } from '@/lib/onboardingSettingsCore'
+import { isDocPeriodCohort } from '@/lib/docPeriodCore'
 import { deriveCnicStatus } from '@/lib/cnicStatus'
 import { refreshRankCacheFor } from '@/lib/rankCache'
 import { revalidatePublicTutors, revalidateTutorProfile } from '@/lib/publicRevalidate'
@@ -84,12 +85,18 @@ export async function computeOnboardingState(ids: string[], s: OnboardingSplit):
   const writes: Record<string, unknown>[] = []
   const changed: string[] = []
   for (const [id, f] of facts) {
-    const st = beforeFeeStatus(f, approvals.get(id) ?? { cnicPhotosApproved: false, photoApproved: false, selfieApproved: false, rejected: false }, s)
+    const appr = approvals.get(id) ?? { cnicPhotosApproved: false, photoApproved: false, selfieApproved: false, rejected: false }
+    const st = beforeFeeStatus(f, appr, s)
+    // PR-42: a tutor who signed up on or after 1 Jan 2027 gets the Verified
+    // badge the moment the fee is paid, with no documents — only a rejected
+    // CNIC or photo pauses it (the lock is the document period's own rule,
+    // lib/docPeriodCore periodBlocksBadge, read beside this flag).
+    const done = isDocPeriodCohort(f.signedUpAt) ? !appr.rejected : st.done
     const old = before.get(id)
-    const flagChanged = !!old?.before_fee_done !== st.done
+    const flagChanged = !!old?.before_fee_done !== done
     if (flagChanged && f.feePaid) changed.push(id)
     const incomplete = tutorCompletion(f).missing.map((m) => m.key).filter((k) => k !== 'verify')
-    writes.push({ tutor_id: id, before_fee_done: st.done, missing: st.missing, incomplete, digest, checked_at: now })
+    writes.push({ tutor_id: id, before_fee_done: done, missing: st.missing, incomplete, digest, checked_at: now })
   }
   return { writes, changed, checked: facts.size }
 }

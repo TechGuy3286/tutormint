@@ -130,7 +130,9 @@ test('onboarding windows: two columns, fixed button, fit 1366×768', () => {
   assert.ok(!gate.includes('ChecklistStatus'))
   assert.match(gate, /sticky bottom-0[\s\S]*data-cnic-buttons/, 'Not now / Verify fixed at the bottom')
   assert.match(gate, /Once verified, you can apply\.<\/span>/, 'green note is one line')
-  assert.match(read('components/upgrade/UpgradeSheet.tsx'), /max-h-\[100dvh\][\s\S]*lg:max-w-3xl/)
+  // PR-42: the tutor verify gate is the small "Verify your account to apply"
+  // sheet (no CNIC inside), so the sheet keeps its narrow width.
+  assert.match(read('components/upgrade/UpgradeSheet.tsx'), /max-h-\[100dvh\][\s\S]*<VerifyAccountSheet/)
   // Height budget at 768 px: header 110 + heading 60 + progress line 50 +
   // a CNIC side (label 20 + 456×(1/1.6) tile 285 + two 48 px buttons 104) +
   // the fixed button bar 72.

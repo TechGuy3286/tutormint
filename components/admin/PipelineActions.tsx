@@ -21,6 +21,7 @@ import type { BadgeName } from '@/lib/planBadges'
 import { niChip, niMenuAllowed, type NiMark } from '@/lib/notInterestedCore'
 import { CHIP_HINT, FU_APPROVED_TODAY_LABEL, isFollowStage, PAID_UNVERIFIED_LABEL, PHOTO_MISSING_TAG, profilePctTag } from '@/lib/tutorPipelineCore'
 import { TRIED_TO_PAY_LABEL } from '@/lib/paymentAttemptsCore'
+import { docsDue, periodStaffLabel } from '@/lib/docPeriodCore'
 import {
   blankLine,
   lastOutcomeLine,
@@ -138,6 +139,9 @@ export default function PipelineCardBody({
   const pctTag = pipe.stage !== 'paid' ? profilePctTag(pipe.completion ?? m.completion) : null
   const photoTag = !!pipe.photoMissing
   const notVerified = paidNotVerifiedReason(pipe)
+  // PR-42: "Documents due (N days left)" — the tutor is Verified meanwhile, so
+  // it shows beside the badge (a locked tutor reads through notVerified).
+  const periodLabel = pipe.stage === 'paid' && docsDue(pipe.docPeriod) ? periodStaffLabel(pipe.docPeriod, now) : null
   // PR-35 B.4: a paid tutor's After-fee items still to finish — nudges only.
   const nudges = pipe.stage === 'paid' ? (pipe.nudges ?? []) : []
   const outcome = followable && !pipe.noMobile ? lastOutcomeLine(pipe, formatDayMonth, now) : null
@@ -164,8 +168,13 @@ export default function PipelineCardBody({
 
         {/* "Selfie checked" is not on People cards (owner, 15 Nov 2026) — it
             stays on the member page and the tutor's own dashboard. */}
-        {(pipe.reuploaded || approvedToday || (pipe.stage === 'approved' && pipe.triedToPay) || pctTag || photoTag || notVerified || nudges.length > 0) && (
+        {(pipe.reuploaded || approvedToday || (pipe.stage === 'approved' && pipe.triedToPay) || pctTag || photoTag || notVerified || periodLabel || nudges.length > 0) && (
           <p className="flex flex-wrap gap-1">
+            {periodLabel && (
+              <span data-docs-due="" className="rounded-full bg-tm-tint-gold px-2 py-0.5 text-[10px] font-bold text-tm-gold-ink">
+                {periodLabel}
+              </span>
+            )}
             {nudges.map((n) => (
               <span key={n} data-paid-nudge="" className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
                 {n}
@@ -246,6 +255,7 @@ export default function PipelineCardBody({
           </p>
         )}
         {pipe.stage === 'paid' && <PaidWelcomeActions memberId={memberId} welcome={pipe.welcome} badge={pipe.badge} />}
+        {pipe.stage === 'paid' && !readOnly && links.cnicDueHref && <CnicDueButton memberId={memberId} href={links.cnicDueHref} />}
 
         {contact && follow && (
           <div className="flex flex-wrap gap-2 pt-0.5" data-pipe-actions="">
@@ -328,5 +338,34 @@ export function NotInterestedChip({ mark }: { mark: NiMark | null }) {
       {mark?.note && <p className="break-words text-[11px] text-slate-700 [overflow-wrap:anywhere]">Note: {mark.note}</p>}
       {mark?.by && <p className="text-[11px] text-gray-600">Marked by {mark.by}</p>}
     </div>
+  )
+}
+
+/** PR-42: "Upload CNIC" on WhatsApp for a paid tutor in the document period —
+ *  the stored "Follow-ups — CNIC due" text; recorded as a WhatsApp follow-up. */
+function CnicDueButton({ memberId, href }: { memberId: string; href: string }) {
+  const toast = useToast()
+  const router = useRouter()
+  const record = async () => {
+    const { ok, data } = await adminFetch<{ id?: string; error?: string }>('/api/admin/follow-ups/tutor', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'record', memberId, channel: 'whatsapp', reason: 'paid_unfinished', templateKey: 'fu_cnic_due', progress: 'CNIC due' }),
+    })
+    if (!ok) return void toast.error(data?.error ?? 'That did not save. Please try again.')
+    toast.success('Follow-up recorded')
+    router.refresh()
+  }
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={() => void record()}
+      data-cnic-due=""
+      className={`${BTN} border border-tm-green-deep text-tm-green-deep hover:bg-tm-tint-green`}
+    >
+      WhatsApp: upload CNIC
+    </a>
   )
 }

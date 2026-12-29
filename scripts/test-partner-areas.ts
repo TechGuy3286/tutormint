@@ -309,6 +309,8 @@ const ROUTES: Record<string, 'edit' | 'view' | 'owner' | 'self' | 'mixed' | 'ret
   'settings/holiday-snowfall': 'view',
   // PR-35: Tutor onboarding — the site Owner only (refuseUnlessOwner).
   'settings/tutor-onboarding': 'view',
+  // PR-42: Documents due within ___ days — the site Owner only (refuseUnlessOwner).
+  'settings/docs-due': 'view',
   'payments/reconciliation': 'view',
   'payments/refund': 'view',
   'payments/settlement/credits': 'view',

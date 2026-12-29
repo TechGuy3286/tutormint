@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { isDocsLocked } from '@/lib/docPeriodRead'
 import { nextForRole } from '@/lib/authRoutes'
 
 import { createClient } from '@/lib/supabase/server'
@@ -10,7 +11,7 @@ import { getOnboardingMode } from '@/lib/onboardingModeServer'
 import { showNewOnboarding } from '@/lib/onboardingMode'
 import CompleteProfileFlow from '@/components/tutor/CompleteProfileFlow'
 import NewOnboardingFlow from '@/components/tutor/NewOnboardingFlow'
-import { loadOnboardingSplit } from '@/lib/onboardingSettings'
+import { loadTutorSplit } from '@/lib/onboardingSettings'
 
 // The tutor onboarding flow. ONE flow for every tutor now (PR 4 §1): this route
 // (where new tutors land after verifying) and /tutor/complete-profile render the
@@ -39,6 +40,8 @@ export default async function TutorOnboardingPage({
 
   const { data: profile } = await supabase.from('profiles').select('role, admin_role').eq('id', user.id).maybeSingle()
   if (profile?.role !== 'tutor') redirect('/')
+  // PR-42: paused for missing documents.
+  if (await isDocsLocked(user.id)) redirect('/account/documents')
 
   // PR106-G3 §1: the new flow is shown per the owner switch — "staff only" (the
   // default) gives it to owner/staff, "everyone" to all tutors, "off" to none.
@@ -56,7 +59,8 @@ export default async function TutorOnboardingPage({
   )
   const facets = await onboardingFacets()
   const manual = await manualInstructions()
-  const split = await loadOnboardingSplit()
+  // PR-42: this tutor's own split (no CNIC before the fee from 1 Jan 2027).
+  const split = await loadTutorSplit(user.id)
 
   if (newFlow) {
     return <NewOnboardingFlow seed={user.id} returnTo={returnTo} smsAvailable={smsDeliverable()} helpWaHref={whatsappHref(support.whatsapp, "Assalam-o-Alaikum, I need help choosing my subjects on TutorMint.")} split={split} />

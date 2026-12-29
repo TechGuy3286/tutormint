@@ -10,7 +10,7 @@
 // even though the screens themselves cannot be exercised without a browser.
 
 import { directoryBlockers, type ListingFacts } from '@/lib/tutorListingStatus'
-import { afterFeeFlowSteps, whatsappBeforeFee, type OnboardingSplit } from '@/lib/onboardingSettingsCore'
+import { afterFeeFlowSteps, splitForTutor, whatsappBeforeFee, type OnboardingSplit } from '@/lib/onboardingSettingsCore'
 
 export type FlowStepKey =
   | 'city'
@@ -186,6 +186,10 @@ export type FlowFacts = {
   cnicRejected?: boolean
   photoRejected?: boolean
   selfieRejected?: boolean
+  /** PR-42: profiles.created_at — a tutor who signed up on or after 1 Jan 2027
+   *  is never asked the CNIC before the fee (splitForTutor). Absent = the
+   *  Owner's split as it is (the page already passed the tutor's own split). */
+  signedUpAt?: string | null
 }
 
 const nonblank = (v: string | null | undefined): boolean => !!(v && v.trim())
@@ -267,12 +271,14 @@ export function stepDoneIn(f: FlowFacts, key: FlowStepKey, order: FlowStepKey[])
 /** Is the REQUIRED (Before-fee) part of this step done? Contact always needs
  *  the verified mobile; its WhatsApp part only while WhatsApp is Before fee. */
 export function requiredDoneIn(f: FlowFacts, key: FlowStepKey, order: FlowStepKey[], split: OnboardingSplit): boolean {
+  split = splitForTutor(split, f.signedUpAt)
   if (key === 'contact' && order.includes('tagline') && !whatsappBeforeFee(split)) return f.phoneVerified
   return stepDoneIn(f, key, order)
 }
 
 /** The missing steps, in flow order. Optional (After-fee) steps are never missing. */
 export function missingSteps(f: FlowFacts, split: OnboardingSplit, order: FlowStepKey[] = FLOW_ORDER): FlowStepKey[] {
+  split = splitForTutor(split, f.signedUpAt)
   const opt = optionalSteps(split)
   return order.filter((k) => !opt.has(k) && !requiredDoneIn(f, k, order, split))
 }
@@ -281,6 +287,7 @@ export function missingSteps(f: FlowFacts, split: OnboardingSplit, order: FlowSt
  *  is the last one). After-fee steps are skipped, so a returning tutor goes to
  *  their next Before-fee step, or straight to the fee screen. */
 export function firstMissingStep(f: FlowFacts, split: OnboardingSplit, order: FlowStepKey[] = FLOW_ORDER): FlowStepKey | null {
+  split = splitForTutor(split, f.signedUpAt)
   const opt = optionalSteps(split)
   return order.find((k) => !opt.has(k) && !requiredDoneIn(f, k, order, split)) ?? null
 }
@@ -292,6 +299,7 @@ export function firstMissingStep(f: FlowFacts, split: OnboardingSplit, order: Fl
  *  Before-fee steps are done. An After-fee step is still opened on purpose (a
  *  dash, the Phase 2 card's button). */
 export function nextMissingAfter(f: FlowFacts, from: FlowStepKey, split: OnboardingSplit, order: FlowStepKey[] = FLOW_ORDER): FlowStepKey | null {
+  split = splitForTutor(split, f.signedUpAt)
   const opt = optionalSteps(split)
   const i = order.indexOf(from)
   for (let j = i + 1; j < order.length; j++) {
@@ -341,5 +349,6 @@ export function onboardingDoneSteps(split: OnboardingSplit): FlowStepKey[] {
 /** Has this tutor answered every Before-fee onboarding step? The ONE rule
  *  behind tutor_profiles.onboarded_at — nothing stamps the flag unless true. */
 export function onboardingStepsComplete(f: FlowFacts, split: OnboardingSplit): boolean {
+  split = splitForTutor(split, f.signedUpAt)
   return f.phoneVerified && onboardingDoneSteps(split).every((k) => requiredDoneIn(f, k, NEW_FLOW_ORDER, split))
 }

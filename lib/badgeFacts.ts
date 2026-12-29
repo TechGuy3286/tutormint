@@ -5,6 +5,7 @@ import { deriveCnicStatus } from '@/lib/cnicStatus'
 import { tutorDocStatusesFromProfile } from '@/lib/tutorDocStatus'
 import { tutorVerifiedBadgeOk } from '@/lib/badgeRule'
 import { readBeforeFeeDone } from '@/lib/onboardingStateRead'
+import { readDocPeriods } from '@/lib/docPeriodRead'
 
 // Who qualifies for the VERIFIED badge, in ONE batched query, through the single
 // shared rule (lib/badgeRule), so every surface agrees.
@@ -46,7 +47,7 @@ export async function loadCardTrustFacts(ids: string[]): Promise<CardTrustFacts>
   // Fee paid, per tutor — the badge rule needs it (self-contained, not relying
   // on the caller's plan gate).
   // PR-30: the three reads need only the ids, so they run side by side.
-  const [{ data }, { data: selfieRows }, { data: feeRows }, beforeFeeDone] = await Promise.all([
+  const [{ data }, { data: selfieRows }, { data: feeRows }, beforeFeeDone, periods] = await Promise.all([
     admin
       .from('profiles')
       .select('id, role, cnic_verified_at, verification_state, verification_rejection_reason, cnic_number, cnic_image_path, profile_pic_status, profile_pic_reason, selfie_status, selfie_reason, avatar_url')
@@ -59,6 +60,8 @@ export async function loadCardTrustFacts(ids: string[]): Promise<CardTrustFacts>
       .in('user_id', unique),
     admin.from('tutor_profiles').select('id, verified_fee_paid_at, show_avatar').in('id', unique),
     readBeforeFeeDone(unique, admin),
+    // PR-42: a tutor paused for missing documents shows no badge anywhere.
+    readDocPeriods(unique, admin),
   ])
   const hasSelfieFile = new Set((selfieRows ?? []).map((r) => r.user_id as string))
   const feePaid = new Set((feeRows ?? []).filter((r) => r.verified_fee_paid_at).map((r) => r.id as string))
@@ -68,7 +71,7 @@ export async function loadCardTrustFacts(ids: string[]): Promise<CardTrustFacts>
     const id = p.id as string
     if ((p.role as string) === 'tutor') {
       const d = tutorDocStatusesFromProfile(p, hasSelfieFile.has(id))
-      if (tutorVerifiedBadgeOk(feePaid.has(id), d, beforeFeeDone.has(id))) out.add(id)
+      if (tutorVerifiedBadgeOk(feePaid.has(id), d, beforeFeeDone.has(id), periods.get(id) ?? null)) out.add(id)
       if (deriveCnicStatus(p) === 'approved') cnicApproved.add(id)
     } else {
       // Parent / academy: CNIC verified.

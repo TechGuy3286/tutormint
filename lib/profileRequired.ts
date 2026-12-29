@@ -23,7 +23,7 @@
 // PURE — no I/O. (scripts/test-profile-required.ts)
 
 import { stepDone, type FlowFacts, type FlowStepKey } from './tutorFlow'
-import { DOCUMENT_KEYS, requiredItemKeys, type OnboardingSplit, type SwitchKey } from './onboardingSettingsCore'
+import { DOCUMENT_KEYS, requiredItemKeys, splitForTutor, type OnboardingSplit, type SwitchKey } from './onboardingSettingsCore'
 
 /** The Edit Profile card that fixes an item (tutor Edit Profile card keys). */
 export type TutorCardKey =
@@ -87,7 +87,8 @@ const TUTOR_DEFS: Def[] = [
  *  the dashes and the Required/Optional counts read this (the optional selfie
  *  is always here, as an optional dash). */
 export function tutorProgressItems(f: FlowFacts, split: OnboardingSplit): RequiredItem[] {
-  const req = requiredItemKeys(split)
+  // PR-42: the tutor's own split (no CNIC before the fee from 1 Jan 2027).
+  const req = requiredItemKeys(splitForTutor(split, f.signedUpAt))
   return TUTOR_DEFS.map(({ done, ...d }) => ({ ...d, done: done(f), required: req.has(d.key) }))
 }
 

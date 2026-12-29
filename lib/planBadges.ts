@@ -12,6 +12,7 @@
 // A client component can render a badge; it can never grant one.
 
 import { tutorProfileIndexable } from '@/lib/seo/indexable'
+import type { DocPeriod } from '@/lib/docPeriodCore'
 
 export type BadgeName = 'Verified' | 'Premium' | 'Featured'
 
@@ -141,6 +142,8 @@ export function tutorProfileNoindex(input: {
   selfieApproved?: boolean | null
   underReview?: boolean | null
   isSeed?: boolean | null
+  /** PR-42: the document period (null = none). */
+  docPeriod?: DocPeriod | null
 }): boolean {
   // PR37 §2 / PR100 / PR105 — the ONE indexability rule lives in lib/seo/indexable;
   // this stays as the tutor page's entry point (its callers import it here).
@@ -153,6 +156,7 @@ export function tutorProfileNoindex(input: {
     selfieApproved: input.selfieApproved,
     underReview: input.underReview,
     isSeed: input.isSeed,
+    docPeriod: input.docPeriod ?? null,
   })
 }
 
@@ -173,6 +177,8 @@ export function tutorSitemapEligible(input: {
   selfieApproved?: boolean | null
   isSeed?: boolean | null
   underReview?: boolean | null
+  /** PR-42: the document period (null = none). */
+  docPeriod?: DocPeriod | null
 }): boolean {
   if (!input.listed) return false
   return tutorProfileIndexable({
@@ -184,5 +190,6 @@ export function tutorSitemapEligible(input: {
     selfieApproved: input.selfieApproved,
     isSeed: input.isSeed,
     underReview: input.underReview,
+    docPeriod: input.docPeriod ?? null,
   })
 }

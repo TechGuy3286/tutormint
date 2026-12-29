@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowRight, ShieldCheck } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 
 import { fixHref } from '@/lib/onboarding/missingItems'
 import type { RequiredItem } from '@/lib/profileRequired'
@@ -9,32 +9,25 @@ import {
   nextItem,
   onboardingItemsDone,
   remainingChips,
-  requiredProgressLine,
   stepProgress,
 } from '@/lib/onboarding/progressCore'
 
-// "Your next step" (PR-17 E.3, owner 23 Nov 2026; PR-26 wording) — ONE card in
-// place of the stacked completion chips, the "N tuitions waiting" card and the
-// duplicate prompts. Until every REQUIRED step is done: "Continue onboarding ·
-// Required: X of Y done", a big button "Continue: <next required step>
-// (required step X of Y)" opening the flow at exactly that step, the remaining
-// steps as small chips (required first, then optional ones marked so), and
-// "N tuitions in <city> are waiting for you". Once every step but the fee is
-// required step is done it becomes "Pay the Verification Fee" under "All
-// required steps done ✓ · N optional left". Optional steps never keep it open:
-// hidden once the fee is paid (or
-// while a fee receipt is with staff — the review notice says so). No price.
+// "Your next step" (PR-17 E.3, PR-26 wording, PR-42) — ONE card until every
+// REQUIRED step is done: "Continue onboarding · Required: X of Y done", a big
+// button "Continue: <next required step> (required step X of Y)" opening the
+// flow at exactly that step, and the remaining steps as small chips (required
+// first, then optional ones marked so). PR-42: once only the fee is left there
+// is no box — the fee is asked at the moment of action (Apply / View number →
+// "Verify your account to apply"); the tuitions waiting are the dashboard's
+// top card. Hidden once the fee is paid. No price.
 
 export default function NextStepCard({
   items,
-  tuitions,
-  city,
-  feeUnderReview = false,
 }: {
   items: RequiredItem[]
-  /** The same count as "Tuitions for you" / Find tuitions. */
-  tuitions: number
-  city: string | null
+  /** PR-42: no longer shown here (the tuitions card at the top says it). */
+  tuitions?: number
+  city?: string | null
   feeUnderReview?: boolean
 }) {
   const next = nextItem(items)
@@ -42,29 +35,10 @@ export default function NextStepCard({
   const prog = stepProgress(items)
   // Hidden once the fee is paid: what is left is the Phase 2 card (PR-35).
   if (prog.feePaid) return null
-  const waiting =
-    tuitions > 0
-      ? `${tuitions} ${tuitions === 1 ? 'tuition' : 'tuitions'}${city ? ` in ${city}` : ''} ${tuitions === 1 ? 'is' : 'are'} waiting for you`
-      : null
 
-  // Only the Verification Fee is left.
-  if (onboardingItemsDone(items)) {
-    if (feeUnderReview) return null
-    return (
-      <section className="space-y-2 rounded-2xl border border-tm-green-deep bg-tm-tint-green p-4" data-next-step="verify">
-        <h2 className="text-sm font-black text-tm-green-deep">Your next step</h2>
-        <p className="text-xs font-bold text-tm-green-deep" data-required-line="">{requiredProgressLine(prog)}</p>
-        <Link
-          href="/pay/choose?plan=verified"
-          className="flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl bg-tm-green-deep px-4 text-sm font-black text-white hover:bg-tm-green-deep-hover"
-        >
-          <ShieldCheck aria-hidden size={16} /> Pay the Verification Fee
-        </Link>
-        {waiting && <p className="text-xs font-semibold text-tm-green-deep">{waiting}.</p>}
-        <p className="text-[11px] text-tm-green-deep">It unlocks applying and the Verified badge.</p>
-      </section>
-    )
-  }
+  // Only the Verification Fee is left. PR-42: no box — the fee is asked at
+  // the moment of action (Apply / View number → "Verify your account to apply").
+  if (onboardingItemsDone(items)) return null
 
   const chips = remainingChips(items)
   return (
@@ -92,7 +66,6 @@ export default function NextStepCard({
           ))}
         </ul>
       )}
-      {waiting && <p className="text-xs font-semibold text-tm-green-deep">{waiting}.</p>}
     </section>
   )
 }

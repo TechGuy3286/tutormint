@@ -5,6 +5,8 @@ import { BadgeCheck, Check } from 'lucide-react'
 
 import { verificationFeeCardState } from '@/lib/tutorDashboard'
 import VerifyBenefitsDialog from '@/components/tutor/VerifyBenefitsDialog'
+import { useUpgradeSheet } from '@/components/upgrade/UpgradeProvider'
+import { VERIFY_BADGE_HREF, VERIFY_NOW, VERIFY_SHEET_TEXT, VERIFY_SHEET_TITLE } from '@/lib/verifyIntent'
 
 // The tutor's own dashboard verification control (PR106-D §2.4/§3). After the
 // name it shows one of:
@@ -40,6 +42,12 @@ export default function VerifyBadgeControl({
   paymentUnderReview?: boolean
 }) {
   const [open, setOpen] = useState(false)
+  const upgradeSheet = useUpgradeSheet()
+  // PR-42: "Not verified yet" opens the same "Verify your account to apply" sheet.
+  const openVerifySheet = () => {
+    if (!upgradeSheet) return setOpen(true)
+    upgradeSheet.showGate({ kind: 'verify', audience: 'tutor', title: VERIFY_SHEET_TITLE, body: VERIFY_SHEET_TEXT, href: VERIFY_BADGE_HREF, ctaLabel: VERIFY_NOW, actionable: true })
+  }
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const state = verificationFeeCardState({ feePaid, verifiedOk, findable })
 
@@ -78,7 +86,8 @@ export default function VerifyBadgeControl({
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={openVerifySheet}
+        data-not-verified-chip=""
         // PR-17 E.5: a neutral grey chip, not a red alarm, beside the name.
         className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-0.5 align-middle text-[11px] font-bold text-slate-700"
       >

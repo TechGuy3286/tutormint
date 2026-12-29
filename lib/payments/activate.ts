@@ -196,6 +196,14 @@ export async function activatePayment(params: {
     // done" is stamped here too (owner, 15 Oct 2026; never with a step missing).
     await markOnboardedIfComplete(userId, 'fee_paid')
 
+    // PR-42: a tutor who signed up on or after 1 Jan 2027 gets the document
+    // period now — the due date stored once (paid time + the Owner's days) —
+    // and the Verified badge at once (the stored flag, refreshed here).
+    const { startDocPeriod } = await import('@/lib/docPeriod')
+    await startDocPeriod(userId)
+    const { refreshOnboardingStateSoon } = await import('@/lib/onboardingState')
+    await refreshOnboardingStateSoon(userId)
+
     // PR-28 Part C: the staff conversion credit for this paid tutor (referral
     // link → last real follow-up within 14 days → organic), stored on the
     // payment once. Never blocks the activation; the 5-minute cron catches up.

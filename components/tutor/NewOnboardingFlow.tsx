@@ -360,7 +360,7 @@ export default function NewOnboardingFlow({
   // PR-35: "every Before-fee step completed" from this tutor's own facts (the
   // server stores the same rule; this only words the Google line here).
   const beforeFeeDone = beforeFeeStatus(flowFacts(facts) as FlowFacts, { cnicPhotosApproved: facts.cnicApproved, photoApproved: facts.photoApproved, selfieApproved: facts.selfieApproved, rejected: false }, split).done
-  const indexFacts = { feePaid: facts.feePaid, cnicApproved: facts.cnicApproved, beforeFeeDone, profilePicApproved: facts.photoApproved, selfieApproved: facts.selfieApproved }
+  const indexFacts = { feePaid: facts.feePaid, cnicApproved: facts.cnicApproved, beforeFeeDone, profilePicApproved: facts.photoApproved, selfieApproved: facts.selfieApproved, docPeriod: null }
   const indexReqs = tutorIndexRequirements(indexFacts)
   const google = { line: googleVisibilityLine(indexReqs), requirements: indexReqs, visible: tutorProfileIndexable(indexFacts) }
 

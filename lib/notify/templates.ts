@@ -50,6 +50,7 @@ export type TemplateId =
   | 'tuition_paused'
   | 'sms_alert'
   | 'account_erased'
+  | 'documents_due'
 
 export type RenderedEmail = {
   subject: string
@@ -294,6 +295,10 @@ export type TemplateInput =
   // Close account and erase data (owner, 27 Oct 2026). Sent BEFORE the address
   // is erased; essential. No name is kept after this, so none is used.
   | { id: 'account_erased'; supportWhatsapp: string }
+  // PR-42: the CNIC reminder for a new-group tutor (days 1, 3, 7, 11; `final`
+  // = the "paused soon" one). Essential — the account is paused without it.
+  // NEVER a number of days, a date, an amount, the CNIC number or an image.
+  | { id: 'documents_due'; final: boolean; href: string }
   // href: the tuition's own page (the poster can resume it there); the
   // built-in wording keeps linking the parent's tuitions list.
   | { id: 'tuition_paused'; title: string; href?: string | null; /** The Owner's setting when it paused (PR-31). */ liveDays?: number }
@@ -743,6 +748,18 @@ export function render(input: TemplateInput): RenderedEmail {
         [input.message, ...input.reasons],
         true,
         { label: 'Open Admin → Settings → Messaging', href: '/admin/settings/messaging#sms' },
+      )
+
+    case 'documents_due':
+      return build(
+        input.final ? 'Your account will be paused soon' : 'Upload your CNIC',
+        input.final ? 'Your account will be paused soon' : 'Upload your CNIC',
+        [
+          input.final ? 'Your account will be paused soon. Upload your CNIC to keep it active.' : 'Upload your CNIC to keep your account active.',
+          'Please add your CNIC number and a clear photo of the front and the back. Only TutorMint staff see it, never parents.',
+        ],
+        true,
+        { label: 'Upload now', href: input.href },
       )
 
     case 'tuition_paused':

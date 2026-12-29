@@ -21,6 +21,8 @@
 //   Always After fee (owner, 20 Dec 2026): email and the intro video — they
 //   are no onboarding step and never count in the profile %.
 
+import { isDocPeriodCohort } from '@/lib/docPeriodCore'
+
 export type Phase = 'before' | 'after'
 
 export type SwitchKey =
@@ -179,6 +181,21 @@ export function afterFeeFlowSteps(split: OnboardingSplit): ReadonlySet<string> {
 
 export function whatsappBeforeFee(split: OnboardingSplit): boolean {
   return split.whatsapp === 'before'
+}
+
+/**
+ * PR-42 (owner, 29 Dec 2026): THE per-tutor split. A tutor who signed up on or
+ * after 1 January 2027 (lib/docPeriodCore isDocPeriodCohort) is never asked
+ * the CNIC number or photos before the fee — both are After fee for them,
+ * whatever the Owner set; they come due within the document period after
+ * paying. Everyone who signed up before keeps the Owner's split exactly.
+ * Every rule that takes FlowFacts applies it (signedUpAt on the facts), and
+ * every per-tutor page passes the tutor's own split.
+ */
+export function splitForTutor(split: OnboardingSplit, signedUpAt: string | null | undefined): OnboardingSplit {
+  if (!isDocPeriodCohort(signedUpAt)) return split
+  if (split.cnic_number === 'after' && split.cnic_photos === 'after') return split
+  return Object.freeze({ ...split, cnic_number: 'after', cnic_photos: 'after' })
 }
 
 export type SplitChange = { key: SwitchKey; label: string; from: Phase; to: Phase }

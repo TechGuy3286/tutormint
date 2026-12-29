@@ -42,7 +42,9 @@ import { loadUnifiedTimeline } from '@/lib/memberTimeline'
 import { activitySummaryLine, parseTimelineGroup } from '@/lib/memberTimelineCore'
 import { loadActivitySummary } from '@/lib/adminActivity'
 import { adminNotVerifiedReason, adminTutorVerified, docSummary } from '@/lib/tutorDocSummaryCore'
+import { readDocPeriod } from '@/lib/docPeriodRead'
 import { loadOnboardingSplit } from '@/lib/onboardingSettings'
+import { splitForTutor } from '@/lib/onboardingSettingsCore'
 import { readBeforeFeeDone } from '@/lib/onboardingStateRead'
 import { pipeDocsOf } from '@/lib/tutorPipelineCardCore'
 import { missingDocs, pipelineStage } from '@/lib/tutorPipelineCore'
@@ -276,7 +278,8 @@ export default async function AdminMemberPage({
   } | null = null
   // PR-36: the Owner's Tutor onboarding settings — the Documents status, the
   // Tutor status and the CNIC box follow them, like the public badge.
-  const split = isTutor ? await loadOnboardingSplit() : null
+  // PR-42: tutors who signed up from 1 Jan 2027 give the CNIC after the fee.
+  const split = isTutor ? splitForTutor(await loadOnboardingSplit(), (profile.created_at as string | null) ?? null) : null
   // Approved-document locks (owner, 9 Oct 2026) for whichever card renders.
   const lockInfo: AdminLockInfo | null = isTutor || isParent ? await loadAdminLockInfo(id) : null
   const canUnlock = roleMayWrite(actor.adminRole, SCREEN_ACCESS.documentUnlock)
@@ -318,11 +321,12 @@ export default async function AdminMemberPage({
   if (isTutor && tutor && tutorDocs && split) {
     const feePaid = !!tutor.verified_fee_paid_at
     const beforeFeeDone = (await readBeforeFeeDone([id], admin)).has(id)
+    const docPeriod = await readDocPeriod(id, admin)
     const pd = pipeDocsOf({ statuses: tutorDocs.statuses, oldestUploadAt: null })
     tutorStatusLine = tutorStatusFact(tutor.verification_status as string | null, {
       feePaid,
-      verified: adminTutorVerified(feePaid, tutorDocs.statuses, beforeFeeDone),
-      notVerified: adminNotVerifiedReason(feePaid, tutorDocs.statuses, beforeFeeDone),
+      verified: adminTutorVerified(feePaid, tutorDocs.statuses, beforeFeeDone, docPeriod),
+      notVerified: adminNotVerifiedReason(feePaid, tutorDocs.statuses, beforeFeeDone, docPeriod),
       stage: pipelineStage({ ...pd, feePaid, completion: Number(profile.profile_completion ?? 0) || 0, split, cnicNumber: tutorDocs.hasCnicNumber }),
       missing: missingDocs({ ...pd, split, cnicNumber: tutorDocs.hasCnicNumber }),
     })

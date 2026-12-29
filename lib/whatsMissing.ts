@@ -13,6 +13,7 @@ import { missingSummary, type MissingSummary } from '@/lib/onboarding/missingIte
 import { deriveCnicStatus } from '@/lib/cnicStatus'
 import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 import { readBeforeFeeDone } from '@/lib/onboardingStateRead'
+import { readDocPeriod } from '@/lib/docPeriodRead'
 import { googleVisibilityLine, tutorIndexRequirements, tutorProfileIndexable, type IndexRequirement } from '@/lib/seo/indexable'
 
 export type WhatsMissing = {
@@ -24,11 +25,12 @@ export async function loadWhatsMissing(userId: string): Promise<WhatsMissing | n
   try {
     const admin = createAdminClient()
     if (!admin) return null
-    const [state, { data: p }, split, beforeFee] = await Promise.all([
+    const [state, { data: p }, split, beforeFee, docPeriod] = await Promise.all([
       flowStateByTutor(admin, [userId]),
       admin.from('profiles').select('verification_state, cnic_verified_at, cnic_number, cnic_image_path, profile_pic_status, selfie_status, is_seed').eq('id', userId).maybeSingle(),
       loadOnboardingSplit(),
       readBeforeFeeDone([userId], admin),
+      readDocPeriod(userId, admin),
     ])
     const s = state.get(userId)
     if (!s || !p) return null
@@ -39,6 +41,7 @@ export async function loadWhatsMissing(userId: string): Promise<WhatsMissing | n
       profilePicApproved: p.profile_pic_status === 'approved',
       selfieApproved: p.selfie_status === 'approved',
       isSeed: !!p.is_seed,
+      docPeriod,
     }
     const requirements = tutorIndexRequirements(facts)
     return {

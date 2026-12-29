@@ -20,6 +20,7 @@
 // apply-everything-then-withdraw.
 
 import { createClient } from '@/lib/supabase/server'
+import { DOCS_PAUSED_HREF, PAUSED_TEXT } from '@/lib/docPeriodCore'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getEntitlements } from '@/lib/entitlements'
 import { checkQuota, consumeQuota } from '@/lib/quota'
@@ -77,8 +78,8 @@ export async function applyToJob(params: {
     return {
       ok: false,
       status: 403,
-      error: 'Your account is suspended, so you cannot apply for jobs. Contact support.',
-      upgrade: '/support',
+      error: ent.docsLocked ? PAUSED_TEXT : 'Your account is suspended, so you cannot apply for jobs. Contact support.',
+      upgrade: ent.docsLocked ? DOCS_PAUSED_HREF : '/support',
       gate: await buildGate('suspended', ent),
     }
   }
@@ -116,6 +117,8 @@ export async function applyToJob(params: {
   //    cannot apply until they verify. The gate is the CNIC + verify modal; no
   //    price wording (that lives on the payment page).
   if (ent.audience === 'tutor' && !ent.verified) {
+    // PR-42: the verify funnel's first step (Insights → Verify sheet).
+    await logActivity({ userId: params.tutorId, event: 'verify_sheet_tap', targetId: params.jobId, meta: { intent: 'apply' } }).catch(() => {})
     return {
       ok: false,
       status: 403,

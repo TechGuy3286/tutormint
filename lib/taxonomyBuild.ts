@@ -12,6 +12,7 @@
 // Primary shows" bug). We MUST page through with a stable order.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { tidyTitleSpacing } from '@/lib/cleanTitle'
 
 export type TaxonomyNode = Record<string, Record<string, string[]>>
 
@@ -91,10 +92,12 @@ export async function fetchTaxonomyTables(
     return null
   }
 
+  // PR-42 Part E: names shown with tidy spacing ("FA (Part I & Part II)") —
+  // display only; slugs and ids are what everything matches on.
   return {
-    categories: categories.data ?? [],
-    levels: levels.data ?? [],
-    subjects: subjects.data ?? [],
+    categories: (categories.data ?? []).map((r) => ({ ...r, name: tidyTitleSpacing(r.name) })),
+    levels: (levels.data ?? []).map((r) => ({ ...r, name: tidyTitleSpacing(r.name) })),
+    subjects: (subjects.data ?? []).map((r) => ({ ...r, name: tidyTitleSpacing(r.name) })),
     master: master.data ?? [],
   }
 }

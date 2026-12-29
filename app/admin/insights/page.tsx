@@ -6,6 +6,8 @@ import { ACTION_GROUPS, CV_PARENT_NOTE, WEEKDAYS, pkDayOf, requestNowMs, resolve
 import { stepChange, type FunnelStep } from '@/lib/signupFunnelCore'
 import PeriodPicker from './PeriodPicker'
 import ActiveChart from './ActiveChart'
+import { loadDropoffReports, loadVerifyFunnel } from '@/lib/insightsOnboarding'
+import { DROPOFF_WINDOWS } from '@/lib/onboardingDropoffCore'
 
 // Admin → Insights (owner, 20 Nov 2026 — PR-12). The Owner and the Project
 // Managers (SCREEN_ACCESS.insights) and, since PR-16, the account on the
@@ -30,6 +32,8 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
   const p = resolvePeriod(sp, nowMs)
   const data = await loadInsightsPeriod(p.from, p.to, { nowMs, buildMissing: 2 })
   const subjectLabel = await subjectLabels([...data.searches, ...data.zeroSearches])
+  // PR-42: where unpaid tutors stopped (today / 7 / 30 days) and the verify-sheet funnel.
+  const [dropoff, verify] = await Promise.all([loadDropoffReports(nowMs), loadVerifyFunnel(nowMs)])
   const q = `from=${p.from}&to=${p.to}`
 
   return (
@@ -131,6 +135,64 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
           <Funnel title="Tutors" steps={data.funnelTutor} />
           <Funnel title="Parents" steps={data.funnelParent} />
         </div>
+      </section>
+
+      <section className={card} data-dropoff="">
+        <h3 className={h3}>Where unpaid tutors stopped</h3>
+        <p className="text-[11px] text-slate-700">
+          Unpaid tutors who signed up in each window (Pakistan days), by the onboarding step they stopped at, in the order of the steps. Each step opens
+          People → Tutors with that &ldquo;Stopped at&rdquo; filter. These windows are fixed — the period above does not change them.
+        </p>
+        {dropoff ? (
+          <div className="grid gap-3 lg:grid-cols-3">
+            {dropoff.map((r) => (
+              <div key={r.window} className="rounded-xl bg-tm-bg p-3">
+                <p className="text-xs font-black text-tm-navy">
+                  {DROPOFF_WINDOWS.find((w) => w.key === r.window)?.label} · {fmt(r.total)} unpaid
+                </p>
+                <ul className="mt-2 space-y-1">
+                  {r.rows.map((row) => (
+                    <li key={row.key} className="flex items-center justify-between gap-2 text-[11px] text-slate-700">
+                      <Link href={`/admin/users?tab=tutors&stage=all&stop=${row.key}`} className="font-bold text-tm-navy hover:underline">
+                        {row.label}
+                      </Link>
+                      <span className="tabular-nums">
+                        {fmt(row.count)} <span className="text-slate-700">({row.pct}%)</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs font-bold text-slate-700">This could not load. Open the page again in a minute.</p>
+        )}
+      </section>
+
+      <section className={card} data-verify-funnel="">
+        <h3 className={h3}>Verify your account to apply</h3>
+        <p className="text-[11px] text-slate-700">
+          Unpaid tutors who tapped Apply or View number, saw the &ldquo;Verify your account to apply&rdquo; sheet, tapped &ldquo;Verify now&rdquo;, and then paid
+          the Verification Fee. Each tutor once per step.
+        </p>
+        {verify ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(['today', 'last7'] as const).map((k) => (
+              <div key={k} className="space-y-2">
+                <p className="text-xs font-black text-tm-navy">{k === 'today' ? 'Today' : 'Last 7 days'}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Stat label="Tapped Apply / View number" value={verify[k].tapped} />
+                  <Stat label="Saw the sheet" value={verify[k].shown} />
+                  <Stat label="Tapped Verify now" value={verify[k].verifyNow} />
+                  <Stat label="Then paid" value={verify[k].paid} />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs font-bold text-slate-700">This could not load. Open the page again in a minute.</p>
+        )}
       </section>
 
       <section className={card}>

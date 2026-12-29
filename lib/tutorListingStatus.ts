@@ -26,6 +26,8 @@ export type ListingBlocker =
   | 'hidden'
   | 'paused_by_user'
   | 'document_rejected'
+  // PR-42: paused for missing CNIC documents (the document period).
+  | 'documents_missing'
   // --- profile gaps (profileGaps) — nudges, never listing reasons ---
   | 'phone_unverified'
   | 'no_subjects'
@@ -57,6 +59,9 @@ export type ListingFacts = {
   photoRejected?: boolean | null
   /** Accepted for older callers; NOT part of the rule (migration 230). */
   selfieRejected?: boolean | null
+  /** PR-42 (migration 262): paused for missing CNIC documents — the document
+   *  period's lock (lib/docPeriodCore periodBlocksListing). */
+  docsLocked?: boolean | null
   // Profile-gap facts (profileGaps only).
   phoneVerified?: boolean | null
   hasSubjects?: boolean | null
@@ -72,6 +77,7 @@ export type ListingFacts = {
  *   AND verification_status NOT IN (suspended, rejected) AND (not imported OR claimed)
  *   AND NOT is_seed AND NOT is_team_account AND NOT is_test_name AND NOT hidden_from_public
  *   AND verification_state / profile_pic_status <> 'rejected'   (migration 230)
+ *   AND NOT locked for missing documents (tutor_document_periods, migration 262)
  */
 export function directoryBlockers(f: ListingFacts): ListingBlocker[] {
   const out: ListingBlocker[] = []
@@ -85,6 +91,7 @@ export function directoryBlockers(f: ListingFacts): ListingBlocker[] {
   if (f.hiddenFromPublic) out.push('hidden')
   if (f.pausedByUser) out.push('paused_by_user')
   if (f.cnicRejected || f.photoRejected) out.push('document_rejected')
+  if (f.docsLocked) out.push('documents_missing')
   return out
 }
 
@@ -119,6 +126,7 @@ export const BLOCKER_LABEL: Record<ListingBlocker, string> = {
   hidden: 'Hidden from the public directory',
   paused_by_user: 'Paused by the member',
   document_rejected: 'A document was rejected — awaiting a correct re-upload',
+  documents_missing: 'Paused: documents missing',
   phone_unverified: 'Mobile number not verified',
   no_subjects: 'No subjects added',
   no_city: 'No city set',
@@ -148,6 +156,9 @@ export function tutorFixFor(b: ListingBlocker): { label: string; href: string } 
       // The identity section of Settings — the same screen the block modal opens
       // (lib/badgeRule REUPLOAD_HREF; this file stays import-free).
       return { label: 'Upload a correct document', href: '/tutor/dashboard/settings#identity' }
+    case 'documents_missing':
+      // PR-42 — lib/docPeriodCore DOCS_UPLOAD_HREF (this file stays import-free).
+      return { label: 'Upload your CNIC', href: '/account/documents' }
     default:
       return null
   }

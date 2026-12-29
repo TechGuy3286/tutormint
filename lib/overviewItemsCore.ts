@@ -25,6 +25,9 @@ export const OVERVIEW_ITEM_KEYS = [
   // "Approved today, not contacted" (owner, 18 Nov 2026 — PR-07): the People
   // Approved, fee pending · Approved today chip. Hidden at 0.
   'todo-approved-today',
+  // "Documents due soon (3 days or less)" (PR-42): paid tutors who signed up
+  // from 1 Jan 2027, CNIC not uploaded, due within 3 days. Hidden at 0.
+  'todo-docs-due',
   // "Parent interest to send" (owner, 19 Nov 2026 — PR-10): the Parent interest
   // inbox's rows ready to send today (To send + New activity since sent,
   // within the caps), with the demo-request count. Opens the inbox; hidden at 0.
@@ -90,6 +93,7 @@ export const OVERVIEW_ITEMS: Record<OverviewItemKey, OverviewItemMeta> = {
   'open-tuitions': { title: 'Open tuitions', screen: 'jobs', noun: ['tuition', 'tuitions'] },
   'todo-docs': { title: 'Documents to approve', screen: 'documentView', noun: ['member', 'members'] },
   'todo-approved-today': { title: 'Approved today, not contacted', screen: 'unpaidSignups', noun: ['tutor', 'tutors'] },
+  'todo-docs-due': { title: 'Documents due soon (3 days or less)', screen: 'unpaidSignups', noun: ['tutor', 'tutors'] },
   'todo-interest': { title: 'Parent interest to send', screen: 'interestInbox', noun: ['tutor', 'tutors'] },
   'todo-blank-photos': { title: 'Blank photos to check', screen: 'documentView', noun: ['tutor', 'tutors'] },
   'todo-fee-pending': { title: 'Fee pending, not followed up', screen: 'unpaidSignups', noun: ['tutor', 'tutors'] },

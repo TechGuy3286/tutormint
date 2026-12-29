@@ -256,6 +256,16 @@ export function timelineSentence(event: string, meta: TimelineMeta = {}): string
       return 'Added by bulk import'
     case 'cv_downloaded':
       return 'Downloaded their CV'
+    case 'doc_period_locked':
+      return 'Account paused: CNIC not uploaded in time'
+    case 'doc_period_unlocked':
+      return 'Uploaded their CNIC; account active again'
+    case 'verify_sheet_tap':
+      return 'Tapped Apply or View number before paying'
+    case 'verify_sheet_shown':
+      return 'Saw "Verify your account to apply"'
+    case 'verify_sheet_verify_now':
+      return 'Tapped Verify now'
     case 'cv_accent_changed':
       return 'Changed their CV colour'
     case 'follow_up_sent': {

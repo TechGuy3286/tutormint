@@ -1,4 +1,6 @@
 import 'server-only'
+import { readDocPeriod } from '@/lib/docPeriodRead'
+import { docsLocked } from '@/lib/docPeriodCore'
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { directoryBlockers, profileGaps, type ListingBlocker } from '@/lib/tutorListingStatus'
@@ -18,7 +20,7 @@ export async function loadDirectoryStatus(userId: string): Promise<DirectoryStat
   const admin = createAdminClient()
   if (!admin) return { listed: false, blockers: [], gaps: [] }
 
-  const [{ data: prof }, { data: tp }, { data: subj }] = await Promise.all([
+  const [{ data: prof }, { data: tp }, { data: subj }, period] = await Promise.all([
     admin
       .from('profiles')
       .select('role, phone_verified_at, is_suspended, is_banned, is_seed, is_team_account, is_test_name, hidden_from_public, paused_by_user_at, verification_state, profile_pic_status, selfie_status')
@@ -30,6 +32,7 @@ export async function loadDirectoryStatus(userId: string): Promise<DirectoryStat
       .eq('id', userId)
       .maybeSingle(),
     admin.from('tutor_subjects').select('tutor_id').eq('tutor_id', userId).limit(1),
+    readDocPeriod(userId, admin),
   ])
 
   // The step-1 completeness items (verified mobile, subjects, city, area, gender)
@@ -57,6 +60,8 @@ export async function loadDirectoryStatus(userId: string): Promise<DirectoryStat
     cnicRejected: ((prof?.verification_state as string | null) ?? '').toLowerCase() === 'rejected',
     photoRejected: ((prof?.profile_pic_status as string | null) ?? '').toLowerCase() === 'rejected',
     selfieRejected: ((prof?.selfie_status as string | null) ?? '').toLowerCase() === 'rejected',
+    // PR-42: paused for missing documents (the stored lock).
+    docsLocked: docsLocked(period),
   }
   // ONE SOURCE (item 8): the view decides; the mirror explains WHY. The live
   // test (scripts/test-directory-live.ts) keeps the two in step.

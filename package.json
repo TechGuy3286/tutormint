@@ -320,7 +320,8 @@
     "test:pr40": "tsx --test scripts/test-pr40.ts",
     "test:pr41": "tsx --test scripts/test-pr41.ts",
     "check:onboarding": "tsx scripts/check-onboarding.ts",
-    "test:ledgerpdf": "tsx --test scripts/test-ledger-pdf.mts"
+    "test:ledgerpdf": "tsx --test scripts/test-ledger-pdf.mts",
+    "test:pr42": "tsx --test scripts/test-pr42.ts"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.0",

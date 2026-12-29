@@ -179,7 +179,7 @@ test('follow-up and WhatsApp queues: "documents done" follows the settings', () 
 test('the member page and the CNIC box read the settings', () => {
   const page = src('app/admin/users/[id]/page.tsx')
   assert.match(page, /docSummary\(tutorDocs\.statuses, null, split\)/)
-  assert.match(page, /verified: adminTutorVerified\(feePaid, tutorDocs\.statuses, beforeFeeDone\)/)
+  assert.match(page, /verified: adminTutorVerified\(feePaid, tutorDocs\.statuses, beforeFeeDone, docPeriod\)/)
   assert.match(page, /cnicPhotosOptional=\{split\?\.cnic_photos === 'after'\}/)
   const box = src('components/admin/TutorDocumentReview.tsx')
   assert.match(box, /const notNeeded = \(item !== 'cnic' \|\| optional\) && !state\.hasUpload/)

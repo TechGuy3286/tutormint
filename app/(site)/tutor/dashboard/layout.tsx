@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { isDocsLocked } from '@/lib/docPeriodRead'
 import { getSessionUser, homeForRole } from '@/lib/auth'
 import ErasePendingBanner from '@/components/account/ErasePendingBanner'
 import SignedInHeader from '@/components/session/SignedInHeader'
@@ -35,6 +36,9 @@ export default async function TutorDashboardLayout({ children }: { children: Rea
   if (role !== 'tutor') {
     redirect(homeForRole(role))
   }
+
+  // PR-42: paused for missing documents — only the upload page, Help & Support and Logout.
+  if (await isDocsLocked(session.user.id)) redirect('/account/documents')
 
   // While the account is set to be deleted (owner, 27 Oct 2026).
   return (

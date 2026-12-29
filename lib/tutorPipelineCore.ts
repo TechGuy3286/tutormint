@@ -68,6 +68,7 @@
 // Unit-tested by scripts/test-tutor-pipeline.ts and scripts/test-pr35.ts.
 
 import { siteLink } from '@/lib/waLinkCore'
+import { DOCS_DUE_TAG, DOCS_PAUSED_TAG } from '@/lib/docPeriodCore'
 import { DEFAULT_SPLIT, type OnboardingSplit } from '@/lib/onboardingSettingsCore'
 
 const DAY = 86_400_000
@@ -498,6 +499,8 @@ export const CHIP_HINT = {
   paid: 'The Verification Fee is paid.',
   reuploaded: 'Uploaded a new document after a rejection; we have not decided on it yet.',
   paidUnverified: 'Paid the Verification Fee but no Verified badge yet — the CNIC is waiting, rejected or not uploaded (shown on each card).',
+  docsDue: 'Paid tutors who signed up from 1 Jan 2027 and have not uploaded their CNIC number and both photos yet. Verified meanwhile; paused automatically when the time runs out.',
+  docsPaused: 'Paid tutors whose time to upload the CNIC ran out. Hidden and paused until they upload it — it unlocks by itself.',
   not: 'Never contacted in this stage, or their next follow-up date has arrived.',
   f1: 'Had 1 follow-up in this stage; the next one is not due yet.',
   f2: 'Had 2 follow-ups in this stage; the next one is not due yet.',
@@ -722,7 +725,7 @@ export function stageHref(stage: PipeStage | 'all' | typeof REUPLOADED | typeof 
 }
 
 /** The address keys that mean "a filter was chosen" on People → Tutors. */
-const TUTOR_FILTER_KEYS = ['stage', 'fu', 'q', 'ni', 'signed', 'deleted', 'all', 'docs', 'paid']
+const TUTOR_FILTER_KEYS = ['stage', 'fu', 'q', 'ni', 'signed', 'deleted', 'all', 'docs', 'paid', 'stop']
 
 /**
  * The stage People → Tutors shows (owner, 9 Nov 2026): opened with no filter
@@ -734,7 +737,7 @@ const TUTOR_FILTER_KEYS = ['stage', 'fu', 'q', 'ni', 'signed', 'deleted', 'all',
 export function tutorStageFromAddress(sp: Record<string, string | string[] | undefined>): PipeStage | 'all' | typeof REUPLOADED | typeof PAID_UNVERIFIED | typeof UPLOADED_UNPAID {
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
   const stage = one(sp.stage)
-  if (stage === 'all' || stage === REUPLOADED || stage === PAID_UNVERIFIED || stage === UPLOADED_UNPAID || isPipeStage(stage))
+  if (stage === 'all' || stage === REUPLOADED || stage === PAID_UNVERIFIED || stage === UPLOADED_UNPAID || stage === DOCS_DUE_TAG || stage === DOCS_PAUSED_TAG || isPipeStage(stage))
     return stage as PipeStage | 'all' | typeof REUPLOADED | typeof PAID_UNVERIFIED | typeof UPLOADED_UNPAID
   const filtered = TUTOR_FILTER_KEYS.some((k) => one(sp[k]).trim() !== '')
   return filtered ? 'all' : 'approved'

@@ -29,6 +29,7 @@
 
 import type { CardDocState, CardStatuses } from '@/lib/tutorDocQueueCore'
 import type { OnboardingSplit } from '@/lib/onboardingSettingsCore'
+import type { DocPeriod } from '@/lib/docPeriodCore'
 import { notVerifiedReason, tutorVerifiedBadgeOk, type DocState as BadgeDocState, type NotVerifiedReason, type TutorDocs } from '@/lib/badgeRule'
 
 export type DocSummaryKind = 'approved' | 'waiting' | 'rejected' | 'partial' | 'none' | 'not_needed'
@@ -123,13 +124,13 @@ export function badgeDocsFromCard(s: CardStatuses): TutorDocs {
 
 /** PR-36: the admin "Verified" — the public badge rule itself (fee paid +
  *  CNIC approved or every Before-fee step done; a rejection pauses it). */
-export function adminTutorVerified(feePaid: boolean, statuses: CardStatuses, beforeFeeDone: boolean): boolean {
-  return tutorVerifiedBadgeOk(feePaid, badgeDocsFromCard(statuses), beforeFeeDone)
+export function adminTutorVerified(feePaid: boolean, statuses: CardStatuses, beforeFeeDone: boolean, period: DocPeriod | null = null): boolean {
+  return tutorVerifiedBadgeOk(feePaid, badgeDocsFromCard(statuses), beforeFeeDone, period)
 }
 
 /** PR-36: why a paid tutor has no badge — lib/badgeRule notVerifiedReason. */
-export function adminNotVerifiedReason(feePaid: boolean, statuses: CardStatuses, beforeFeeDone: boolean): NotVerifiedReason | null {
-  return notVerifiedReason(feePaid, badgeDocsFromCard(statuses), beforeFeeDone)
+export function adminNotVerifiedReason(feePaid: boolean, statuses: CardStatuses, beforeFeeDone: boolean, period: DocPeriod | null = null): NotVerifiedReason | null {
+  return notVerifiedReason(feePaid, badgeDocsFromCard(statuses), beforeFeeDone, period)
 }
 
 /** PR-25: a missing profile photo or selfie reads "Not needed" (optional) —

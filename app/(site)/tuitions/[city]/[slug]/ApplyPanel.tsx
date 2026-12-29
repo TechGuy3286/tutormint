@@ -7,6 +7,7 @@ import { Search } from 'lucide-react'
 import AuthGateModal, { clearDraft } from '@/components/AuthGateModal'
 import { APPLY_READY_PARAM, PAID_PARAM, RECEIPT_PARAM } from '@/lib/returnTo'
 import { postGated } from '@/lib/gatedFetch'
+import { REVEAL_PARAM, setVerifyIntent } from '@/lib/verifyIntent'
 import { useUpgradeSheet } from '@/components/upgrade/UpgradeProvider'
 import ApplyReasonLine from '@/components/ApplyReasonLine'
 import type { ApplyBlock } from '@/lib/applyBlock'
@@ -69,12 +70,17 @@ export default function ApplyPanel({
   // PayPro payment, ?receipt=1 after a bank-transfer receipt was sent.
   const [arrived, setArrived] = useState<'paid' | 'receipt' | null>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
+  const autoApplyRef = useRef(false)
+  const applyRef = useRef<(() => Promise<void>) | null>(null)
   useEffect(() => {
     if (!signedIn) return
     const params = new URLSearchParams(window.location.search)
     if (params.get(APPLY_READY_PARAM) !== '1') return
     clearDraft('apply')
     const came = params.get(PAID_PARAM) === '1' ? 'paid' : params.get(RECEIPT_PARAM) === '1' ? 'receipt' : null
+    // PR-42: back from paying after tapping Apply — the application continues
+    // by itself (not when the tap was View number: that one reveals instead).
+    const autoApply = came === 'paid' && params.get(REVEAL_PARAM) !== '1'
     // Drop the flags so a reload or a shared link does not repeat this.
     params.delete(APPLY_READY_PARAM)
     params.delete(RECEIPT_PARAM)
@@ -89,6 +95,7 @@ export default function ApplyPanel({
         btn.scrollIntoView({ block: 'center' })
         btn.focus({ preventScroll: true })
       }
+      if (autoApply) autoApplyRef.current = true
     })
     return () => cancelAnimationFrame(frame)
   }, [signedIn])
@@ -98,6 +105,34 @@ export default function ApplyPanel({
         ? applyBlock
         : { kind: 'applied', appliedAt: appliedNow }
       : (applyBlock ?? null)
+
+  const apply = async () => {
+    if (!signedIn) return setGateOpen(true)
+    setState('sending')
+    setNotice(null)
+    // PR-42: remember this tuition across the payment.
+    setVerifyIntent({ path: window.location.pathname + window.location.search, action: 'apply' })
+    const r = await postGated('/api/applications', { jobId }, upgradeSheet?.showGate)
+    if (r.ok) {
+      setState('done')
+      setAppliedNow(new Date().toISOString())
+      setNotice('Application sent. The parent can see your profile and message you.')
+      return
+    }
+    setNotice(r.gated ? null : r.error)
+    setState('idle')
+  }
+  // The auto-apply below calls the latest apply (kept current after each render).
+  useEffect(() => {
+    applyRef.current = apply
+  })
+
+  // PR-42: the application continues by itself once, right after the payment.
+  useEffect(() => {
+    if (!ready || !autoApplyRef.current || block || feeReceiptPending || state !== 'idle') return
+    autoApplyRef.current = false
+    void applyRef.current?.()
+  }, [ready, block, feeReceiptPending, state])
 
   if (underReview) {
     return (
@@ -130,20 +165,6 @@ export default function ApplyPanel({
     )
   }
 
-  const apply = async () => {
-    if (!signedIn) return setGateOpen(true)
-    setState('sending')
-    setNotice(null)
-    const r = await postGated('/api/applications', { jobId }, upgradeSheet?.showGate)
-    if (r.ok) {
-      setState('done')
-      setAppliedNow(new Date().toISOString())
-      setNotice('Application sent. The parent can see your profile and message you.')
-      return
-    }
-    setNotice(r.gated ? null : r.error)
-    setState('idle')
-  }
 
   return (
     <>
@@ -197,3 +218,4 @@ export default function ApplyPanel({
     </>
   )
 }
+

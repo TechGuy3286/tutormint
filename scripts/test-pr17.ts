@@ -284,7 +284,9 @@ async function main() {
     const allButFee = items.map((i): RequiredItem => ({ ...i, done: i.key !== 'verify' }))
     assert.equal(onboardingItemsDone(allButFee), true)
     assert.equal(nextItem(allButFee)?.item.key, 'verify')
-    assert.match(code('components/tutor/NextStepCard.tsx'), /Pay the Verification Fee/)
+    // PR-42: once only the fee is left the card is gone — the fee is asked at
+    // the moment of action ("Verify your account to apply").
+    assert.match(code('components/tutor/NextStepCard.tsx'), /if \(onboardingItemsDone\(items\)\) return null/)
   })
   await t('grey "Not verified yet" chip replaces the red "Get verified"', () => {
     const v = code('components/tutor/VerifyBadgeControl.tsx')

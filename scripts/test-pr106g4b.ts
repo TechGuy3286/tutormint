@@ -107,10 +107,12 @@ test('TutorVerifyGate shows "Pay later" only when the owner switched it on; bank
   assert.ok(!/showPayLater|payLaterHref|Pay later/.test(t), 'no Pay later')
 })
 
-test('the apply-gate modal reads the switches via /api/payments/methods', () => {
+test('the apply-gate sheet sends the tutor to the payment-choice page (PR-42), which reads the switches', () => {
   const s = read('components/upgrade/UpgradeSheet.tsx')
-  assert.ok(s.includes("fetch('/api/payments/methods')"), 'reads the switches')
-  assert.ok(s.includes("<TutorVerifyGate onClose={onClose} methods={methods}"), 'passes them')
+  // PR-42: "Verify your account to apply" → Verify now → /pay/choose, where the
+  // payment switches are read; the sheet itself shows no method and no amount.
+  assert.ok(s.includes('<VerifyAccountSheet'), 'the small verify sheet')
+  assert.ok(read('components/upgrade/VerifyAccountSheet.tsx').includes('payChoiceHref('), 'Verify now opens the payment-choice page')
   const route = read('app/api/onboarding/mode/route.ts')
   assert.ok(route.includes("showNewOnboarding(mode, isStaff)"), 'the onboarding endpoint is unchanged')
 })

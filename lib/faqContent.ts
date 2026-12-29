@@ -91,7 +91,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'How are tutors verified?',
-        a: 'A tutor pays the one-time Verification Fee and completes the profile steps we ask for before the fee, including their CNIC number (a profile photo and a selfie are optional). That earns the Verified badge. Verified means the tutor paid the Verification Fee and gave their CNIC number. It is not a guarantee of service, and it does not mean we have watched them teach.',
+        a: 'A tutor pays the one-time Verification Fee and completes the profile steps we ask for before the fee, including their CNIC number (a profile photo and a selfie are optional). That earns the Verified badge. Verified means the tutor paid the Verification Fee and gave their CNIC number. It is not a guarantee of service, and it does not mean we have watched them teach. Verified tutors must submit their identity documents. Accounts without them may be paused until they are uploaded.',
         links: [{ label: 'Find tutors', href: '/browse/tutors' }],
       },
       {
@@ -162,7 +162,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'What does the Verified badge on a tutor mean?',
-        a: 'Verified means the tutor paid the one-time Verification Fee and gave their CNIC number (a profile photo and a selfie are optional). It is not a guarantee of service. A degree, certificates and an introduction video are optional and not needed for the badge. It does not mean we have watched them teach or that we guarantee results.',
+        a: 'Verified means the tutor paid the one-time Verification Fee and gave their CNIC number (a profile photo and a selfie are optional). It is not a guarantee of service. A degree, certificates and an introduction video are optional and not needed for the badge. It does not mean we have watched them teach or that we guarantee results. Verified tutors must submit their identity documents. Accounts without them may be paused until they are uploaded.',
         links: [
           { label: 'Verified tutors', href: '/browse/tutors' },
           { label: 'How verification works', href: '/faq#choosing' },

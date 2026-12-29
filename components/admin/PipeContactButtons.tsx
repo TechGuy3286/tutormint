@@ -30,6 +30,8 @@ export type PipeContactLinks = {
   /** The chat with no message, for the voice note. */
   chatHref: string | null
   telHref: string | null
+  /** PR-42: the "upload your CNIC" WhatsApp (paid, documents due / paused). */
+  cnicDueHref?: string | null
 }
 
 type Ask = 'call' | 'voice' | null

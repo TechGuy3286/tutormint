@@ -34,6 +34,8 @@
 // with a reason still set is "blocked" even after its status goes back to
 // pending/submitted on re-upload. Approval clears the reason and the block.
 
+import { periodBlocksBadge, type DocPeriod } from '@/lib/docPeriodCore'
+
 export type DocStatusValue = 'none' | 'submitted' | 'pending' | 'approved' | 'rejected'
 
 /** One required document's state. `reasonPresent` = staff left a rejection reason
@@ -78,24 +80,31 @@ export function tutorDocRejected(docs: TutorDocs): boolean {
 }
 
 /** The Verified badge rule (PR-35): fee paid + (CNIC approved, or every
- *  Before-fee step completed — the stored flag, never with a rejected CNIC). */
-export function tutorVerifiedBadgeOk(feePaid: boolean, docs: TutorDocs, beforeFeeDone = false): boolean {
+ *  Before-fee step completed — the stored flag, never with a rejected CNIC).
+ *  PR-42: never while the account is paused for missing documents (the
+ *  document period of a tutor who signed up from 1 Jan 2027 —
+ *  lib/docPeriodCore). Shipped code always passes the period (null = none;
+ *  npm run check:onboarding). */
+export function tutorVerifiedBadgeOk(feePaid: boolean, docs: TutorDocs, beforeFeeDone = false, period: DocPeriod | null = null): boolean {
   if (!feePaid) return false
+  if (periodBlocksBadge(period)) return false
   if (docs.cnic.present && docs.cnic.rawStatus === 'approved') return true
   return beforeFeeDone && !docBlocks(docs.cnic) && !docBlocks(docs.photo)
 }
 
 /** Why a paid tutor has no Verified badge (People "Paid, not verified"). */
-export type NotVerifiedReason = 'cnic_waiting' | 'cnic_rejected' | 'cnic_missing' | 'photo_rejected' | 'steps_missing'
+export type NotVerifiedReason = 'cnic_waiting' | 'cnic_rejected' | 'cnic_missing' | 'photo_rejected' | 'steps_missing' | 'docs_paused'
 export const NOT_VERIFIED_LABEL: Record<NotVerifiedReason, string> = {
   cnic_waiting: 'CNIC waiting',
   cnic_rejected: 'CNIC rejected',
   cnic_missing: 'CNIC not uploaded',
   photo_rejected: 'Photo rejected',
   steps_missing: 'Before-fee steps missing',
+  docs_paused: 'Paused: documents missing',
 }
-export function notVerifiedReason(feePaid: boolean, docs: TutorDocs, beforeFeeDone = false): NotVerifiedReason | null {
-  if (!feePaid || tutorVerifiedBadgeOk(feePaid, docs, beforeFeeDone)) return null
+export function notVerifiedReason(feePaid: boolean, docs: TutorDocs, beforeFeeDone = false, period: DocPeriod | null = null): NotVerifiedReason | null {
+  if (!feePaid || tutorVerifiedBadgeOk(feePaid, docs, beforeFeeDone, period)) return null
+  if (periodBlocksBadge(period)) return 'docs_paused'
   if (docBlocks(docs.cnic)) return 'cnic_rejected'
   if (docBlocks(docs.photo)) return 'photo_rejected'
   // Every Before-fee step done but a Before-fee document still waits for staff.

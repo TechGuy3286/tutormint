@@ -27,6 +27,15 @@ export type ActivityEvent =
   | 'profile_updated'
   // Every required onboarding step answered (owner, 15 Oct 2026; lib/onboardingDone).
   | 'onboarding_done'
+  // PR-42: a new-group tutor's account paused for missing CNIC documents /
+  // unlocked the moment all three were uploaded (ids only).
+  | 'doc_period_locked'
+  | 'doc_period_unlocked'
+  // PR-42 Part B: an unpaid tutor tapped Apply / View number, saw the
+  // "Verify your account to apply" sheet, pressed Verify now (ids only).
+  | 'verify_sheet_tap'
+  | 'verify_sheet_shown'
+  | 'verify_sheet_verify_now'
   | 'completion_changed'
   | 'subjects_changed'
   | 'document_uploaded'

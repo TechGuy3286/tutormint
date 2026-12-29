@@ -56,6 +56,7 @@ test('directoryBlockers agrees with tutor_directory for every account (live)', {
              coalesce(p.is_test_name,false) as is_test_name,
              (p.paused_by_user_at is not null) as paused_by_user,
              p.verification_state, p.profile_pic_status, p.selfie_status,
+             exists (select 1 from public.tutor_document_periods dp where dp.tutor_id = p.id and dp.locked_at is not null) as docs_locked,
              exists (select 1 from public.tutor_directory d where d.id = p.id) as in_view
         from public.profiles p
         join public.tutor_profiles tp on tp.id = p.id
@@ -80,6 +81,7 @@ test('directoryBlockers agrees with tutor_directory for every account (live)', {
           cnicRejected: (r.verification_state ?? '').toLowerCase() === 'rejected',
           photoRejected: (r.profile_pic_status ?? '').toLowerCase() === 'rejected',
           selfieRejected: (r.selfie_status ?? '').toLowerCase() === 'rejected',
+          docsLocked: r.docs_locked,
         }).length === 0
       if (listed !== r.in_view) differ.push(`${r.full_name} (${r.id}): mirror=${listed} view=${r.in_view}`)
     }

@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { isDocsLocked } from '@/lib/docPeriodRead'
 
 import { getSupportContact, whatsappHref, formatSupportWhatsApp } from '@/lib/support'
 import { onboardingFacets } from '@/lib/openJobCounts'
@@ -11,7 +12,7 @@ import { showNewOnboarding } from '@/lib/onboardingMode'
 import CompleteProfileFlow from '@/components/tutor/CompleteProfileFlow'
 import NewOnboardingFlow from '@/components/tutor/NewOnboardingFlow'
 import { stepFromParam } from '@/lib/onboarding/missingItems'
-import { loadOnboardingSplit } from '@/lib/onboardingSettings'
+import { loadTutorSplit } from '@/lib/onboardingSettings'
 
 // The tutor completion flow (PR 4 §1). The old step-tab form is retired; this is
 // the SAME tap-tap gap flow /tutor/onboarding renders. A server component only so
@@ -40,6 +41,8 @@ export default async function CompleteProfilePage({
 
   const { data: profile } = await supabase.from('profiles').select('role, admin_role').eq('id', user.id).maybeSingle()
   if (profile?.role !== 'tutor') redirect('/')
+  // PR-42: paused for missing documents.
+  if (await isDocsLocked(user.id)) redirect('/account/documents')
   const newFlow = showNewOnboarding(await getOnboardingMode(), !!profile?.admin_role)
 
   const support = await getSupportContact()
@@ -52,7 +55,8 @@ export default async function CompleteProfilePage({
   const facets = await onboardingFacets()
   const manual = await manualInstructions()
   const methods = checkoutMethodsOf(await getGatewaySettings())
-  const split = await loadOnboardingSplit()
+  // PR-42: this tutor's own split (no CNIC before the fee from 1 Jan 2027).
+  const split = await loadTutorSplit(user.id)
 
   if (newFlow) {
     return <NewOnboardingFlow seed={user.id} initialStep={stepFromParam(step)} smsAvailable={smsDeliverable()} helpWaHref={whatsappHref(support.whatsapp, "Assalam-o-Alaikum, I need help choosing my subjects on TutorMint.")} payFailed={pay === 'failed'} split={split} only={only === '1' && !!stepFromParam(step)} />

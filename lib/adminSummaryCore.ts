@@ -83,6 +83,10 @@ export const DIRTY_IGNORED_EVENTS = new Set([
   'shortlist_removed',
   'cv_downloaded',
   'cv_accent_changed',
+  // PR-42: the verify-sheet funnel (counts in Insights only).
+  'verify_sheet_tap',
+  'verify_sheet_shown',
+  'verify_sheet_verify_now',
 ])
 
 // ----------------------------------------------------------------- badges ---

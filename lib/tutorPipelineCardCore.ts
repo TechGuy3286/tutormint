@@ -15,6 +15,8 @@ import type { CardDocState, CardStatuses } from '@/lib/tutorDocQueueCore'
 import type { Welcome } from '@/lib/paidWelcomeCore'
 import type { NiMark } from '@/lib/notInterestedCore'
 import { DEFAULT_SPLIT, type OnboardingSplit } from '@/lib/onboardingSettingsCore'
+import { docsLocked, periodTags, type DocPeriod } from '@/lib/docPeriodCore'
+import type { DropoffKey } from '@/lib/onboardingDropoffCore'
 import {
   ATTEMPT_LABEL,
   docsReadyForReview,
@@ -111,6 +113,12 @@ export type PipeCard = {
   /** A paid tutor's Premium / Featured upgrade and its end date (owner, 10 Nov
    *  2026); none = Verified. Older stored rows have none until the next run. */
   plan?: UpgradeHeld | null
+  /** PR-42: the document period (tutors who signed up from 1 Jan 2027 and
+   *  paid): "Documents due (N days left)" / "Paused: documents missing". */
+  docPeriod?: DocPeriod | null
+  /** PR-42 Part D: where an unpaid tutor stopped in onboarding (People →
+   *  "Stopped at"; lib/onboardingDropoffCore). Null once paid. */
+  stopStep?: DropoffKey | null
 }
 
 const NO_DOC: CardDocState = { status: 'none', reason: null, hasUpload: false }
@@ -194,6 +202,10 @@ export function pipeCardFrom(a: {
   beforeFeeDone?: boolean
   /** PR-35: completion items still to do (tutor_onboarding_state.incomplete). */
   incomplete?: string[] | null
+  /** PR-42: the document period (null = none; check:onboarding requires lib/tutorPipeline to pass it). */
+  docPeriod?: DocPeriod | null
+  /** PR-42 Part D: lib/onboardingDropoffCore dropoffStep (unpaid only). */
+  stopStep?: DropoffKey | null
 }): PipeCard {
   const d = pipeDocsOf(a.docs)
   const completion = a.completion ?? 0
@@ -232,7 +244,10 @@ export function pipeCardFrom(a: {
     // PR-35: Verified = fee paid + (CNIC approved, or every Before-fee step
     // completed — the stored flag; lib/badgeRule).
     // PR-36: the badge rule itself (lib/badgeRule via adminTutorVerified).
-    badge: adminTutorVerified(a.feePaid, a.docs?.statuses ?? NO_DOC_STATUSES, !!a.beforeFeeDone),
+    // PR-42: the document period too (a locked tutor shows no badge).
+    badge: adminTutorVerified(a.feePaid, a.docs?.statuses ?? NO_DOC_STATUSES, !!a.beforeFeeDone, a.docPeriod ?? null),
+    docPeriod: a.feePaid ? (a.docPeriod ?? null) : null,
+    stopStep: a.feePaid ? null : (a.stopStep ?? null),
     selfieChecked: d.selfie === 'approved',
     welcome: a.feePaid ? (a.welcome ?? null) : null,
     plan: a.feePaid ? (a.plan ?? null) : null,
@@ -408,6 +423,7 @@ export function pipeTags(p: PipeCard, nowMs: number = Date.now()): {
   ni: boolean
   informed: boolean
   plan: PaidPlanTag | 'na'
+  stop: DropoffKey | 'na'
 } {
   return {
     stage: p.stage,
@@ -419,6 +435,8 @@ export function pipeTags(p: PipeCard, nowMs: number = Date.now()): {
       ...(p.reuploaded ? [REUPLOADED] : []),
       ...(paidNotVerified(p) ? [PAID_UNVERIFIED] : []),
       ...(cardUploadedNotPaid(p) ? [UPLOADED_UNPAID] : []),
+      // PR-42: "Documents due" / "Paused: documents missing" (paid only).
+      ...(p.stage === 'paid' ? periodTags(p.docPeriod) : []),
     ],
     fu: p.section ?? 'na',
     fus: [
@@ -430,6 +448,8 @@ export function pipeTags(p: PipeCard, nowMs: number = Date.now()): {
     ni: p.notInterested,
     informed: p.informed,
     plan: planTag(p.stage, p.plan),
+    // PR-42 Part D: People → "Stopped at" (unpaid tutors only).
+    stop: p.stage !== 'paid' && p.stopStep ? p.stopStep : 'na',
   }
 }
 
@@ -440,8 +460,10 @@ export function paidNotVerified(p: Pick<PipeCard, 'stage' | 'badge'>): boolean {
 
 /** Why a paid tutor is not Verified, from the card: "CNIC rejected" /
  *  "CNIC not uploaded" / "CNIC waiting". null when Verified or not paid. */
-export function paidNotVerifiedReason(p: Pick<PipeCard, 'stage' | 'badge' | 'missing' | 'rejected' | 'pending'>): string | null {
+export function paidNotVerifiedReason(p: Pick<PipeCard, 'stage' | 'badge' | 'missing' | 'rejected' | 'pending' | 'docPeriod'>): string | null {
   if (!paidNotVerified(p)) return null
+  // PR-42: a tutor paused for missing documents.
+  if (docsLocked(p.docPeriod)) return 'Paused: documents missing'
   if ((p.rejected ?? []).some((r) => r.name === 'CNIC')) return 'CNIC rejected'
   if ((p.rejected ?? []).some((r) => r.name === 'Profile photo')) return 'Photo rejected'
   // PR-35: the Before-fee steps (Owner's Tutor onboarding settings).

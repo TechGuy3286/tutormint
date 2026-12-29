@@ -2,6 +2,8 @@ import { requireOwnerOnly } from '@/lib/adminAuth'
 import { loadOnboardingSplit } from '@/lib/onboardingSettings'
 import { SETTING_ROWS } from '@/lib/onboardingSettingsCore'
 import OnboardingStepsForm from './OnboardingStepsForm'
+import DocsDueForm from './DocsDueForm'
+import { loadDocsDueDays } from '@/lib/docPeriod'
 
 // Admin → Settings → Tutor onboarding (PR-35 Part A). STRICTLY the single
 // Owner: every other role, the Project Managers included, never sees the menu
@@ -14,7 +16,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function TutorOnboardingSettingsPage() {
   await requireOwnerOnly()
-  const split = await loadOnboardingSplit()
+  const [split, docsDueDays] = await Promise.all([loadOnboardingSplit(), loadDocsDueDays()])
   return (
     <div className="mx-auto max-w-2xl space-y-5" data-onboarding-settings="">
       <header className="space-y-1">
@@ -26,6 +28,7 @@ export default async function TutorOnboardingSettingsPage() {
         </p>
       </header>
       <OnboardingStepsForm initial={split} rows={[...SETTING_ROWS]} />
+      <DocsDueForm initial={docsDueDays} />
     </div>
   )
 }

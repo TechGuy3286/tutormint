@@ -178,7 +178,6 @@ test('fee screen: the reassurance line once every required step is done, no pric
 test('the same wording on the dashboard, its next-step card, the bell and View as', () => {
   const card = code('components/tutor/NextStepCard.tsx')
   assert.match(card, /continueOnboardingLabel\(prog\)/)
-  assert.match(card, /\{requiredProgressLine\(prog\)\}/)
   assert.match(card, /' · Optional'/)
   assert.match(code('components/tutor/TutorHeaderCard.tsx'), /\{steps\.line\}/)
   assert.match(code('app/(site)/tutor/dashboard/page.tsx'), /const stepItems = whatsMissing\?\.summary\.steps \?\? \[\]/)

@@ -31,6 +31,8 @@ import { tutorVerifiedBadgeOk, firstRejectedDoc, REUPLOAD_HREF, type RejectedDoc
 import { directoryBlockers, type ListingBlocker } from '@/lib/tutorListingStatus'
 import { readBeforeFeeDone } from '@/lib/onboardingStateRead'
 import { deriveCnicStatus } from '@/lib/cnicStatus'
+import { readDocPeriod } from '@/lib/docPeriodRead'
+import { docsLocked, type DocPeriod } from '@/lib/docPeriodCore'
 
 // The pure plan -> badge mapping lives in lib/planBadges.ts so client
 // components can import it without pulling next/headers into the browser
@@ -136,6 +138,14 @@ export type Entitlements = {
   suspended: boolean
   /** Permanently banned (fraud). Every power is off; login is walled elsewhere. */
   banned: boolean
+  /**
+   * PR-42: a tutor who signed up from 1 Jan 2027 and missed the document
+   * period — paused until the CNIC number + front + back are uploaded
+   * (lib/docPeriodCore). Reported as suspended too, so every existing
+   * "if suspended" check closes (apply, numbers, messages, requests); the
+   * gate and the pages say "Your account is paused. Upload your CNIC…".
+   */
+  docsLocked?: boolean
   /** How the number was proved: 'otp' | 'bridge' | null. */
   phoneVerifiedVia: string | null
   /**
@@ -236,6 +246,8 @@ export type EntitlementInputs = {
   /** PR-35: every step the Owner set to "Before fee" is completed (the stored
    *  flag, lib/onboardingState). Absent = false. */
   beforeFeeDone?: boolean
+  /** PR-42: the tutor's document period (lib/docPeriodRead); null = none. */
+  docPeriod?: DocPeriod | null
   profile: {
     role: string | null
     profile_completion: number | null
@@ -333,6 +345,8 @@ export function computeEntitlements(input: EntitlementInputs): Entitlements {
           claimedAt: tutorRow?.claimed_at,
           isSeed: profile.is_seed,
           isTeamAccount: profile.is_team_account,
+          // PR-42: paused for missing documents (the stored lock).
+          docsLocked: docsLocked(input.docPeriod ?? null),
           // ONE SOURCE (5 Oct 2026, item 8): the exact tutor_directory rule —
           // role + hidden_from_public included; step-1 items are profile gaps.
           role,
@@ -374,7 +388,7 @@ export function computeEntitlements(input: EntitlementInputs): Entitlements {
   // 2026: both are optional, and the badge is what approving them earns).
   const verifiedOk =
     audience === 'tutor'
-      ? tutorVerifiedBadgeOk(feePaid, tutorDocs, !!input.beforeFeeDone)
+      ? tutorVerifiedBadgeOk(feePaid, tutorDocs, !!input.beforeFeeDone, input.docPeriod ?? null)
       : !!profile.cnic_verified_at && !!profile.address_verified_at
   // A required document is currently rejected → the badge is paused AND new
   // activity is blocked until re-upload + approval (PR106-H4 §2).
@@ -402,6 +416,13 @@ export function computeEntitlements(input: EntitlementInputs): Entitlements {
   const suspendedByListing = tutorRow?.verification_status === 'suspended'
   if (suspendedByProfile || suspendedByListing) {
     return { ...NOTHING(userId), role, audience, profileComplete, profileCompletion, suspended: true }
+  }
+
+  // PR-42: paused for missing documents — every power off, like a suspension
+  // (so every existing "if suspended" check refuses), but named as its own
+  // state: the gate and the pages ask for the CNIC, never support.
+  if (audience === 'tutor' && docsLocked(input.docPeriod ?? null)) {
+    return { ...NOTHING(userId), role, audience, profileComplete, profileCompletion, suspended: true, docsLocked: true }
   }
 
   // The BRIDGE lock (owner, Part 5). A number proved only by the BRIDGE_OTP
@@ -528,7 +549,7 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
   // Fetch the rest in parallel, then let the pure function decide. The locked
   // paths (banned/suspended/bridge) do not read subs, but fetching them anyway
   // is a couple of small reads on rare accounts and keeps the decision pure.
-  const [tutorRes, subjRes, subsRes, planRes, pausedRes, counterRes, beforeFeeDone] = await Promise.all([
+  const [tutorRes, subjRes, subsRes, planRes, pausedRes, counterRes, beforeFeeDone, docPeriod] = await Promise.all([
     role === 'tutor'
       ? db.from('tutor_profiles').select('verification_status, imported, claimed_at, under_review, degrees, verified_fee_paid_at, city, area, gender').eq('id', userId).maybeSingle()
       : Promise.resolve({ data: null }),
@@ -562,11 +583,13 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
       .eq('period', currentPeriod())
       .maybeSingle(),
     role === 'tutor' ? readBeforeFeeDone([userId], db as never) : Promise.resolve(new Set<string>()),
+    role === 'tutor' ? readDocPeriod(userId, db as never) : Promise.resolve(null),
   ])
 
   return computeEntitlements({
     userId,
     beforeFeeDone: beforeFeeDone.has(userId),
+    docPeriod,
     profile: {
       role,
       profile_completion: (profile.profile_completion as number | null) ?? null,

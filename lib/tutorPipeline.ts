@@ -30,6 +30,10 @@ import { triedToPay } from '@/lib/paymentAttemptsCore'
 import type { PaymentFacts } from '@/lib/paymentLabelCore'
 import { applyBadgeDelta, applyOverviewDelta, badgeDelta, mergeLiveCard, peopleRowFor, type StoredPeopleRow } from '@/lib/pipelineRowUpdateCore'
 import { loadOnboardingSplit } from '@/lib/onboardingSettings'
+import { splitForTutor } from '@/lib/onboardingSettingsCore'
+import { readDocPeriod, readDocPeriods } from '@/lib/docPeriodRead'
+import { flowStateByTutor } from '@/lib/onboardingStop'
+import { dropoffStep, type DropoffKey } from '@/lib/onboardingDropoffCore'
 import { readOnboardingState } from '@/lib/onboardingStateRead'
 import type { BadgesPayload } from '@/lib/adminSummaryCore'
 
@@ -194,7 +198,8 @@ export const loadTutorPipeline = cache(
       const ids = tutors.map((t) => t.id)
       const paidIds = tutors.filter((t) => !!t.feePaidAt).map((t) => t.id)
       const unpaidIds = tutors.filter((t) => !t.feePaidAt).map((t) => t.id)
-      const [contacts, seen, welcomes, upgrades, tried, state] = await Promise.all([loadPipeContacts(ids), lastSeenFor(ids), loadWelcomes(ids), upgradesFor(paidIds, now), triedToPayFor(unpaidIds, now), readOnboardingState(paidIds)])
+      const svc = createAdminClient()
+      const [contacts, seen, welcomes, upgrades, tried, state, periods, stops] = await Promise.all([loadPipeContacts(ids), lastSeenFor(ids), loadWelcomes(ids), upgradesFor(paidIds, now), triedToPayFor(unpaidIds, now), readOnboardingState(paidIds), readDocPeriods(paidIds), stopStepsFor(svc, unpaidIds)])
       const out = new Map<string, PipeCard>()
       for (const t of tutors)
         out.set(
@@ -220,10 +225,13 @@ export const loadTutorPipeline = cache(
             welcome: welcomes.get(t.id) ?? null,
             plan: upgrades.get(t.id) ?? null,
             triedToPay: tried.has(t.id),
-            split,
+            // PR-42: tutors who signed up from 1 Jan 2027 give the CNIC after the fee.
+            split: splitForTutor(split, t.createdAt),
             cnicNumber: !!t.hasCnicNumber,
             beforeFeeDone: !!state.get(t.id)?.done,
             incomplete: state.get(t.id)?.incomplete ?? null,
+            docPeriod: periods.get(t.id) ?? null,
+            stopStep: stops.get(t.id) ?? null,
           }),
         )
       return out
@@ -239,7 +247,7 @@ export async function loadOnePipeCard(memberId: string): Promise<PipeCard | null
   const admin = createAdminClient()
   if (!admin) return null
   const nowMs = Date.now()
-  const [{ data: p }, { data: tp }, docs, contacts, ni, support, tried, split, state] = await Promise.all([
+  const [{ data: p }, { data: tp }, docs, contacts, ni, support, tried, split, state, docPeriod] = await Promise.all([
     admin.from('profiles').select('role, full_name, profile_completion, phone_number, phone_verified_at, created_at, is_suspended, is_banned, paused_by_user_at, cnic_number').eq('id', memberId).maybeSingle(),
     admin.from('tutor_profiles').select('verified_fee_paid_at').eq('id', memberId).maybeSingle(),
     loadOnboardingSplit().then((s) => loadTutorDocSummaries([memberId], s)),
@@ -249,8 +257,10 @@ export async function loadOnePipeCard(memberId: string): Promise<PipeCard | null
     triedToPayFor([memberId], nowMs),
     loadOnboardingSplit(),
     readOnboardingState([memberId]),
+    readDocPeriod(memberId),
   ])
   if (p?.role !== 'tutor') return null
+  const stops = tp?.verified_fee_paid_at ? new Map<string, DropoffKey>() : await stopStepsFor(admin, [memberId])
   return pipeCardFrom({
     name: (p.full_name as string | null) ?? '',
     feePaid: !!tp?.verified_fee_paid_at,
@@ -265,9 +275,11 @@ export async function loadOnePipeCard(memberId: string): Promise<PipeCard | null
     nowMs,
     triedToPay: tried.has(memberId),
     paidAt: (tp?.verified_fee_paid_at as string | null) ?? null,
-    split,
+    split: splitForTutor(split, (p.created_at as string | null) ?? null),
     cnicNumber: !!String(p.cnic_number ?? '').trim(),
     beforeFeeDone: !!state.get(memberId)?.done,
+    docPeriod,
+    stopStep: stops.get(memberId) ?? null,
     incomplete: state.get(memberId)?.incomplete ?? null,
   })
 }
@@ -428,4 +440,17 @@ export async function setPeopleEraseRequested(memberId: string, dueAt: string | 
   } catch {
     /* the next summary run puts it right */
   }
+}
+
+/** PR-42 Part D: where each unpaid tutor stopped (the shared onboarding rule,
+ *  folded into the steps a tutor sees). A failed read leaves the tag out. */
+async function stopStepsFor(svc: ReturnType<typeof createAdminClient>, ids: string[]): Promise<Map<string, DropoffKey>> {
+  const out = new Map<string, DropoffKey>()
+  if (!svc || ids.length === 0) return out
+  try {
+    for (const [id, st] of await flowStateByTutor(svc, ids)) out.set(id, dropoffStep(st.stoppedStep))
+  } catch {
+    /* no tag this run */
+  }
+  return out
 }

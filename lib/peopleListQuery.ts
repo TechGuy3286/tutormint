@@ -32,6 +32,8 @@ import {
   tutorStageFromAddress,
 } from '@/lib/tutorPipelineCore'
 import { REUPLOADED_LABEL } from '@/lib/tutorPipelineCardCore'
+import { DROPOFF_STEPS } from '@/lib/onboardingDropoffCore'
+import { DOCS_DUE_LABEL, DOCS_DUE_TAG, DOCS_PAUSED_LABEL, DOCS_PAUSED_TAG } from '@/lib/docPeriodCore'
 import { isSignupWindow, type SignupWindow } from '@/lib/staffOutreachCore'
 import { pickChips } from '@/lib/cardGridPagingCore'
 import { joinedSpan, listOrderFor, parseJoined, parseSort, type JoinedSel, type JoinSort } from '@/lib/joinedFilterCore'
@@ -89,10 +91,32 @@ export function peopleListQuery(
             ...PIPE_STAGES.map((s) => ({ key: s, label: STAGE_LABEL[s], hint: CHIP_HINT[s] })),
             { key: REUPLOADED, label: REUPLOADED_LABEL, hint: CHIP_HINT.reuploaded },
             { key: PAID_UNVERIFIED, label: PAID_UNVERIFIED_LABEL, hint: CHIP_HINT.paidUnverified },
+            // PR-42: the document period (paid tutors who signed up from 1 Jan 2027).
+            { key: DOCS_DUE_TAG, label: DOCS_DUE_LABEL, hint: CHIP_HINT.docsDue, hideWhenZero: true },
+            { key: DOCS_PAUSED_TAG, label: DOCS_PAUSED_LABEL, hint: CHIP_HINT.docsPaused, hideWhenZero: true },
             // PR-37: low priority, last — unpaid uploads, reviewed after payment.
             { key: UPLOADED_UNPAID, label: UPLOADED_UNPAID_LABEL, hint: CHIP_HINT.uploadedUnpaid },
           ],
         },
+        // PR-42 Part D: "Stopped at: <step>" — unpaid tutors, the step order of
+        // the flow (lib/onboardingDropoffCore, the same rule as Insights).
+        ...(stageSel !== 'paid' && !showDeleted
+          ? [
+              {
+                param: 'stop',
+                label: 'Stopped at',
+                options: [
+                  { key: 'all', label: 'Any step', hint: 'Every tutor, whatever onboarding step they stopped at.' },
+                  ...DROPOFF_STEPS.map((s) => ({
+                    key: s.key,
+                    label: s.label,
+                    hint: `Unpaid tutors whose first unfinished onboarding step is: ${s.label}.`,
+                    hideWhenZero: true,
+                  })),
+                ],
+              },
+            ]
+          : []),
         // People → Paid (owner, 10 Nov 2026): All paid · Verified · Premium · Featured.
         ...(stageSel === 'paid' && !showDeleted
           ? [{ param: 'plan', label: 'Plan', options: PLAN_FILTER.map((p) => ({ key: p.key, label: p.label })) }]
@@ -180,14 +204,17 @@ export function peopleListQuery(
     until: range?.until ?? (joinedRange ? new Date(joinedRange.end).toISOString() : null),
     q,
     order,
-    rowQuery: rows.map((r) => ({ param: r.sqlParam ?? r.param, value: sel[r.param] ?? r.options[0].key })),
+    // "Any step" is no filter at all, so it adds nothing to the query (PR-42).
+    rowQuery: rows
+      .map((r) => ({ param: r.sqlParam ?? r.param, value: sel[r.param] ?? r.options[0].key }))
+      .filter((q) => !(q.param === 'stop' && q.value === 'all')),
     joined,
     sort,
   }
 }
 
 /** The address keys a People list depends on — carried onto Export CSV. */
-export const PEOPLE_LIST_KEYS = ['tab', 'all', 'deleted', 'erase', 'ni', 'signed', 'stage', 'plan', 'fu', 'posted', 'pv', 'q', 'joined', 'jfrom', 'jto', 'sort'] as const
+export const PEOPLE_LIST_KEYS = ['tab', 'all', 'deleted', 'erase', 'ni', 'signed', 'stage', 'plan', 'stop', 'fu', 'posted', 'pv', 'q', 'joined', 'jfrom', 'jto', 'sort'] as const
 
 /** The Export CSV link for the list on screen: the same address keys, nothing else. */
 export function peopleExportHref(tab: 'tutors' | 'parents' | 'staff', sp: Sp): string {

@@ -1,4 +1,6 @@
 import 'server-only'
+import { readDocPeriods } from '@/lib/docPeriodRead'
+import { docsLocked } from '@/lib/docPeriodCore'
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { pageAllIn } from '@/lib/pageAll'
@@ -46,6 +48,7 @@ export async function loadProfileShares(ids: string[]): Promise<Map<string, Prof
   ])
   const prof = new Map(profiles.map((p) => [p.id, p]))
   const inDir = new Set(listed.map((r) => r.id))
+  const periods = await readDocPeriods(unique, admin)
   for (const tp of tutors) {
     const p = prof.get(tp.id)
     if (!p || p.role !== 'tutor') continue
@@ -63,6 +66,8 @@ export async function loadProfileShares(ids: string[]): Promise<Map<string, Prof
       claimedAt: tp.claimed_at as string | null,
       isSeed: p.is_seed as boolean | null,
       isTeamAccount: p.is_team_account as boolean | null,
+      // PR-42: paused for missing documents (the stored lock).
+      docsLocked: docsLocked(periods.get(tp.id) ?? null),
       cnicRejected: lower(p.verification_state) === 'rejected',
       photoRejected: lower(p.profile_pic_status) === 'rejected',
       selfieRejected: lower(p.selfie_status) === 'rejected',

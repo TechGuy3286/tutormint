@@ -11,6 +11,7 @@ import { logActivity } from '@/lib/activityLog'
 import { recordFieldChanges, type Step1Field } from '@/lib/fieldHistory'
 import { loadLockFacts } from '@/lib/docLocks'
 import { cnicSideOf } from '@/lib/docLockCore'
+import { syncDocPeriod } from '@/lib/docPeriod'
 import { adminUploadDecision, uploadStatusLabel } from '@/lib/adminDocUploadCore'
 
 // PR83 (Part B) — staff upload of a tutor's step-1 IMAGES: CNIC front/back,
@@ -171,6 +172,8 @@ export async function POST(request: Request) {
       field = side === 'back' ? 'cnic_back' : 'cnic_front'
       // A dark or blank CNIC side is flagged for review (owner, 16 Nov 2026).
       after(() => checkPhotosAfterUpload(tutorId))
+      // PR-42: staff uploading the last of the three unlocks a paused account too.
+      after(() => syncDocPeriod(tutorId))
     } else {
       if (!review) await admin.from('tutor_profiles').update({ selfie_url: result.doc.originalPath }).eq('id', tutorId)
       if (approve) {

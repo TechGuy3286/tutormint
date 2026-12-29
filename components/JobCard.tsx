@@ -1,6 +1,7 @@
 'use client'
 
 import { postGated } from '@/lib/gatedFetch'
+import { setVerifyIntent } from '@/lib/verifyIntent'
 import TimeAgo from '@/components/TimeAgo'
 import { publicAppliedLine } from '@/lib/applicationStageCore'
 import { budgetLabel, compactBudgetLabel } from '@/lib/feeBands'
@@ -299,6 +300,8 @@ function JobCardInner({
     setState('sending')
     setNotice(null)
     try {
+      // PR-42: remember this tuition across the payment (an unpaid tutor gets the verify sheet).
+      setVerifyIntent({ path: detailHref, action: 'apply' })
       const r = await postGated('/api/applications', { jobId: job.id }, upgradeSheet?.showGate)
       if (r.ok) {
         setState('done')

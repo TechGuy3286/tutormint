@@ -26,6 +26,7 @@ import {
   previewCounts,
   serialiseSplit,
   splitChanges,
+  splitForTutor,
   type OnboardingPreview,
   type OnboardingSplit,
   type SplitChange,
@@ -46,6 +47,17 @@ export const loadOnboardingSplit = memoize(
   ['tutor-onboarding-split'],
   { revalidate: 60, tags: [TAG] },
 )
+
+/** PR-42: ONE tutor's split — the Owner's, with the CNIC steps After fee for
+ *  a tutor who signed up on or after 1 Jan 2027 (splitForTutor). Every page
+ *  that hands a split to one tutor's onboarding screens uses this. */
+export async function loadTutorSplit(tutorId: string): Promise<OnboardingSplit> {
+  const split = await loadOnboardingSplit()
+  const admin = createAdminClient()
+  if (!admin) return split
+  const { data } = await admin.from('profiles').select('created_at').eq('id', tutorId).maybeSingle()
+  return splitForTutor(split, (data?.created_at as string | null) ?? null)
+}
 
 /** Before-fee steps still to do (the fee counted) — the preview's measure. */
 export function remainingBeforeFee(f: FlowFacts, split: OnboardingSplit): number {

@@ -42,6 +42,7 @@ export const NOTIFICATION_GROUPS = {
   account: [
     'plan_activated',
     'onboarding_continue',
+    'documents_due',
     'plan_expiring',
     'plan_expired',
     'payment_submitted',

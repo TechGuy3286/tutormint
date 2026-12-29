@@ -22,6 +22,7 @@ import { TUTOR_SUBJECT_CAP, TOO_MANY_SUBJECTS } from '@/lib/tutorSubjectCap'
 import { doNotUseRefusal } from '@/lib/contactWithdraw'
 import { TAGLINE_MAX, BIO_MAX } from '@/lib/ai/taglineBrief'
 import { detectAbuse } from '@/lib/abuse/filter'
+import { syncDocPeriod } from '@/lib/docPeriod'
 
 // PR83 (Part B) — staff edits of a tutor's step-1 TEXT/SET fields from
 // /admin/tutors/[id]: mobile, CNIC number, subjects, city, areas. Images
@@ -182,6 +183,8 @@ export async function POST(request: Request) {
     await recordFieldChanges([{ tutorId, field: 'cnic_number', oldValue: maskCnicHistory(oldCnic), newValue: maskCnicHistory(formatted), changedBy: gate.actor.id, changedByRole: 'staff', changedByEmail: actorEmail, reason }])
     await audit('cnic_number')
     await timeline('cnic_number')
+    // PR-42: the number may be the last of the three — a paused account unlocks.
+    await syncDocPeriod(tutorId)
     return NextResponse.json({ ok: true })
   }
 

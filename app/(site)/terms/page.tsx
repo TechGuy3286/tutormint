@@ -5,6 +5,7 @@ import Link from 'next/link'
 import LegalDoc, { entitySection, type LegalSection } from '@/components/LegalDoc'
 import { DOUBLE_CHARGE_LINE, NON_REFUNDABLE_NOTICE } from '@/lib/nonRefundableCore'
 import { MEMBER_PAYMENTS_CLAUSE, VERIFIED_MEANING_LINE } from '@/lib/paymentDisclaimerCore'
+import { TERMS_DOCUMENTS_SENTENCE } from '@/lib/docPeriodCore'
 
 // Terms of Service.
 //
@@ -107,6 +108,8 @@ const SECTIONS: LegalSection[] = [
           verified, their city, area, subjects and gender are set, and their account is in good
           standing.
         </p>
+        {/* PR-42: one plain sentence (lib/docPeriodCore TERMS_DOCUMENTS_SENTENCE). */}
+        <p data-terms-documents="">{TERMS_DOCUMENTS_SENTENCE}</p>
         <p>
           <strong>Parents, schools and academies</strong> post tuitions, message tutors and request
           demo lessons once their mobile number is verified. Sending a CNIC and home address is

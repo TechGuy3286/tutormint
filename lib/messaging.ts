@@ -18,6 +18,7 @@
 // Bodies are stored verbatim and masked on the way out -- see lib/masking.ts.
 
 import { GET_VERIFIED_TO_MESSAGE } from '@/lib/tutorMessagingCore'
+import { DOCS_PAUSED_HREF, PAUSED_TEXT } from '@/lib/docPeriodCore'
 import { PARENT_MOBILE_GATE_MESSAGE, PARENT_MOBILE_HREF } from '@/lib/parentGate'
 import { pageAll, pageAllIn } from '@/lib/pageAll'
 import { memberUnavailable } from '@/lib/selfPause'
@@ -142,8 +143,8 @@ export async function canStartThread(
     return {
       ok: false,
       status: 403,
-      error: 'Your account is suspended, so you cannot start conversations. Contact support.',
-      upgrade: '/support',
+      error: ent.docsLocked ? PAUSED_TEXT : 'Your account is suspended, so you cannot start conversations. Contact support.',
+      upgrade: ent.docsLocked ? DOCS_PAUSED_HREF : '/support',
       gate: await buildGate('suspended', ent),
     }
   }
@@ -397,6 +398,10 @@ export async function sendMessage(params: {
       }
       // A rejected document pauses sending too (PR106-H4 §2).
       const sEnt = await getEntitlements(me)
+      // PR-42: paused for missing documents — existing chats stay, no new messages.
+      if (sEnt.docsLocked) {
+        return { ok: false, status: 403, error: PAUSED_TEXT, gate: await buildGate('suspended', sEnt) }
+      }
       if (sEnt.docRejected && sEnt.rejectedDoc) {
         return {
           ok: false,

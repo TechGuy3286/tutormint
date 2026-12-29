@@ -22,6 +22,12 @@ import {
 import { parseFuTab } from '@/lib/tutorFollowUpTabsCore'
 import { parseParentChip } from '@/lib/parentFollowUpCore'
 import { waChatHref, waSendHref } from '@/lib/waLinkCore'
+import { periodTags } from '@/lib/docPeriodCore'
+import { cnicDueMessage } from '@/lib/followUpTemplatesCore'
+import { FU_CNIC_DUE_KEY } from '@/lib/docPeriodCore'
+import { firstNameOf } from '@/lib/staffOutreachCore'
+import { loadSupportWhatsApp } from '@/lib/applicationTemplates'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { CHIP_HINT } from '@/lib/tutorPipelineCore'
 import { senderRefCode } from '@/lib/staffSignups'
 import { loadBackendSupportKpi } from '@/lib/backendSupportKpi'
@@ -279,6 +285,14 @@ export default async function PeopleTabs({
   const ids = page.rows.map((x) => x.id)
   const [members, shares, erased] = await Promise.all([loadMemberCards(ids), isTutors ? loadProfileShares(ids) : Promise.resolve(null), loadErasedAt(ids)])
   const mayFollow = roleSatisfies(role, SCREEN_ACCESS.unpaidSignups)
+  // PR-42: the "CNIC due" WhatsApp for paid tutors in the document period —
+  // read only when such a card is on screen.
+  const cnicDue = isTutors && mayFollow && page.rows.some(({ row }) => row.pipe?.stage === 'paid' && periodTags(row.pipe.docPeriod).length > 0)
+    ? await Promise.all([
+        createAdminClient()?.from('admin_message_templates').select('body').eq('key', FU_CNIC_DUE_KEY).maybeSingle().then((r) => (r.data?.body as string | null) ?? null, () => null) ?? null,
+        loadSupportWhatsApp(),
+      ]).then(([body, support]) => ({ body, support }))
+    : null
 
   const items: GridItem[] = page.rows.map(({ id, row: p }) => {
     // PR-11: an erased member — the grey card, nothing personal, no buttons.
@@ -313,6 +327,10 @@ export default async function PeopleTabs({
                 waHref: msisdn && pipe.message ? waSendHref(msisdn, pipe.message, refCode) : null,
                 chatHref: waChatHref(msisdn),
                 telHref: msisdn ? `tel:+${msisdn}` : null,
+                cnicDueHref:
+                  cnicDue && msisdn && pipe.stage === 'paid' && periodTags(pipe.docPeriod).length > 0
+                    ? waSendHref(msisdn, cnicDueMessage(cnicDue.body, firstNameOf(m?.name ?? ''), cnicDue.support), refCode)
+                    : null,
               },
             }
           : null,
