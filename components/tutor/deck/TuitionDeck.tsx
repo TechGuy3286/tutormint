@@ -6,6 +6,7 @@ import { X, Check, ArrowRight, BadgeCheck, MapPin } from 'lucide-react'
 import TimeAgo from '@/components/TimeAgo'
 import { useToast } from '@/components/ui/Toast'
 import { useUpgradeSheet } from '@/components/upgrade/UpgradeProvider'
+import { lockBodyScroll } from '@/lib/scrollLock'
 import { postGated } from '@/lib/gatedFetch'
 import type { Gate } from '@/lib/gate'
 import { setVerifyIntent } from '@/lib/verifyIntent'
@@ -99,11 +100,8 @@ export default function TuitionDeck({ deck, onClose }: { deck: DeckData; onClose
   useEffect(() => {
     void post({ action: 'shown', cards: deck.cards.length, total: deck.total })
     closeRef.current?.focus()
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = prev
-    }
+    // PR-44: the shared lock (the verify sheet may close after the deck).
+    return lockBodyScroll()
   }, [deck.cards.length, deck.total])
 
   const advance = useCallback(

@@ -1,21 +1,31 @@
 'use client'
 
 import { useEffect, useState, type ComponentType } from 'react'
+import { usePathname } from 'next/navigation'
 import type { DeckData } from '@/lib/tuitionDeckCore'
+import { overlayAllowed, overlayStillOnPage } from '@/lib/overlayRouteCore'
 
 // PR-43 Part A: asks for today's tuition deck once the dashboard has loaded
 // and the browser is idle, and only then fetches the deck's own code (a
 // separate chunk). Mounted on the tutor dashboard only — never on a public
 // page, so public pages and the phone JavaScript budget are unchanged. The
 // server decides whether the deck opens today (lib/tuitionDeckCore).
+//
+// PR-44: the deck belongs to the page it opened on — a route change (e.g.
+// "Verify now" → /pay/choose) closes it — and it never asks, loads or shows on
+// a payment page, a payment result page or the CNIC upload page.
 
 type DeckProps = { deck: DeckData; onClose: () => void }
 
 export default function TuitionDeckLoader() {
+  const pathname = usePathname()
   const [deck, setDeck] = useState<DeckData | null>(null)
+  const [seenPath, setSeenPath] = useState(pathname)
   const [Deck, setDeckComponent] = useState<ComponentType<DeckProps> | null>(null)
+  const allowed = overlayAllowed(pathname)
 
   useEffect(() => {
+    if (!allowed) return
     let gone = false
     const go = async () => {
       try {
@@ -39,8 +49,15 @@ export default function TuitionDeckLoader() {
       if (idle) window.cancelIdleCallback(id)
       else window.clearTimeout(id)
     }
-  }, [])
+    // Asked once per page; a later route change only closes it (below).
+  }, [allowed])
 
-  if (!deck || !Deck) return null
+  // Route changed → the deck is gone (adjusted while rendering, no stale frame).
+  if (!overlayStillOnPage(seenPath, pathname)) {
+    setSeenPath(pathname)
+    if (deck) setDeck(null)
+  }
+
+  if (!deck || !Deck || !allowed) return null
   return <Deck deck={deck} onClose={() => setDeck(null)} />
 }

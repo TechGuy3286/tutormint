@@ -7,6 +7,7 @@ import type { Gate } from '@/lib/gate'
 import { COMING_SOON_LABEL, upgradeBlocked } from '@/lib/upgradesPausedCore'
 import VerifyAccountSheet from '@/components/upgrade/VerifyAccountSheet'
 import { VERIFY_BADGE_HREF } from '@/lib/verifyIntent'
+import { lockBodyScroll } from '@/lib/scrollLock'
 
 // The one answer to "you cannot do that yet".
 //
@@ -59,12 +60,13 @@ export default function UpgradeSheet({ gate, onClose }: { gate: Gate; onClose: (
       }
     }
     document.addEventListener('keydown', onKey)
-    // The page behind must not scroll under a bottom sheet.
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    // The page behind must not scroll under a bottom sheet (PR-44: the shared
+    // lock, so the deck and the sheet closing in any order never leave the next
+    // page — the payment page — unable to scroll).
+    const unlock = lockBodyScroll()
     return () => {
       document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prev
+      unlock()
     }
   }, [onClose])
 

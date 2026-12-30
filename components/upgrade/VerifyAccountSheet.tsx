@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { BadgeCheck } from 'lucide-react'
 import { afterFeeReturnPath, payChoiceHref } from '@/lib/returnTo'
 import { intentReturnPath, takeVerifyIntent, VERIFY_NOW, VERIFY_SHEET_TEXT, type VerifyIntent } from '@/lib/verifyIntent'
+import { OPEN_PAYMENT_PAGE, VERIFY_OPEN_TIMEOUT_MS } from '@/lib/overlayRouteCore'
 
 // PR-42 "Apply first, verify at the moment of action": an unpaid tutor who taps
 // Apply or View number (dashboard, Browse, a tuition page) or the "Not verified
@@ -36,11 +37,28 @@ export default function VerifyAccountSheet({ onClose, source = null }: { onClose
     trackVerifySheet('shown', source ?? intent.current?.action ?? 'apply')
   }, [source])
 
+  // PR-44: "Opening…" never sticks. The sheet closes by itself when the route
+  // changes (UpgradeProvider); if the payment page has not opened after 5 s the
+  // button resets and a plain link opens it with a full page load.
+  const [slowHref, setSlowHref] = useState<string | null>(null)
+  const timer = useRef<number | null>(null)
+  useEffect(() => () => {
+    if (timer.current) window.clearTimeout(timer.current)
+  }, [])
+
   const start = () => {
     setStarting(true)
+    setSlowHref(null)
     trackVerifySheet('verify_now', source ?? intent.current?.action ?? 'apply')
+    // The payment page, with the tuition remembered (PR-42).
     const here = intent.current ? intentReturnPath(intent.current) : window.location.pathname + window.location.search
-    router.push(payChoiceHref('verified', afterFeeReturnPath(here, 'paid') ? here : null))
+    const href = payChoiceHref('verified', afterFeeReturnPath(here, 'paid') ? here : null)
+    if (timer.current) window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => {
+      setStarting(false)
+      setSlowHref(href)
+    }, VERIFY_OPEN_TIMEOUT_MS)
+    router.push(href)
   }
 
   return (
@@ -66,6 +84,13 @@ export default function VerifyAccountSheet({ onClose, source = null }: { onClose
           Not now
         </button>
       </div>
+      {slowHref && (
+        <p className="text-center text-sm">
+          <a href={slowHref} data-open-payment-page="" className="inline-flex min-h-[44px] items-center font-bold text-tm-navy underline">
+            {OPEN_PAYMENT_PAGE}
+          </a>
+        </p>
+      )}
     </div>
   )
 }
