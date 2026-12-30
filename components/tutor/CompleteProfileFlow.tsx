@@ -1963,6 +1963,7 @@ function MobileStep({
               verified the tutor can enter a different one; sending to the new
               number cancels the old code. No resend to the SAME number. */}
           <OtpCodeEntry
+            signupHelp
             code={otp}
             onChange={setOtp}
             onVerify={() => void verify()}

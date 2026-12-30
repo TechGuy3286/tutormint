@@ -92,7 +92,7 @@ test('Paid / Unpaid: the Verification Fee by any method, Owner grant included', 
   assert.equal(paidTag(undefined), 'unpaid')
   // verified_fee_paid_at is the one fact — set by a payment AND by an Owner grant.
   assert.match(read('lib/peopleDirectory.ts'), /feePaidAt: \(t\?\.verified_fee_paid_at as string \| null\) \?\? null/)
-  assert.ok(read('lib/adminSummary.ts').includes('{ paid: paidTag(p.feePaidAt) }'))
+  assert.ok(read('lib/adminSummary.ts').includes('{ paid: paidTag(p.feePaidAt), mob: mobileTag(p.mobileOk) }'))
 })
 
 test('Parents: posted / not posted, and one verification chip each', () => {

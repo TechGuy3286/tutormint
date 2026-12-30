@@ -725,7 +725,7 @@ export function stageHref(stage: PipeStage | 'all' | typeof REUPLOADED | typeof 
 }
 
 /** The address keys that mean "a filter was chosen" on People → Tutors. */
-const TUTOR_FILTER_KEYS = ['stage', 'fu', 'q', 'ni', 'signed', 'deleted', 'all', 'docs', 'paid', 'stop']
+const TUTOR_FILTER_KEYS = ['stage', 'fu', 'q', 'ni', 'signed', 'deleted', 'all', 'docs', 'paid', 'stop', 'mob']
 
 /**
  * The stage People → Tutors shows (owner, 9 Nov 2026): opened with no filter

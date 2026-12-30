@@ -4,6 +4,7 @@ import { type ReactNode } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import SubmitEscape from '@/components/SubmitEscape'
 import { supportWhatsappHref } from '@/lib/errorMessages'
+import { otpHelpHref, OTP_HELP_LABEL } from '@/lib/mobileVerifyCore'
 
 // The ONE shared SMS code (OTP) entry (PR82), used on every member surface that
 // enters a code from an SMS: the onboarding contact step, the verify-phone gate
@@ -95,6 +96,7 @@ export default function OtpCodeEntry({
   errorRef,
   stuckHref,
   errorExtra,
+  signupHelp = false,
 }: {
   code: string
   /** Receives the already-sanitised value (digits only, max 6). */
@@ -122,6 +124,8 @@ export default function OtpCodeEntry({
   stuckHref?: string | null
   /** Extra content inside the error block (e.g. a "Start over" link). */
   errorExtra?: ReactNode
+  /** PR-43 Part C: the mobile sign-up / verification screens show "Didn't get the code? Message us on WhatsApp". */
+  signupHelp?: boolean
 }) {
   const blocked = busy || locked || disabled || code.length < OTP_LENGTH
 
@@ -181,6 +185,23 @@ export default function OtpCodeEntry({
           Use a different number
         </button>
       )}
+      {signupHelp && <OtpHelpLink />}
     </div>
+  )
+}
+
+/** PR-43 Part C: "Didn't get the code? Message us on WhatsApp" — support with a fixed line,
+ *  never the member's number. The one-code-for-life rule stays (no resend, no timer). */
+export function OtpHelpLink() {
+  return (
+    <a
+      data-otp-help=""
+      href={otpHelpHref()}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex min-h-[44px] w-full items-center justify-center px-1 text-center text-xs font-bold text-tm-green-deep hover:underline"
+    >
+      {OTP_HELP_LABEL}
+    </a>
   )
 }

@@ -33,6 +33,7 @@ import {
 } from '@/lib/tutorPipelineCore'
 import { REUPLOADED_LABEL } from '@/lib/tutorPipelineCardCore'
 import { DROPOFF_STEPS } from '@/lib/onboardingDropoffCore'
+import { MOBILE_FILTER_PARAM, MOBILE_UNVERIFIED, MOBILE_UNVERIFIED_HINT, MOBILE_UNVERIFIED_LABEL } from '@/lib/mobileVerifyCore'
 import { DOCS_DUE_LABEL, DOCS_DUE_TAG, DOCS_PAUSED_LABEL, DOCS_PAUSED_TAG } from '@/lib/docPeriodCore'
 import { isSignupWindow, type SignupWindow } from '@/lib/staffOutreachCore'
 import { pickChips } from '@/lib/cardGridPagingCore'
@@ -117,6 +118,8 @@ export function peopleListQuery(
               },
             ]
           : []),
+        // PR-43 Part C: "Mobile not verified" (newest sign-ups first).
+        ...(showDeleted ? [] : [{ param: MOBILE_FILTER_PARAM, label: 'Mobile', options: [{ key: 'all', label: 'All', hint: 'Every member, whether their mobile is verified or not.' }, { key: MOBILE_UNVERIFIED, label: MOBILE_UNVERIFIED_LABEL, hint: MOBILE_UNVERIFIED_HINT }] }]),
         // People → Paid (owner, 10 Nov 2026): All paid · Verified · Premium · Featured.
         ...(stageSel === 'paid' && !showDeleted
           ? [{ param: 'plan', label: 'Plan', options: PLAN_FILTER.map((p) => ({ key: p.key, label: p.label })) }]
@@ -160,6 +163,8 @@ export function peopleListQuery(
           label: 'Verification',
           options: [{ key: 'all', label: 'All' }, ...PARENT_CHIPS.map((c) => ({ key: c.key, label: c.label, hideWhenZero: c.key === 'rejected' }))],
         },
+        // PR-43 Part C: "Mobile not verified" (newest sign-ups first).
+        ...(showDeleted ? [] : [{ param: MOBILE_FILTER_PARAM, label: 'Mobile', options: [{ key: 'all', label: 'All', hint: 'Every member, whether their mobile is verified or not.' }, { key: MOBILE_UNVERIFIED, label: MOBILE_UNVERIFIED_LABEL, hint: MOBILE_UNVERIFIED_HINT }] }]),
       ]
 
   // Not interested (tutors): off every list, under its own grey chip with Undo.
@@ -188,7 +193,8 @@ export function peopleListQuery(
   const stageOrder: 'pos' | 'sort_asc' =
     isTutors && ((followRow && sel.fu !== 'not' && sel.stage !== 'approved') || sel.stage === 'waiting') ? 'sort_asc' : 'pos'
   // PR-30: Newest / Oldest first (sign-up time) replaces the stage's order.
-  const order = listOrderFor(sort) ?? stageOrder
+  // PR-43: "Mobile not verified" lists the newest sign-ups first unless a sort is chosen.
+  const order = listOrderFor(sort) ?? (sel[MOBILE_FILTER_PARAM] === MOBILE_UNVERIFIED ? 'joined_desc' : stageOrder)
   return {
     list: peopleList(isTutors ? 'tutor' : 'parent'),
     isTutors,
@@ -207,14 +213,14 @@ export function peopleListQuery(
     // "Any step" is no filter at all, so it adds nothing to the query (PR-42).
     rowQuery: rows
       .map((r) => ({ param: r.sqlParam ?? r.param, value: sel[r.param] ?? r.options[0].key }))
-      .filter((q) => !(q.param === 'stop' && q.value === 'all')),
+      .filter((q) => !((q.param === 'stop' || q.param === MOBILE_FILTER_PARAM) && q.value === 'all')),
     joined,
     sort,
   }
 }
 
 /** The address keys a People list depends on — carried onto Export CSV. */
-export const PEOPLE_LIST_KEYS = ['tab', 'all', 'deleted', 'erase', 'ni', 'signed', 'stage', 'plan', 'stop', 'fu', 'posted', 'pv', 'q', 'joined', 'jfrom', 'jto', 'sort'] as const
+export const PEOPLE_LIST_KEYS = ['tab', 'all', 'deleted', 'erase', 'ni', 'signed', 'stage', 'plan', 'stop', 'mob', 'fu', 'posted', 'pv', 'q', 'joined', 'jfrom', 'jto', 'sort'] as const
 
 /** The Export CSV link for the list on screen: the same address keys, nothing else. */
 export function peopleExportHref(tab: 'tutors' | 'parents' | 'staff', sp: Sp): string {

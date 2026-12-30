@@ -8,6 +8,7 @@ import PeriodPicker from './PeriodPicker'
 import ActiveChart from './ActiveChart'
 import { loadDropoffReports, loadVerifyFunnel } from '@/lib/insightsOnboarding'
 import { DROPOFF_WINDOWS } from '@/lib/onboardingDropoffCore'
+import { loadDeckReport } from '@/lib/insightsDeck'
 
 // Admin → Insights (owner, 20 Nov 2026 — PR-12). The Owner and the Project
 // Managers (SCREEN_ACCESS.insights) and, since PR-16, the account on the
@@ -33,7 +34,8 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
   const data = await loadInsightsPeriod(p.from, p.to, { nowMs, buildMissing: 2 })
   const subjectLabel = await subjectLabels([...data.searches, ...data.zeroSearches])
   // PR-42: where unpaid tutors stopped (today / 7 / 30 days) and the verify-sheet funnel.
-  const [dropoff, verify] = await Promise.all([loadDropoffReports(nowMs), loadVerifyFunnel(nowMs)])
+  // PR-43: the daily tuition swipe deck.
+  const [dropoff, verify, deck] = await Promise.all([loadDropoffReports(nowMs), loadVerifyFunnel(nowMs), loadDeckReport(nowMs)])
   const q = `from=${p.from}&to=${p.to}`
 
   return (
@@ -190,6 +192,58 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
               </div>
             ))}
           </div>
+        ) : (
+          <p className="text-xs font-bold text-slate-700">This could not load. Open the page again in a minute.</p>
+        )}
+      </section>
+
+      <section className={card} data-deck-report="">
+        <h3 className={h3}>Tuition deck</h3>
+        <p className="text-[11px] text-slate-700">
+          The daily swipe deck on the tutor dashboard. Swipes are counted each time; the unpaid and limit steps count each tutor once.
+          &ldquo;Paid within 24 h&rdquo; = paid the Verification Fee within a day of the sheet. &ldquo;Then upgraded&rdquo; = bought a higher plan after reaching the limit.
+        </p>
+        {deck ? (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(['today', 'last7'] as const).map((k) => (
+                <div key={k} className="space-y-2">
+                  <p className="text-xs font-black text-tm-navy">{k === 'today' ? 'Today' : 'Last 7 days'}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Stat label="Decks shown" value={deck[k].shown} />
+                    <Stat label="Decks closed" value={deck[k].closed} />
+                    <Stat label="Swiped right (apply)" value={deck[k].swipedRight} />
+                    <Stat label="Swiped left (skip)" value={deck[k].swipedLeft} />
+                    <Stat label="Unpaid: swiped right" value={deck[k].unpaidRight} />
+                    <Stat label="Unpaid: saw the sheet" value={deck[k].unpaidSheet} />
+                    <Stat label="Unpaid: paid within 24 h" value={deck[k].unpaidPaid24h} />
+                    <Stat label="Paid: applied from the deck" value={deck[k].paidApplies} />
+                    <Stat label="Reached the monthly limit" value={deck[k].limitReached} />
+                    <Stat label="Then upgraded" value={deck[k].upgraded} />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs font-black text-tm-navy">Parents&rsquo; side: applications per tuition per day</p>
+            <p className="text-[11px] text-slate-700">
+              Over the tuitions that got at least one application that day.{' '}
+              {deck.flood.startedOn ? `The deck started on ${deck.flood.startedOn}; "Before" is the 7 days before that.` : 'The deck has not been shown yet.'}
+            </p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {([['Today', deck.flood.today], ['Last 7 days', deck.flood.last7], ['Before the deck', deck.flood.before]] as const).map(([label, f]) => (
+                <div key={label} className="space-y-1 rounded-xl bg-tm-bg p-3">
+                  <p className="text-[11px] font-bold text-slate-700">{label}</p>
+                  {f ? (
+                    <p className="text-sm font-black text-tm-navy">
+                      Average {f.average} · Highest {fmt(f.highest)}
+                    </p>
+                  ) : (
+                    <p className="text-sm font-bold text-slate-700">—</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
         ) : (
           <p className="text-xs font-bold text-slate-700">This could not load. Open the page again in a minute.</p>
         )}

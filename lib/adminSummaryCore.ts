@@ -87,6 +87,14 @@ export const DIRTY_IGNORED_EVENTS = new Set([
   'verify_sheet_tap',
   'verify_sheet_shown',
   'verify_sheet_verify_now',
+  // PR-43: the tuition deck (counts in Insights only).
+  'deck_shown',
+  'deck_closed',
+  'deck_swipe_apply',
+  'deck_swipe_skip',
+  'deck_sheet',
+  'deck_applied',
+  'deck_limit',
 ])
 
 // ----------------------------------------------------------------- badges ---

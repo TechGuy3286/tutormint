@@ -100,6 +100,8 @@ export type GridItem = {
   dupes?: { id: string; name: string; reason: string; reasonKey?: string }[]
   /** People → Tutors: the pipeline stage and its follow-up (owner, 8 Nov 2026). */
   pipe?: { card: PipeCard; links: PipeLinks } | null
+  /** PR-43 Part C: WhatsApp the member the "we can verify your mobile" message (mobile not verified). */
+  mobileVerifyHref?: string | null
   /** PR-11: erased on request — a grey "Deleted user · erased <date>" card with
    *  the default avatar; nothing personal, no buttons. */
   erasedAt?: string | null
@@ -466,7 +468,14 @@ function MemberBody({
         links={it.pipe.links}
         m={{ name: m.name, avatarUrl: m.avatarUrl, gender: m.gender, city: m.city, joinedAt: m.joinedAt, completion: m.completion, badges: m.badges }}
         reviewHref={it.reviewHref}
-        extra={it.dupes && it.dupes.length > 0 ? <DupesLine it={it} /> : null}
+        extra={
+          it.dupes?.length || it.mobileVerifyHref ? (
+            <>
+              {it.dupes && it.dupes.length > 0 && <DupesLine it={it} />}
+              {it.mobileVerifyHref && <MobileVerifyLink href={it.mobileVerifyHref} />}
+            </>
+          ) : null
+        }
       />
     )
   }
@@ -550,6 +559,7 @@ function MemberBody({
         <Link href={openHref} className={`${BTN} bg-tm-navy text-white hover:bg-tm-navy-hover`}>
           <ExternalLink aria-hidden size={13} /> Open
         </Link>
+        {it.mobileVerifyHref && <MobileVerifyLink href={it.mobileVerifyHref} />}
         {fu && it.memberId && (
           <FollowUpActions
             memberId={it.memberId}
@@ -700,5 +710,21 @@ function DeletedBody({ it }: { it: GridItem }) {
         </Link>
       )}
     </div>
+  )
+}
+
+/** PR-43 Part C: the "we can verify your mobile" WhatsApp (template fu_mobile_verify). Staff then
+ *  verify the number with the existing manual mobile-verify action on the member page. */
+function MobileVerifyLink({ href }: { href: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-mobile-verify=""
+      className={`${BTN} self-start border border-tm-green-deep text-tm-green-deep hover:bg-tm-tint-green`}
+    >
+      WhatsApp: verify mobile
+    </a>
   )
 }

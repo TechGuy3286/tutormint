@@ -47,6 +47,7 @@ import { loadInterestInboxRecent } from '@/lib/interestInbox'
 import { receiptsWaitingCount } from '@/lib/payments/receipt'
 import { loadTeamOverview } from '@/lib/teamOverview'
 import { loadSignupFunnel } from '@/lib/siteVisits'
+import { mobileTag } from '@/lib/mobileVerifyCore'
 import { loadAiAssistantTotals, loadSignupSources } from '@/lib/signupSources'
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
@@ -268,7 +269,10 @@ function peopleRows(
     const d = role === 'tutor' ? (docs.get(p.id) ?? null) : null
     const pipe = role === 'tutor' ? (pipeline?.get(p.id) ?? null) : null
     const tags: Record<string, string> =
-      role === 'tutor' ? { paid: paidTag(p.feePaidAt) } : { posted: postedTag(p.parent?.tuitionsTotal ?? 0), pv: p.parent?.verification ?? 'none' }
+      // PR-43: 'mob' = the People filter "Mobile not verified" (tutors and parents).
+      role === 'tutor'
+        ? { paid: paidTag(p.feePaidAt), mob: mobileTag(p.mobileOk) }
+        : { posted: postedTag(p.parent?.tuitionsTotal ?? 0), pv: p.parent?.verification ?? 'none', mob: mobileTag(p.mobileOk) }
     const row: PeopleCardRow = {
       name: p.name,
       badge,

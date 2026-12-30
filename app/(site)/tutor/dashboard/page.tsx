@@ -21,6 +21,7 @@ import { computeCompletion } from '@/lib/completion'
 import { getEntitlements } from '@/lib/entitlements'
 import { savedJobsForTutor, resolveTutorScope, tutorFeed, feedGenderFilter, browseJobs, NO_JOB_FILTERS } from '@/lib/jobFeed'
 import TuitionsWaitingCard from '@/components/tutor/TuitionsWaitingCard'
+import TuitionDeckLoader from '@/components/tutor/deck/TuitionDeckLoader'
 import { readDocPeriod } from '@/lib/docPeriodRead'
 import { docsDue, REMINDER_TEXT, UPLOAD_NOW, DOCS_UPLOAD_HREF } from '@/lib/docPeriodCore'
 import { unreadMessageCount } from '@/lib/messaging'
@@ -203,6 +204,9 @@ export default async function TutorDashboardPage() {
       {/* PR-16: the phone column, widened on desktop so the tiles run four to a row. */}
       <div className="mx-auto w-full max-w-[480px] space-y-3 md:max-w-[720px]">
         <Breadcrumbs items={[{ label: 'Dashboard' }]} />
+
+        {/* PR-43: the daily tuition swipe deck — asked for after load; its code is its own chunk. */}
+        <TuitionDeckLoader />
 
         {/* 3.1 Profile card — minimal. */}
         <TutorHeaderCard

@@ -210,6 +210,8 @@ const WA_REGISTRY: Record<string, 'parent-situation' | 'parent-specific' | 'not-
   'lib/tutorPipelineCore.ts': 'not-parent',
   // PR-18 Start follow-ups: the tutor's stage message (tutors only).
   'lib/followUpMode.ts': 'not-parent',
+  // PR-43: the OTP help link (to support, no member data) and the tutor-only "verify mobile" text.
+  'lib/mobileVerifyCore.ts': 'not-parent',
 }
 
 test('every staff WhatsApp builder is declared; parent sends use the situation message', () => {

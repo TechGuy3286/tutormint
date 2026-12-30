@@ -53,6 +53,7 @@ import LiveSelfieCapture from '@/components/tutor/LiveSelfieCapture'
 import CityPicker from '@/components/forms/CityPicker'
 import { NEXT_HINTS, REQUIRED_COMPLETE_FEE_LINE, nextHint, progressDashes } from '@/lib/onboarding/progressCore'
 import { whatsappBeforeFee, type OnboardingSplit } from '@/lib/onboardingSettingsCore'
+import { WHATSAPP_SAME_LABEL, whatsappSameDefault, whatsappToSave } from '@/lib/mobileVerifyCore'
 import { beforeFeeStatus } from '@/lib/profileRequired'
 
 // PR-17 C.5: what a tutor typed on a step survives Back (and coming forward
@@ -1141,6 +1142,18 @@ function ContactStep({ facts, smsAvailable, shell, onDone, onRefresh, saveProfil
   const [whatsapp, setWhatsappRaw] = useStepDraft('contact.whatsapp', facts.whatsapp)
   const setWhatsapp = (v: string) => { setWhatsappRaw(v); setFacts((f) => (f ? { ...f, whatsapp: v } : f)) }
   const waValid = !!normalisePkMobile(whatsapp)
+  // PR-43 Part B: offered only with a verified mobile; ticked by default unless a
+  // different WhatsApp number is already saved.
+  const waSameOffered = whatsappSameDefault({ phoneVerified: facts.phoneVerified, phone: facts.phone, whatsapp: null })
+  const [waSame, setWaSame] = useState(() => whatsappSameDefault({ phoneVerified: facts.phoneVerified, phone: facts.phone, whatsapp: facts.whatsapp }))
+  // An email sign-up verifies the mobile on the screen before: tick it then.
+  const wasVerified = useRef(facts.phoneVerified)
+  useEffect(() => {
+    if (facts.phoneVerified && !wasVerified.current) {
+      wasVerified.current = true
+      setWaSame(whatsappSameDefault({ phoneVerified: true, phone: facts.phone, whatsapp: facts.whatsapp }))
+    }
+  }, [facts.phoneVerified, facts.phone, facts.whatsapp])
   const [email, setEmailRaw] = useState(facts.email)
   const setEmail = (v: string) => { setEmailRaw(v); setFacts((f) => (f ? { ...f, email: v } : f)) }
   const emailValid = looksLikeEmail(email.trim().toLowerCase())
@@ -1155,16 +1168,27 @@ function ContactStep({ facts, smsAvailable, shell, onDone, onRefresh, saveProfil
     // WhatsApp is a REQUIRED part of the contact step (lib/tutorFlow stepDone, PR86).
     // An empty box used to continue, which left the tutor unable to ever finish
     // onboarding (owner, 15 Oct 2026) — so Next waits for a valid number.
-    onNext: () => { if (!waValid) return; void saveProfile({ profile: { whatsapp: normalisePkMobile(whatsapp) ?? whatsapp.trim() } }).then(() => next()).catch(() => onError('We couldn’t save that. Please try again.')) },
-    nextDisabled: !waValid,
+    // PR-43 Part B: "My WhatsApp number is the same as my mobile", ticked by
+    // default with a verified mobile — then this step is one tap (Next).
+    onNext: () => { const n = whatsappToSave(waSame, facts, whatsapp); if (!n) return; void saveProfile({ profile: { whatsapp: n } }).then(() => next()).catch(() => onError('We couldn’t save that. Please try again.')) },
+    nextDisabled: !whatsappToSave(waSame, facts, whatsapp),
     nextHint: nextHint('whatsapp', whatsappOptional),
     addLater: whatsappOptional ? () => next() : undefined,
     children: (
       <div className="space-y-2">
-        <MobileNumberInput value={whatsapp} onChange={setWhatsapp} ariaLabel="WhatsApp number"
-          className={`min-h-[48px] w-full rounded-xl border p-3 text-sm outline-none ${fieldStateClasses(fieldState({ value: whatsapp, valid: waValid }))}`} />
-        {whatsapp.trim() && !waValid && (<p className="text-[11px] font-bold text-tm-red">Enter a valid Pakistani mobile number.<span lang="ur" dir="rtl" className="block font-semibold text-gray-500">درست پاکستانی موبائل نمبر درج کریں۔</span></p>)}
-        <button type="button" onClick={() => setWhatsapp(facts.phone)} disabled={!facts.phone} className="text-[11px] font-bold text-tm-navy hover:underline disabled:opacity-40">Same as my mobile</button>
+        {waSameOffered && (
+          <label data-wa-same="" className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-gray-200 bg-white px-3 text-sm font-bold text-tm-navy">
+            <input type="checkbox" checked={waSame} onChange={(e) => setWaSame(e.target.checked)} className="h-5 w-5 shrink-0 accent-tm-green-deep" />
+            {WHATSAPP_SAME_LABEL}
+          </label>
+        )}
+        {!waSame && (
+          <>
+            <MobileNumberInput value={whatsapp} onChange={setWhatsapp} ariaLabel="WhatsApp number"
+              className={`min-h-[48px] w-full rounded-xl border p-3 text-sm outline-none ${fieldStateClasses(fieldState({ value: whatsapp, valid: waValid }))}`} />
+            {whatsapp.trim() && !waValid && (<p className="text-[11px] font-bold text-tm-red">Enter a valid Pakistani mobile number.<span lang="ur" dir="rtl" className="block font-semibold text-gray-500">درست پاکستانی موبائل نمبر درج کریں۔</span></p>)}
+          </>
+        )}
       </div>
     ),
   })
@@ -1227,7 +1251,7 @@ function MobileVerifyScreen({ facts, smsAvailable, shell, onVerified, onError }:
       <div className="space-y-3">
         <MobileNumberInput value={phone} readOnly={sent} onChange={setPhone} />
         {sent && (
-          <OtpCodeEntry code={otp} onChange={setOtp} onVerify={() => void verify()} busy={busy} locked={locked} label="" autoFocus={false}
+          <OtpCodeEntry signupHelp code={otp} onChange={setOtp} onVerify={() => void verify()} busy={busy} locked={locked} label="" autoFocus={false}
             onDifferentNumber={() => { setSent(false); setOtp(''); setError(null); setErrorUr(null) }} error={error} errorUr={errorUr} />
         )}
       </div>

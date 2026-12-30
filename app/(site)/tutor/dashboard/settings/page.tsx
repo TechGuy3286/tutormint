@@ -44,6 +44,7 @@ import { parseCredential, serializeCredential } from '@/lib/degrees'
 import EmailCard from '@/components/account/EmailCard'
 import type { Identity } from '@/lib/identity'
 import { formatPkMobile, isSyntheticEmail, normalisePkMobile } from '@/lib/phone'
+import { WHATSAPP_SAME_LABEL, whatsappSameDefault, whatsappToSave } from '@/lib/mobileVerifyCore'
 import { reportSilentFailure } from '@/lib/silentFailure'
 import MemberLockBox from '@/components/account/MemberLockBox'
 import Breadcrumbs from '@/components/Breadcrumbs'
@@ -148,6 +149,8 @@ export default function TutorSettingsPage() {
   // Read-only verified mobile (PR 3b §2.2), from profiles.
   const [phoneNumber, setPhoneNumber] = useState("");
   const [phoneVerified, setPhoneVerified] = useState(false);
+  // PR-43 Part B: "My WhatsApp number is the same as my mobile" — null = not touched (the default rule decides).
+  const [waSameChoice, setWaSameChoice] = useState<boolean | null>(null);
 
   // Change Password
   const [newPassword, setNewPassword] = useState("");
@@ -454,7 +457,7 @@ export default function TutorSettingsPage() {
   // shown name (profiles.full_name, tutor_profiles.full_name) follows in the
   // database. WhatsApp (PR86) is required, stored normalised.
   const saveDetails = async () => {
-    const wa = normalisePkMobile(formData.whatsapp);
+    const wa = whatsappToSave(waSame, { phoneVerified, phone: phoneNumber }, formData.whatsapp);
     if (!wa) throw new Error('Add a valid WhatsApp number (Pakistani mobile format).');
     await postProfileSave(namesPayload({ cnicName: formData.fullName, displayName: formData.displayName, whatsapp: wa, cnicNameLocked }));
     setFormData((f) => ({ ...f, whatsapp: wa }));
@@ -614,6 +617,9 @@ export default function TutorSettingsPage() {
     return st.hasUpload || hasUploadOverride ? 'waiting' : 'missing';
   };
 
+  // PR-43 Part B: offered with a verified mobile; ticked by default unless a different WhatsApp number is saved.
+  const waSameOffered = whatsappSameDefault({ phoneVerified, phone: phoneNumber, whatsapp: null });
+  const waSame = waSameOffered && (waSameChoice ?? whatsappSameDefault({ phoneVerified, phone: phoneNumber, whatsapp: formData.whatsapp }));
   const mobileStatus: CardStatus = phoneVerified ? 'completed' : 'missing';
   const cnicStatus: CardStatus = docCard(statuses?.cnic, false);
   const profilePicStatus: CardStatus = docCard(statuses?.profilePic, !!formData.profileImage);
@@ -1051,24 +1057,30 @@ export default function TutorSettingsPage() {
             />
             <span className="mt-1 block text-[11px] text-gray-500">Leave empty to show your Name on CNIC.</span>
           </label>
-          <label className="block">
+          {waSameOffered && (
+            <label data-wa-same="" className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-gray-200 bg-white px-3 text-xs font-bold text-tm-navy">
+              <input type="checkbox" checked={waSame} onChange={(e) => setWaSameChoice(e.target.checked)} className="h-5 w-5 shrink-0 accent-tm-green-deep" />
+              {WHATSAPP_SAME_LABEL}
+            </label>
+          )}
+          {!waSame && (<label className="block">
             <span className="text-[11px] font-bold text-tm-navy">WhatsApp number</span>
             <input
               type="tel"
               inputMode="tel"
               value={formData.whatsapp}
-              onChange={(e) => setFormData({ ...formData, whatsapp: e.target.value })}
+              onChange={(e) => { setWaSameChoice(false); setFormData({ ...formData, whatsapp: e.target.value }) }}
               placeholder="0300 1234567"
               className="mt-1 w-full rounded-xl border border-gray-200 bg-tm-bg p-3 text-xs font-medium"
             />
             {formData.whatsapp.trim() && !normalisePkMobile(formData.whatsapp) && (
               <span className="mt-1 block text-[11px] font-bold text-tm-red">Enter a valid Pakistani mobile number.</span>
             )}
-          </label>
+          </label>)}
           <SaveBar onSave={saveDetails} onSaved={() => collapse('details')}
             items={[
               { en: 'Type your name as on your CNIC', ur: 'اپنا پورا نام لکھیں', done: formData.fullName.trim().length >= 2 },
-              { en: 'Add your WhatsApp number', ur: 'اپنا واٹس ایپ نمبر شامل کریں', done: !!normalisePkMobile(formData.whatsapp) },
+              { en: 'Add your WhatsApp number', ur: 'اپنا واٹس ایپ نمبر شامل کریں', done: !!whatsappToSave(waSame, { phoneVerified, phone: phoneNumber }, formData.whatsapp) },
             ]} />
         </div>
       ),

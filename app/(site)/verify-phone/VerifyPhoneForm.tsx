@@ -70,6 +70,7 @@ export default function VerifyPhoneForm({ mobile, home }: { mobile: string; home
     <div className="space-y-4">
       <OtpAlreadySentNotice emailSignupHref="/register" />
       <OtpCodeEntry
+        signupHelp
         code={code}
         onChange={setCode}
         onVerify={() => void submit()}

@@ -26,6 +26,7 @@ import { periodTags } from '@/lib/docPeriodCore'
 import { cnicDueMessage } from '@/lib/followUpTemplatesCore'
 import { FU_CNIC_DUE_KEY } from '@/lib/docPeriodCore'
 import { firstNameOf } from '@/lib/staffOutreachCore'
+import { FU_MOBILE_VERIFY_KEY, MOBILE_UNVERIFIED, mobileVerifyMessage } from '@/lib/mobileVerifyCore'
 import { loadSupportWhatsApp } from '@/lib/applicationTemplates'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { CHIP_HINT } from '@/lib/tutorPipelineCore'
@@ -294,6 +295,12 @@ export default async function PeopleTabs({
       ]).then(([body, support]) => ({ body, support }))
     : null
 
+  // PR-43 Part C: the "verify your mobile" WhatsApp for TUTORS whose mobile is not
+  // verified. Parents keep their situation message (a parent WhatsApp is always it).
+  const mobileVerify = isTutors && mayFollow && page.rows.some(({ id, row }) => row.tags?.mob === MOBILE_UNVERIFIED && !erased[id] && !!members.get(id)?.msisdn)
+    ? await (createAdminClient()?.from('admin_message_templates').select('body').eq('key', FU_MOBILE_VERIFY_KEY).maybeSingle().then((r) => (r.data?.body as string | null) ?? null, () => null) ?? null)
+    : undefined
+
   const items: GridItem[] = page.rows.map(({ id, row: p }) => {
     // PR-11: an erased member — the grey card, nothing personal, no buttons.
     if (erased[id]) {
@@ -317,6 +324,8 @@ export default async function PeopleTabs({
       share: shares?.get(id) ?? null,
       searchText: p.searchText,
       tags: p.tags,
+      mobileVerifyHref:
+        mobileVerify !== undefined && p.tags?.mob === MOBILE_UNVERIFIED && msisdn ? waSendHref(msisdn, mobileVerifyMessage(mobileVerify, firstNameOf(m?.name ?? '')), refCode) : null,
       parent: p.parent,
       dupes: directory ? (showAll ? p.dupesAll : p.dupes) : [],
       pipe:

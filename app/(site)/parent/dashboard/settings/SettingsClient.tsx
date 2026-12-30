@@ -427,6 +427,7 @@ export default function SettingsClient({ initial }: { initial: ParentSettings })
             )}
             {otpSent && (
               <OtpCodeEntry
+                signupHelp
                 code={otp}
                 onChange={setOtp}
                 onVerify={verifyCode}

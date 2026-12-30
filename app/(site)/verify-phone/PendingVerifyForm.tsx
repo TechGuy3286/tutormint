@@ -93,6 +93,7 @@ export default function PendingVerifyForm({ next, sentTo }: { next: string | nul
       )}
 
       <OtpCodeEntry
+        signupHelp
         code={code}
         onChange={setCode}
         onVerify={() => void submit()}

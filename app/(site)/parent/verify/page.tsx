@@ -309,7 +309,7 @@ export default function ParentVerifyPage() {
                 {otpSent && (
                   // Shared code entry (PR82). Verify failures show in the page's own
                   // top error block (setErr), so no error props here.
-                  <OtpCodeEntry code={otp} onChange={setOtp} onVerify={verifyOtp} label="" autoFocus={false} />
+                  <OtpCodeEntry signupHelp code={otp} onChange={setOtp} onVerify={verifyOtp} label="" autoFocus={false} />
                 )}
                 {otpMsg && <p className="text-[11px] font-bold text-tm-green-deep">{otpMsg}</p>}
               </>

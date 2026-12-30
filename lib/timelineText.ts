@@ -266,6 +266,20 @@ export function timelineSentence(event: string, meta: TimelineMeta = {}): string
       return 'Saw "Verify your account to apply"'
     case 'verify_sheet_verify_now':
       return 'Tapped Verify now'
+    case 'deck_shown':
+      return 'Saw the daily tuition cards'
+    case 'deck_closed':
+      return 'Closed the daily tuition cards'
+    case 'deck_swipe_apply':
+      return 'Swiped to apply on a tuition card'
+    case 'deck_swipe_skip':
+      return 'Skipped a tuition card'
+    case 'deck_sheet':
+      return 'Tried to apply from the tuition cards before paying'
+    case 'deck_applied':
+      return 'Applied from the daily tuition cards'
+    case 'deck_limit':
+      return 'Reached the application limit on the tuition cards'
     case 'cv_accent_changed':
       return 'Changed their CV colour'
     case 'follow_up_sent': {

@@ -28,12 +28,21 @@
 //      a "CNIC missing" label, a "Verified" / badge decided from a CNIC (or a
 //      Documents kind) being 'approved', or "missing" decided from the CNIC
 //      being 'none'.
+// PR-43 — 8. no tutor Verified badge decided from an approved CNIC alone
+//      anywhere in shipped code (public and member pages too); the SQL copies
+//      (listed_tutor_slugs, the rank cache, live ranking) read the stored
+//      before_fee_done flag; and, run on the pure rules, an earlier sign-up
+//      with the fee + every Before-fee step (the CNIC number, no approval)
+//      is Verified.
 // Every run first feeds planted violations through the same scan and fails if
 // one is not caught (the self-test), then scans the code.
 // Static and read-only.  npm run check:onboarding
 
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
+import { tutorVerifiedBadgeOk } from '../lib/badgeRule'
+import { beforeFeeStatus } from '../lib/profileRequired'
+import { DEFAULT_SPLIT, splitForTutor } from '../lib/onboardingSettingsCore'
 
 const root = path.resolve(__dirname, '..')
 const DIRS = ['app', 'lib', 'components']
@@ -197,6 +206,17 @@ function scanFile(r: string, raw: string): string[] {
     }
   }
 
+  // PR-43 (rule 8): a tutor's Verified badge is never decided from the CNIC
+  // being approved on its own, anywhere in shipped code (members' and public
+  // pages too, not only admin) — earlier sign-ups are Verified with the fee +
+  // every Before-fee step (the CNIC NUMBER, no approval), the stored flag.
+  if (!RULE_HOMES.has(r) && !PERIOD_HOMES.has(r)) {
+    s.split('\n').forEach((line, i) => {
+      if (PR43_CNIC_ONLY.test(line) && !/beforeFeeDone|before_fee_done|address|parent/i.test(line))
+        problems.push(`${r}:${i + 1}: decides the tutor Verified badge from an approved CNIC alone — use the shared rule (tutorVerifiedBadgeOk with the stored beforeFeeDone flag)`)
+    })
+  }
+
   // 4. one reader of the stored setting
   if (r !== 'lib/onboardingSettings.ts' && r !== HOME && /['"]onboarding\.tutor_steps['"]/.test(s)) {
     problems.push(`${r}: reads 'onboarding.tutor_steps' itself — use loadOnboardingSplit()`)
@@ -213,6 +233,49 @@ function scanFile(r: string, raw: string): string[] {
 
 /** PR-42: the files that ARE the document-period rules (they may call the badge rule with fewer arguments). */
 const PERIOD_HOMES = new Set(['lib/badgeRule.ts', 'lib/tutorDocSummaryCore.ts', 'lib/seo/indexable.ts', 'lib/planBadges.ts', 'lib/docPeriodCore.ts'])
+/** PR-43 (rule 8): "verified / badge = … cnicApproved / cnic_verified_at …" with no stored flag. */
+const PR43_CNIC_ONLY = /\b(verified|badge|badgeOk|isVerified|verifiedBadge)\b\s*[:=][^=][^\n]*\bcnic(Approved|_verified_at|Verified|Marker)\b/i
+
+/** PR-43 (rule 8): the database's copies of the badge rule read the stored
+ *  flag — listed_tutor_slugs() (its latest definition) and the rank cache /
+ *  live ranking (patched in place by the PR-35 migration). */
+function sqlBadgeProblems(): string[] {
+  const dir = path.join(root, 'supabase', 'migrations')
+  const files = readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
+  const read = (f: string) => readFileSync(path.join(dir, f), 'utf8')
+  const out: string[] = []
+  const lts = [...files].reverse().find((f) => /create\s+or\s+replace\s+function\s+(public\.)?listed_tutor_slugs\b/i.test(read(f)))
+  if (!lts || !/before_fee_done/.test(read(lts))) out.push(`supabase/migrations/${lts ?? '?'}: the latest listed_tutor_slugs() does not read before_fee_done (the shared Verified rule)`)
+  const patch = files.find((f) => {
+    const t = read(f)
+    return /PR-35 Verified rule/.test(t) && /refresh_tutor_rank_cache/.test(t) && /rank_tutors_live/.test(t) && /before_fee_done/.test(t)
+  })
+  if (!patch) out.push('supabase/migrations: no migration puts the stored before_fee_done flag into refresh_tutor_rank_cache / rank_tutors_live')
+  return out
+}
+
+/** PR-43 (rule 8), behaviour: an earlier sign-up who paid and finished every
+ *  Before-fee step — with the default settings that is the CNIC NUMBER, no
+ *  photo and no approval — is Verified at once. */
+function behaviourProblems(): string[] {
+  const out: string[] = []
+  const none = { present: false, rawStatus: 'none' as const, reasonPresent: false }
+  const facts = {
+    fullName: 'A Tutor', gender: 'female', city: 'Lahore', area: 'Gulberg', avatarUrl: null, headline: null, bio: null,
+    experienceYears: null, hourlyRate: null, jobTypes: [], degreesCount: 0, degreeDocCount: 0, degrees: [],
+    cnicNumber: '0000000000000', cnicImagePath: null, subjectCount: 2, selfieDone: false, availabilityCount: 0,
+    phoneVerified: true, whatsapp: '03000000000', feePaid: true, noDegreeYet: false, isSeed: false, isTeamAccount: false,
+    isBanned: false, isSuspended: false, underReview: false, verificationStatus: null, imported: false, claimedAt: null,
+    signedUpAt: '2026-11-01T10:00:00.000Z',
+  }
+  const split = splitForTutor(DEFAULT_SPLIT, facts.signedUpAt)
+  const st = beforeFeeStatus(facts, { cnicPhotosApproved: false, photoApproved: false, selfieApproved: false, rejected: false }, split)
+  if (!st.done) out.push(`lib/profileRequired beforeFeeStatus: an earlier sign-up with the CNIC number (no photos, no approval) is not "every Before-fee step done" (missing: ${st.missing.join(', ')})`)
+  if (!tutorVerifiedBadgeOk(true, { cnic: none, photo: none, selfie: none }, st.done, null))
+    out.push('lib/badgeRule tutorVerifiedBadgeOk: fee paid + every Before-fee step done is not Verified without an approved CNIC')
+  return out
+}
+
 /** PR-42: per-tutor pages that must read the tutor's own split. */
 const PER_TUTOR_SPLIT = new Set(['app/admin/users/[id]/page.tsx', 'app/(site)/tutor/onboarding/page.tsx', 'app/(site)/tutor/complete-profile/page.tsx'])
 
@@ -256,13 +319,16 @@ const PLANTED: { name: string; file: string; src: string }[] = [
   { name: 'PR-42: one tutor read with the Owner split only', file: 'app/(site)/tutor/onboarding/page.tsx', src: 'const split = await loadOnboardingSplit()\n' },
   { name: 'PR-42: People card without the document period', file: 'lib/tutorPipeline.ts', src: 'const c = pipeCardFrom({ name, feePaid, split })\n' },
   { name: 'paid-list document word without the settings', file: 'lib/feePayers.ts', src: 'const w = docOverall(docs)\n' },
+  { name: 'PR-43: public profile Verified from the approved CNIC alone', file: 'app/(site)/tutor/[slug]/profile.tsx', src: 'const row = { verified: flags.verified && flags.cnicApproved }\n' },
+  { name: 'PR-43: member badge from cnic_verified_at alone', file: 'components/tutor/NewBadge.tsx', src: 'const isVerified = feePaid && !!p.cnic_verified_at\n' },
 ]
 const CLEAN = {
   file: 'lib/cleanExample.ts',
   src:
     "const split = await loadOnboardingSplit()\nconst s = docSummary(statuses, null, split)\nconst v = adminTutorVerified(feePaid, statuses, beforeFeeDone, period)\n" +
     "const t = tutorStatusFact('pending', { feePaid, verified: v, notVerified: null, stage, missing })\nconst ok = tutorVerifiedBadgeOk(feePaid, docs, beforeFeeDone, period)\n" +
-    "const v2 = adminTutorVerified(feePaid, statuses, beforeFeeDone, period)\nconst i = tutorProfileIndexable({ feePaid, cnicApproved, beforeFeeDone, docPeriod })\nconst b = directoryBlockers({ role, docsLocked })\n",
+    "const v2 = adminTutorVerified(feePaid, statuses, beforeFeeDone, period)\nconst i = tutorProfileIndexable({ feePaid, cnicApproved, beforeFeeDone, docPeriod })\nconst b = directoryBlockers({ role, docsLocked })\n" +
+    "const row = { verified: flags.verified && (flags.cnicApproved || flags.beforeFeeDone) }\n",
 }
 const selfTest: string[] = []
 for (const p of PLANTED) if (scanFile(p.file, p.src).length === 0) selfTest.push(`self-test: the planted violation "${p.name}" was NOT caught`)
@@ -278,6 +344,8 @@ const problems: string[] = []
 const files = DIRS.flatMap((d) => walk(path.join(root, d)))
 for (const file of files) problems.push(...scanFile(rel(file), readFileSync(file, 'utf8')))
 problems.push(...sqlPeriodProblems())
+problems.push(...sqlBadgeProblems())
+problems.push(...behaviourProblems())
 
 // The home itself must define the defaults the spec names.
 const home = readFileSync(path.join(root, HOME), 'utf8')
@@ -290,4 +358,4 @@ if (problems.length) {
   for (const p of problems) console.error(`  - ${p}`)
   process.exit(1)
 }
-console.log(`check:onboarding OK — self-test caught all ${PLANTED.length} planted violations; ${files.length} files scanned; one source decides the onboarding steps and every admin document / verified label; every badge, Browse, index and sitemap decision reads the document period (PR-42).`)
+console.log(`check:onboarding OK — self-test caught all ${PLANTED.length} planted violations; ${files.length} files scanned; one source decides the onboarding steps and every admin document / verified label; every badge, Browse, index and sitemap decision reads the document period (PR-42); no tutor badge is decided from an approved CNIC alone and an earlier sign-up with every Before-fee step is Verified (PR-43).`)

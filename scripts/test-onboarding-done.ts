@@ -119,7 +119,8 @@ test('new flow: Contact is mobile + WhatsApp; tagline is its own later step (no 
 test('the WhatsApp screen cannot be skipped (it is a required part of Contact)', () => {
   const src = read('components/tutor/NewOnboardingFlow.tsx')
   const wa = src.slice(src.indexOf("headingEn: 'Your WhatsApp number'"), src.indexOf("headingEn: 'Your WhatsApp number'") + 900)
-  assert.match(wa, /nextDisabled: !waValid/)
+  // PR-43: Next waits for a valid number — the verified mobile (box ticked) or a typed one.
+  assert.match(wa, /nextDisabled: !whatsappToSave\(waSame, facts, whatsapp\)/)
   assert.doesNotMatch(wa, /else next\(\)/)
 })
 
