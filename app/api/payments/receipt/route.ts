@@ -17,6 +17,8 @@ import { upgradeRefusal } from '@/lib/upgradesPausedCore'
 import { downgradeRefusal } from '@/lib/planPurchaseCore'
 import { planChangeFor } from '@/lib/planPurchase'
 import { NON_REFUNDABLE_FIELD, NON_REFUNDABLE_TICK_NEEDED, nonRefundableTicked } from '@/lib/nonRefundableCore'
+import { hasCnicNumber, payCnicBlocks, payCnicBox, PAY_CNIC_FIRST } from '@/lib/payCnicCore'
+import { loadTutorSplit } from '@/lib/onboardingSettings'
 
 // Send a bank-transfer receipt (owner, 11 Oct 2026).
 //
@@ -118,6 +120,19 @@ export async function POST(request: Request) {
         { error: `Get verified first. ${plan.name} is for verified tutors.`, needsVerify: true },
         { status: 400 },
       )
+    }
+    // PR-45 Part C: the fee's receipt waits for the CNIC number when it is a
+    // Before-fee step for this tutor (earlier sign-ups); never for the 2027
+    // sign-ups (splitForTutor puts it After fee) — the same rule as the page.
+    if (plan.code === 'verified') {
+      const { data: idRow } = await supabase.from('profiles').select('cnic_number').eq('id', user.id).maybeSingle()
+      if (!hasCnicNumber(idRow?.cnic_number as string | null)) {
+        const split = await loadTutorSplit(user.id)
+        const box = payCnicBox({ isFee: true, role: 'tutor', cnicNumber: null, cnicNumberBeforeFee: split.cnic_number === 'before' })
+        if (payCnicBlocks(box, false)) {
+          return NextResponse.json({ error: PAY_CNIC_FIRST, code: 'cnic_first' }, { status: 400 })
+        }
+      }
     }
   }
 

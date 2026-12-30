@@ -63,19 +63,19 @@ const cand = (id: string, o: Partial<DeckCandidate> = {}): DeckCandidate => ({
   online: false,
   ...o,
 })
-const okShow = { role: 'tutor', isStaff: false, docsLocked: false, suspended: false, shownToday: false, matching: 3 }
+const okShow = { role: 'tutor', isStaff: false, docsLocked: false, suspended: false, shownThisVisit: false, matching: 3 }
 
 // ── When it shows ───────────────────────────────────────────────────────────
-test('once per day: shown today → no deck; first visit of the day → deck', () => {
+// PR-45 Part B: once per VISIT (was once a day) — test:pr45 covers the visit rule.
+test('once per visit: shown this visit → no deck; a new visit → deck', () => {
   assert.equal(deckShouldShow(okShow), true)
-  assert.equal(deckShouldShow({ ...okShow, shownToday: true }), false)
-  // The API records the showing once per tutor per Pakistan day (primary key + ignoreDuplicates).
+  assert.equal(deckShouldShow({ ...okShow, shownThisVisit: true }), false)
+  // The API records the showing once per tutor per visit (primary key + ignoreDuplicates).
   const lib = code('lib/tuitionDeck.ts')
-  assert.match(lib, /tuition_deck_days/)
-  assert.match(lib, /onConflict: 'tutor_id,day', ignoreDuplicates: true/)
-  assert.match(lib, /pkDayKey\(nowMs\)/)
-  assert.match(src('supabase/migrations/264_pr43_tuition_deck.sql'), /primary key \(tutor_id, day\)/)
-  // Closing (X, Done, Go to dashboard) records it and hides it until tomorrow.
+  assert.match(lib, /tuition_deck_visits/)
+  assert.match(lib, /onConflict: 'tutor_id,visit_started_at', ignoreDuplicates: true/)
+  assert.match(src('supabase/migrations/265_pr45_deck_visits.sql'), /primary key \(tutor_id, visit_started_at\)/)
+  // Closing (X, Done, Go to dashboard) records it and hides it until the next visit.
   const deck = code('components/tutor/deck/TuitionDeck.tsx')
   assert.match(deck, /action: 'closed'/)
   assert.match(deck, /aria-label="Close"/)
@@ -282,7 +282,8 @@ test('Insights "Tuition deck": shown, closed, swipes, unpaid → sheet → paid 
     Date.parse('2026-12-24T19:00:00Z'),
     now,
   )
-  assert.deepEqual(f, { shown: 2, closed: 1, swipedRight: 2, swipedLeft: 1, unpaidRight: 1, unpaidSheet: 2, unpaidPaid24h: 1, paidApplies: 1, limitReached: 1, upgraded: 1 })
+  // PR-45 added "closed without any swipe" (test:pr45).
+  assert.deepEqual(f, { shown: 2, closed: 1, closedNoSwipe: 0, closedNoSwipePct: 0, swipedRight: 2, swipedLeft: 1, unpaidRight: 1, unpaidSheet: 2, unpaidPaid24h: 1, paidApplies: 1, limitReached: 1, upgraded: 1 })
   const flood = applicationsPerTuitionDay([
     { jobId: 'a', day: '2026-12-30' },
     { jobId: 'a', day: '2026-12-30' },

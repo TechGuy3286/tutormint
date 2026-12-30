@@ -1,14 +1,17 @@
 // lib/tuitionDeckCore.ts
 //
-// PR-43 Part A: the daily tuition swipe deck (signed-in tutors, dashboard
-// only). Pure rules — no server imports — shared by the loader
-// (lib/tuitionDeck), the API (/api/tutor/deck), the deck component and
-// test:pr43.
+// PR-43 Part A: the tuition swipe deck (signed-in tutors, dashboard only).
+// Pure rules — no server imports — shared by the loader (lib/tuitionDeck), the
+// API (/api/tutor/deck), the deck component, test:pr43 and test:pr45.
 //
-//   • Shown once a Pakistan day, the first time a signed-in tutor opens their
-//     dashboard; never to a locked (paused for documents) or suspended account,
-//     a parent or staff, and never with 0 matching open tuitions. Closing it
-//     (X, Done or "Go to dashboard") hides it until the next day.
+//   • PR-45 Part B: shown once per NEW VISIT — right after signing in, or after
+//     30 minutes or more without any activity on TutorMint (member_visits,
+//     note_member_visit, migration 265) — the first time the tutor opens their
+//     dashboard in that visit; never again on page clicks or dashboard returns
+//     within the same visit. Never to a locked (paused for documents) or
+//     suspended account, a parent or staff, and never with 0 matching open
+//     tuitions left. Closing it (X, Done or "Go to dashboard") hides it until
+//     the next visit.
 //   • Only GOOD matches: the shared teaser rule (lib/tutorTeasers matchingJobs:
 //     a subject in common, same city or online, the gender preference), never
 //     padded to 10 with weaker tuitions. Best first: the tutor's own area, then
@@ -56,18 +59,39 @@ export type DeckCandidate = {
   online: boolean
 }
 
-/** Should the deck open today? Every reason it must not, in one place. */
+/** A new visit after this many quiet minutes (PR-45; the SQL rule's own gap). */
+export const DECK_VISIT_GAP_MINUTES = 30
+
+/** The visit the deck belongs to: the later of when the current visit began
+ *  (30 quiet minutes) and the last sign-in — signing in always starts one. The
+ *  ISO time is the showing's key (one showing per tutor per visit). */
+export function deckVisitKey(visitStartedAt: string | null | undefined, lastSignInAt: string | null | undefined): string | null {
+  const a = visitStartedAt ? Date.parse(visitStartedAt) : NaN
+  const b = lastSignInAt ? Date.parse(lastSignInAt) : NaN
+  const best = Math.max(Number.isFinite(a) ? a : -Infinity, Number.isFinite(b) ? b : -Infinity)
+  return Number.isFinite(best) ? new Date(best).toISOString() : null
+}
+
+/** Is a moment of activity the start of a new visit? (the SQL rule, for the
+ *  test and the words: nothing before, or 30+ quiet minutes since the last). */
+export function startsNewVisit(lastActiveMs: number | null, nowMs: number, gapMinutes = DECK_VISIT_GAP_MINUTES): boolean {
+  if (lastActiveMs === null || !Number.isFinite(lastActiveMs)) return true
+  return nowMs - lastActiveMs >= gapMinutes * 60_000
+}
+
+/** Should the deck open now? Every reason it must not, in one place. */
 export function deckShouldShow(f: {
   role: string | null | undefined
   isStaff: boolean
   docsLocked: boolean
   suspended: boolean
-  shownToday: boolean
+  /** Already shown in this visit (PR-45; was "today" in PR-43). */
+  shownThisVisit: boolean
   matching: number
 }): boolean {
   if (f.role !== 'tutor' || f.isStaff) return false
   if (f.docsLocked || f.suspended) return false
-  if (f.shownToday) return false
+  if (f.shownThisVisit) return false
   return f.matching > 0
 }
 
@@ -162,6 +186,9 @@ export type DeckEventRow = { userId: string; event: DeckEvent; at: string; paid:
 export type DeckFunnel = {
   shown: number
   closed: number
+  /** PR-45: showings closed before any swipe (and that count as % of shown). */
+  closedNoSwipe: number
+  closedNoSwipePct: number
   swipedRight: number
   swipedLeft: number
   /** Unpaid tutors (each once): swiped right → saw the sheet → paid within 24 h. */
@@ -209,9 +236,13 @@ export function deckFunnel(
   }
   let upgraded = 0
   for (const [id, t] of firstAt('deck_limit')) if ((upgradesAt.get(id) ?? []).some((u) => Date.parse(u) >= t)) upgraded++
+  const shown = count('deck_shown')
+  const noSwipe = closedWithoutSwipe(inWin)
   return {
-    shown: count('deck_shown'),
+    shown,
     closed: count('deck_closed'),
+    closedNoSwipe: noSwipe,
+    closedNoSwipePct: shown ? Math.round((noSwipe / shown) * 100) : 0,
     swipedRight: count('deck_swipe_apply'),
     swipedLeft: count('deck_swipe_skip'),
     unpaidRight: people('deck_swipe_apply', false).size,
@@ -221,6 +252,32 @@ export function deckFunnel(
     limitReached: people('deck_limit').size,
     upgraded,
   }
+}
+
+/** PR-45: showings closed before any swipe. Each tutor's events in time order:
+ *  a showing runs from its deck_shown to the next one; it counts when it was
+ *  closed (deck_closed) with no swipe (apply or skip) before the close. */
+export function closedWithoutSwipe(events: readonly Pick<DeckEventRow, 'userId' | 'event' | 'at'>[]): number {
+  const byUser = new Map<string, Pick<DeckEventRow, 'userId' | 'event' | 'at'>[]>()
+  for (const e of events) byUser.set(e.userId, [...(byUser.get(e.userId) ?? []), e])
+  let n = 0
+  for (const list of byUser.values()) {
+    const sorted = [...list].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    let open = false
+    let swiped = false
+    for (const e of sorted) {
+      if (e.event === 'deck_shown') {
+        open = true
+        swiped = false
+      } else if (!open) continue
+      else if (e.event === 'deck_swipe_apply' || e.event === 'deck_swipe_skip') swiped = true
+      else if (e.event === 'deck_closed') {
+        if (!swiped) n++
+        open = false
+      }
+    }
+  }
+  return n
 }
 
 /** Parents' side: applications per tuition per Pakistan day — the average and

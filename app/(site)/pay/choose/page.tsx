@@ -15,6 +15,8 @@ import Link from 'next/link'
 import { safeReturnTo } from '@/lib/returnTo'
 import { payChooseHref } from '@/lib/payChooseDefault'
 import { PAY_LOOP_NOTE, payChooseRoute } from '@/lib/payChooseRouteCore'
+import { payCnicBox } from '@/lib/payCnicCore'
+import { loadTutorSplit } from '@/lib/onboardingSettings'
 
 // The payment choice screen (owner, 11 Oct 2026).
 //
@@ -42,11 +44,9 @@ export const metadata: Metadata = {
 
 // One line on what the package unlocks — the wording the verify gate and the
 // plans page already use. Visibility and access only; never an outcome.
+// PR-45 Part C: the fee has no package card any more (its Urdu "why verify"
+// heading and lines were removed on the Owner's authority); plans keep theirs.
 const UNLOCKS: Record<string, { en: string; ur: string }> = {
-  verified: {
-    en: 'After verification, you can apply to tuitions and jobs and contact parents and employers directly.',
-    ur: 'تصدیق کے بعد آپ ٹیوشنز اور جابز کے لیے اپلائی کر سکتے ہیں اور والدین سے براہِ راست رابطہ کر سکتے ہیں۔',
-  },
   premium: {
     en: 'More applications each month, WhatsApp to parents, and a higher place in search.',
     ur: 'ہر ماہ زیادہ درخواستیں، والدین سے واٹس ایپ پر رابطہ، اور تلاش میں بہتر جگہ۔',
@@ -60,11 +60,6 @@ const UNLOCKS: Record<string, { en: string; ur: string }> = {
     ur: 'ٹیوٹرز کے رابطہ نمبر دیکھیں، واٹس ایپ پر پیغام کریں اور ٹیوٹر رکھیں۔',
   },
 }
-
-/** The fee's package card heading (owner, 27 Oct 2026 — exactly this text, in
- *  the brand green; it replaced the English one-time-fee line). The amount is on the
- *  Amount row. In this card the Urdu line comes first, the English under it. */
-export const FEE_CARD_TITLE = 'تصدیق کروانا کیوں ضروری ہے؟'
 
 export default async function PayChoosePage({
   searchParams,
@@ -89,7 +84,7 @@ export default async function PayChoosePage({
       : Promise.resolve({ data: null }),
     supabase
       .from('profiles')
-      .select('role, admin_role, is_seed, email, full_name, phone_number')
+      .select('role, admin_role, is_seed, email, full_name, phone_number, cnic_number')
       .eq('id', userId)
       .maybeSingle(),
     supabase.from('tutor_profiles').select('verified_fee_paid_at').eq('id', userId).maybeSingle(),
@@ -160,10 +155,24 @@ export default async function PayChoosePage({
     extending = change === 'extend'
   }
 
-  const [bank, receipt] = await Promise.all([
+  // PR-45 Part C: the "CNIC number" box — only for a tutor paying the fee with
+  // no number on file; required when the number is a Before-fee step for them
+  // (the Owner's split, per tutor), optional for the 2027 sign-ups.
+  const needsCnicCheck = isFee && profile.role === 'tutor' && !String(profile.cnic_number ?? '').trim()
+  const [bank, receipt, tutorSplit, frontDoc] = await Promise.all([
     loadBankPanel(),
     loadReceiptState(userId, plan.code as string),
+    needsCnicCheck ? loadTutorSplit(userId) : Promise.resolve(null),
+    needsCnicCheck
+      ? supabase.from('user_documents').select('id').eq('user_id', userId).eq('kind', 'cnic').eq('label', 'front').eq('status', 'active').limit(1).maybeSingle()
+      : Promise.resolve({ data: null }),
   ])
+  const cnicBox = payCnicBox({
+    isFee,
+    role: profile.role as string | null,
+    cnicNumber: profile.cnic_number as string | null,
+    cnicNumberBeforeFee: tutorSplit?.cnic_number === 'before',
+  })
 
   const packageName = isFee ? FEE_LABEL : `${plan.name} plan`
   const price = { code: plan.code as string, price_pkr: plan.price_pkr as number }
@@ -189,35 +198,25 @@ export default async function PayChoosePage({
           </p>
         )}
 
-        {/* The package card — the ONE place the amount is shown. */}
-        <section className="space-y-1.5 rounded-2xl border border-tm-navy/15 bg-tm-tint-navy p-4" data-package-card="">
-          {isFee ? (
-            <p lang="ur" dir="rtl" className="text-xl font-black leading-snug text-tm-green-deep" data-fee-card-title="">
-              {FEE_CARD_TITLE}
-            </p>
-          ) : (
+        {/* A plan's package card (its price is shown here). The fee has none
+            (PR-45 Part C): its amount is the bank panel's Amount row, and the
+            CNIC box (when the number is missing) or the bank details come first. */}
+        {!isFee && (
+          <section className="space-y-1.5 rounded-2xl border border-tm-navy/15 bg-tm-tint-navy p-4" data-package-card="">
             <p className="text-sm font-black text-tm-navy">
               {packageName} — {priceLine(price)}
             </p>
-          )}
-          {unlocks && isFee && (
-            <p className="text-xs leading-relaxed text-tm-navy">
-              <span lang="ur" dir="rtl" className="block text-[11px] font-semibold">{unlocks.ur}</span>
-              <span className="mt-0.5 block">{unlocks.en}</span>
-            </p>
-          )}
-          {unlocks && !isFee && (
-            <p className="text-xs leading-relaxed text-tm-navy">
-              {unlocks.en}
-              <span lang="ur" dir="rtl" className="mt-0.5 block text-[11px] font-semibold">{unlocks.ur}</span>
-            </p>
-          )}
-          {!isFee && (
+            {unlocks && (
+              <p className="text-xs leading-relaxed text-tm-navy">
+                {unlocks.en}
+                <span lang="ur" dir="rtl" className="mt-0.5 block text-[11px] font-semibold">{unlocks.ur}</span>
+              </p>
+            )}
             <p className="text-[11px] font-semibold text-tm-navy">
               {extending ? 'Adds 30 days to the end of your current plan. Non-refundable.' : 'Runs for 30 days. Non-refundable.'}
             </p>
-          )}
-        </section>
+          </section>
+        )}
 
         <PayChoice
           planCode={plan.code as string}
@@ -226,6 +225,8 @@ export default async function PayChoosePage({
           amount={rupees(price.price_pkr)}
           bank={bank}
           receipt={receipt}
+          cnicBox={cnicBox}
+          cnicFront={!!frontDoc.data}
         />
 
         {/* No "Pay later" on the payment screen (owner, 17 Oct 2026): Back alone,

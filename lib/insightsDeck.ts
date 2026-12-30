@@ -2,7 +2,8 @@ import 'server-only'
 
 // lib/insightsDeck.ts — PR-43 on Admin → Insights → "Tuition deck" (Owner,
 // Partner, the Insights grant), today and the last 7 days (Pakistan days):
-//   • decks shown and closed, cards swiped right / left;
+//   • decks shown and closed, cards swiped right / left; PR-45: decks closed
+//     without any swipe (count and % of shown) — the deck now opens per visit;
 //   • unpaid tutors: swiped right → saw the verify sheet → paid within 24 h;
 //   • paid tutors: applications sent from the deck; reached the monthly
 //     limit → then bought a higher plan;

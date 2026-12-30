@@ -99,7 +99,7 @@ test('C: the payment page shows the notice above Submit with a required tick', (
   const submit = s.indexOf('onClick={() => void send()}')
   assert.ok(notice > 0 && submit > notice, 'notice sits above the Submit button')
   assert.match(s, /type="checkbox"[\s\S]{0,200}checked=\{ack\}/)
-  assert.match(s, /disabled=\{sending \|\| !file \|\| !ack\}/)
+  assert.match(s, /disabled=\{sending \|\| !file \|\| !ack( \|\| cnicBlocked)?\}/)
   assert.match(s, /form\.set\(NON_REFUNDABLE_FIELD, '1'\)/)
 })
 

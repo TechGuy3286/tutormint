@@ -4,12 +4,14 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { logActivity } from '@/lib/activityLog'
 import { parseBody, z } from '@/lib/validate'
 import { isDocsLocked } from '@/lib/docPeriodRead'
-import { loadDeck, recordDeckClosed, recordDeckShown, recordDeckSkip } from '@/lib/tuitionDeck'
+import { currentVisitKey, loadDeck, recordDeckClosed, recordDeckShown, recordDeckSkip } from '@/lib/tuitionDeck'
 
-// PR-43 Part A: the daily tuition swipe deck (signed-in tutors only).
-//   GET  — today's deck, or { show: false } (already shown today, locked,
-//          not a tutor, staff, no matching tuition).
-//   POST — what happened: shown (records the day's showing — once), closed,
+// PR-43 Part A: the tuition swipe deck (signed-in tutors only). PR-45 Part B:
+// once per visit (after sign-in, or 30+ minutes without activity), no longer
+// once a day.
+//   GET  — this visit's deck, or { show: false } (already shown this visit,
+//          locked, not a tutor, staff, no matching tuition left).
+//   POST — what happened: shown (records the visit's showing — once), closed,
 //          skip (remembered: never in the deck again), apply (a right swipe and
 //          what came of it: the verify sheet, applied, the monthly limit).
 // Counts and ids only — no text, no number. Applying itself goes through
@@ -35,7 +37,8 @@ async function tutorOnly() {
 export async function GET() {
   const g = await tutorOnly()
   if ('error' in g) return g.error
-  const deck = await loadDeck(g.supabase, g.user.id).catch(() => null)
+  const visit = await currentVisitKey(g.user.id, g.user.last_sign_in_at).catch(() => null)
+  const deck = await loadDeck(g.supabase, g.user.id, visit).catch(() => null)
   if (!deck) return NextResponse.json({ show: false }, { headers: NO_STORE })
   return NextResponse.json({ show: true, deck }, { headers: NO_STORE })
 }
@@ -61,15 +64,17 @@ export async function POST(request: Request) {
   const { data: tp } = g.admin ? await g.admin.from('tutor_profiles').select('verified_fee_paid_at').eq('id', userId).maybeSingle() : { data: null }
   const paid = !!tp?.verified_fee_paid_at
 
-  if (b.action === 'shown') {
-    const first = await recordDeckShown(userId, b.cards, b.total)
+  if (b.action === 'shown' || b.action === 'closed') {
+    const visit = await currentVisitKey(userId, g.user.last_sign_in_at).catch(() => null)
+    if (!visit) return NextResponse.json({ ok: false }, { headers: NO_STORE })
+    if (b.action === 'closed') {
+      await recordDeckClosed(userId, visit)
+      await logActivity({ userId, event: 'deck_closed', meta: { paid } })
+      return NextResponse.json({ ok: true }, { headers: NO_STORE })
+    }
+    const first = await recordDeckShown(userId, visit, b.cards, b.total)
     if (first) await logActivity({ userId, event: 'deck_shown', meta: { paid, cards: b.cards } })
     return NextResponse.json({ ok: true, first }, { headers: NO_STORE })
-  }
-  if (b.action === 'closed') {
-    await recordDeckClosed(userId)
-    await logActivity({ userId, event: 'deck_closed', meta: { paid } })
-    return NextResponse.json({ ok: true }, { headers: NO_STORE })
   }
   if (b.action === 'skip') {
     const ok = await recordDeckSkip(userId, b.jobId)

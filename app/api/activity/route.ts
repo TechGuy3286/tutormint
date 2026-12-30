@@ -68,6 +68,12 @@ export async function POST(request: Request) {
   }
 
   if (!sessionId) {
+    // PR-45: a new tab may be a new visit — noted BEFORE the new session counts
+    // as activity (the swipe deck opens once per visit). Never blocks the beat.
+    await admin.rpc('note_member_visit', { p_user: user.id, p_gap_minutes: 30 }).then(
+      () => undefined,
+      () => undefined,
+    )
     const { data: prof } = await admin
       .from('profiles')
       .select('role, admin_role, is_seed')

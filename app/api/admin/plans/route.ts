@@ -11,6 +11,9 @@ import { deliverEmail } from '@/lib/notify'
 import { getEntitlements } from '@/lib/entitlements'
 import { parseBody, z, uuid } from '@/lib/validate'
 import { requireFreshAuth } from '@/lib/reauth'
+import { searchMembersForGrant } from '@/lib/plansScreen'
+
+export const dynamic = 'force-dynamic'
 
 // What a granted plan unlocks, in the member's own terms. Warm and plain — no
 // price, no promise of tuitions or income (owner, 9 Sep). One line per plan.
@@ -46,6 +49,16 @@ const PlanGrantBody = z.object({
   days: z.coerce.number().int().min(1).max(3650).optional(),
   note: z.string().max(1000, 'That note is too long.').optional(),
 })
+
+// PR-45 Part A: "Grant a plan" searches every tutor and parent by name, email
+// or mobile — masked, up to 20, the screen's own access list.
+export async function GET(request: Request) {
+  const gate = await checkAdminRole(...SCREEN_ACCESS.plans)
+  if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status })
+  const q = (new URL(request.url).searchParams.get('search') ?? '').slice(0, 80)
+  const items = await searchMembersForGrant(q)
+  return NextResponse.json({ items }, { headers: { 'Cache-Control': 'private, no-store' } })
+}
 
 export async function POST(request: Request) {
   const gate = await checkAdminRole(...SCREEN_ACCESS.plansMutate)

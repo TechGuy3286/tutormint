@@ -1,7 +1,8 @@
 import 'server-only'
 
-// lib/tuitionDeck.ts — PR-43 Part A: the server half of the daily tuition
-// swipe deck. Reads only, except recordDeck* (the day's showing, a skip).
+// lib/tuitionDeck.ts — PR-43 Part A: the server half of the tuition swipe
+// deck. Reads only, except the visit note (PR-45: member_visits, written only
+// when a new visit begins) and recordDeck* (the visit's showing, a skip).
 //
 // Who gets it, which tuitions and in what order are the pure rules in
 // lib/tuitionDeckCore. The match is the shared teaser rule (lib/tutorTeasers
@@ -20,13 +21,12 @@ import { viewerRank, subjectChips } from '@/lib/compactBrowseCore'
 import { ONLINE_JOB_TITLE } from '@/lib/jobTitlesCore'
 import { readDocPeriod } from '@/lib/docPeriodRead'
 import { docsDue, docsLocked, DOCS_UPLOAD_HREF } from '@/lib/docPeriodCore'
-import { pkDayKey } from '@/lib/datetime'
 import { placeLabel } from '@/lib/place'
 import { budgetLabel } from '@/lib/feeBands'
 import { tuitionPath } from '@/lib/slugs'
 import { tuitionMode } from '@/lib/tuitionModeCore'
 import { buildGate } from '@/lib/gate'
-import { deckReasons, deckShouldShow, pickDeck, type DeckCandidate, type DeckCard, type DeckData } from '@/lib/tuitionDeckCore'
+import { deckReasons, deckShouldShow, deckVisitKey, DECK_VISIT_GAP_MINUTES, pickDeck, type DeckCandidate, type DeckCard, type DeckData } from '@/lib/tuitionDeckCore'
 export type { DeckCard, DeckData } from '@/lib/tuitionDeckCore'
 import type { createClient } from '@/lib/supabase/server'
 
@@ -88,23 +88,34 @@ async function appliedAndSkipped(admin: SupabaseClient, userId: string): Promise
   return { applied: new Set(apps.map((a) => a.job_id as string)), skipped: new Set(skips.map((s) => s.job_id as string)) }
 }
 
-/** Today's deck for this tutor, or null when it must not open (already shown
- *  today, locked, not a tutor, staff, 0 matches). Reads only. */
-export async function loadDeck(supabase: Server, userId: string, nowMs = Date.now()): Promise<DeckData | null> {
+/** PR-45 Part B: the current visit's key — the later of the visit start
+ *  (note_member_visit: a new one after 30 quiet minutes) and the last sign-in.
+ *  null when it cannot be worked out (the deck then stays closed). */
+export async function currentVisitKey(userId: string, lastSignInAt: string | null | undefined): Promise<string | null> {
   const admin = createAdminClient()
   if (!admin) return null
-  const [{ data: prof }, { data: tp }, period, { data: day }] = await Promise.all([
+  const { data, error } = await admin.rpc('note_member_visit', { p_user: userId, p_gap_minutes: DECK_VISIT_GAP_MINUTES })
+  if (error || !data) return null
+  return deckVisitKey(String(data), lastSignInAt ?? null)
+}
+
+/** This visit's deck for the tutor, or null when it must not open (already
+ *  shown in this visit, locked, not a tutor, staff, 0 matches). */
+export async function loadDeck(supabase: Server, userId: string, visitKey: string | null): Promise<DeckData | null> {
+  const admin = createAdminClient()
+  if (!admin || !visitKey) return null
+  const [{ data: prof }, { data: tp }, period, { data: shown }] = await Promise.all([
     admin.from('profiles').select('role, admin_role, is_suspended, is_banned').eq('id', userId).maybeSingle(),
     admin.from('tutor_profiles').select('verified_fee_paid_at').eq('id', userId).maybeSingle(),
     readDocPeriod(userId, admin),
-    admin.from('tuition_deck_days').select('tutor_id').eq('tutor_id', userId).eq('day', pkDayKey(nowMs)).maybeSingle(),
+    admin.from('tuition_deck_visits').select('tutor_id').eq('tutor_id', userId).eq('visit_started_at', visitKey).maybeSingle(),
   ])
   const base = {
     role: (prof?.role as string | null) ?? null,
     isStaff: !!prof?.admin_role,
     docsLocked: docsLocked(period),
     suspended: !!prof?.is_suspended || !!prof?.is_banned,
-    shownToday: !!day,
+    shownThisVisit: !!shown,
   }
   // Cheap refusals first (no tuition read).
   if (!deckShouldShow({ ...base, matching: 1 })) return null
@@ -144,23 +155,23 @@ export async function loadDeck(supabase: Server, userId: string, nowMs = Date.no
   }
 }
 
-/** The day's showing: one row per tutor per Pakistan day. False when it was
- *  already recorded (another tab) — the deck then stays closed. */
-export async function recordDeckShown(userId: string, cards: number, total: number, nowMs = Date.now()): Promise<boolean> {
+/** The visit's showing: one row per tutor per visit. False when it was
+ *  already recorded (another tab got there first). */
+export async function recordDeckShown(userId: string, visitKey: string, cards: number, total: number): Promise<boolean> {
   const admin = createAdminClient()
   if (!admin) return false
   const { data, error } = await admin
-    .from('tuition_deck_days')
-    .upsert({ tutor_id: userId, day: pkDayKey(nowMs), cards, matching: total }, { onConflict: 'tutor_id,day', ignoreDuplicates: true })
+    .from('tuition_deck_visits')
+    .upsert({ tutor_id: userId, visit_started_at: visitKey, cards, matching: total }, { onConflict: 'tutor_id,visit_started_at', ignoreDuplicates: true })
     .select('tutor_id')
   if (error) return false
   return (data ?? []).length > 0
 }
 
-export async function recordDeckClosed(userId: string, nowMs = Date.now()): Promise<void> {
+export async function recordDeckClosed(userId: string, visitKey: string, nowMs = Date.now()): Promise<void> {
   const admin = createAdminClient()
   if (!admin) return
-  await admin.from('tuition_deck_days').update({ closed_at: new Date(nowMs).toISOString() }).eq('tutor_id', userId).eq('day', pkDayKey(nowMs)).is('closed_at', null)
+  await admin.from('tuition_deck_visits').update({ closed_at: new Date(nowMs).toISOString() }).eq('tutor_id', userId).eq('visit_started_at', visitKey).is('closed_at', null)
 }
 
 /** A skip: the tuition never comes back in this tutor's deck (it stays in Browse). */

@@ -5,11 +5,12 @@ import { usePathname } from 'next/navigation'
 import type { DeckData } from '@/lib/tuitionDeckCore'
 import { overlayAllowed, overlayStillOnPage } from '@/lib/overlayRouteCore'
 
-// PR-43 Part A: asks for today's tuition deck once the dashboard has loaded
+// PR-43 Part A: asks for the tuition deck once the dashboard has loaded
 // and the browser is idle, and only then fetches the deck's own code (a
 // separate chunk). Mounted on the tutor dashboard only — never on a public
 // page, so public pages and the phone JavaScript budget are unchanged. The
-// server decides whether the deck opens today (lib/tuitionDeckCore).
+// server decides whether the deck opens — once per visit since PR-45
+// (lib/tuitionDeckCore deckVisitKey; after sign-in or 30 quiet minutes).
 //
 // PR-44: the deck belongs to the page it opened on — a route change (e.g.
 // "Verify now" → /pay/choose) closes it — and it never asks, loads or shows on

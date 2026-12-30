@@ -1,18 +1,37 @@
 import { requireAdminRole, getAdminActor, SCREEN_ACCESS, roleMayWrite } from '@/lib/adminAuth'
-import { pageAll, pageAllIn } from '@/lib/pageAll'
 import { createAdminClient } from '@/lib/supabase/admin'
-import PlanGrantClient, { type PlanRow, type AccountRow } from './PlanGrantClient'
+import { loadPlansScreen } from '@/lib/plansScreen'
+import { parsePlanFilter, parsePlanTab, parsePlanWho } from '@/lib/plansScreenCore'
+import { requestNowMs } from '@/lib/insightsCore'
+import PlanGrantClient, { type PlanRow } from './PlanGrantClient'
 
-// Plans screen. Owner + manager only (Finance was removed, 14 Sep 2026).
-// canMutate drives the UI, and /api/admin/plans re-checks the permission
-// independently.
+// Admin → Plans (Owner + Partner; access unchanged).
+//
+// PR-45 Part A: lists ONLY members with a paid plan, current or past — tutor
+// Premium, tutor Featured and parent Featured, paid or granted by admin. Never
+// the free Basic plan or the one-time Verification Fee. Tabs Active ·
+// Expiring in 7 days · Expired, filters (plan, Tutor/Parent) and a name /
+// email / mobile search (mobiles masked). No rupee amount anywhere on the
+// screen. "Grant a plan" opens a search over all members, then the grant form;
+// Revoke stays on each active row. Grants are still recorded as admin_grant
+// and stay out of revenue. canMutate drives the UI, and /api/admin/plans
+// re-checks the permission independently.
 
 export const dynamic = 'force-dynamic'
 
-export default async function AdminPlansPage() {
+export default async function AdminPlansPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string; plan?: string; who?: string; q?: string }>
+}) {
   await requireAdminRole(...SCREEN_ACCESS.plans)
   const actor = await getAdminActor()
   const canMutate = actor ? roleMayWrite(actor.adminRole, SCREEN_ACCESS.plansMutate) : false
+  const sp = await searchParams
+  const tab = parsePlanTab(sp.tab)
+  const plan = parsePlanFilter(sp.plan)
+  const who = parsePlanWho(sp.who)
+  const q = (sp.q ?? '').slice(0, 80)
 
   const admin = createAdminClient()
   if (!admin) {
@@ -23,43 +42,37 @@ export default async function AdminPlansPage() {
     )
   }
 
-  const [{ data: plans }, { data: accounts }, { data: subs }] = await Promise.all([
-    admin.from('plans').select('code, name, audience, price_pkr, monthly_quota, displayed_quota').order('audience').order('price_pkr'),
-    admin.from('profiles').select('id, full_name, email, role').in('role', ['tutor', 'parent', 'academy']).order('full_name').limit(200),
-    pageAll((from, to) =>
-      admin.from('subscriptions').select('id, user_id, plan_code, status, starts_at, expires_at, source, note').eq('status', 'active').order('id').range(from, to),
-    ).then((data) => ({ data })),
+  const nowMs = requestNowMs()
+  const [{ data: plans }, screen] = await Promise.all([
+    // The grant form's plan list: names and audience only — no price.
+    admin.from('plans').select('code, name, audience, displayed_quota').order('audience').order('search_rank'),
+    loadPlansScreen({ tab, plan, who, q, nowMs }),
   ])
-
-  const rows: AccountRow[] = (accounts ?? []).map((a) => {
-    const sub = subs?.find((s) => s.user_id === a.id)
-    return {
-      id: a.id,
-      fullName: a.full_name,
-      email: a.email,
-      role: a.role,
-      activePlan: sub?.plan_code ?? null,
-      expiresAt: sub?.expires_at ?? null,
-      source: sub?.source ?? null,
-      note: sub?.note ?? null,
-    }
-  })
 
   return (
     <div className="space-y-4">
       <div className="rounded-2xl border border-gray-200 bg-tm-tint-navy/40 p-4 text-xs leading-relaxed text-slate-700">
-        <p className="font-black text-tm-navy">What this screen is for</p>
+        <p className="font-black text-tm-navy">Members with a paid plan</p>
         <p className="mt-1">
-          Grant a plan when a payment succeeded but activation failed, or revoke one granted in error.
-          Members normally get their plan automatically — gateway payments activate on confirmation, and
-          bank transfers activate when a manager approves them on Payments.
+          Tutor Premium, tutor Featured and parent Featured — paid or granted by admin, current or past. The free Basic plan and the
+          one-time Verification Fee are not listed.
         </p>
         <p className="mt-1">
-          Plans granted here are recorded as <span className="font-bold">admin&nbsp;grant</span> and are
-          excluded from revenue and re-subscription numbers.
+          Plans granted here are recorded as <span className="font-bold">admin&nbsp;grant</span> and are excluded from revenue and
+          re-subscription numbers.
         </p>
       </div>
-      <PlanGrantClient plans={(plans ?? []) as PlanRow[]} accounts={rows} canMutate={canMutate} />
+      <PlanGrantClient
+        plans={(plans ?? []) as PlanRow[]}
+        rows={screen?.rows ?? []}
+        counts={screen?.counts ?? { active: 0, expiring: 0, expired: 0 }}
+        tab={tab}
+        plan={plan}
+        who={who}
+        q={q}
+        nowMs={nowMs}
+        canMutate={canMutate}
+      />
     </div>
   )
 }

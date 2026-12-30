@@ -200,7 +200,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
       <section className={card} data-deck-report="">
         <h3 className={h3}>Tuition deck</h3>
         <p className="text-[11px] text-slate-700">
-          The daily swipe deck on the tutor dashboard. Swipes are counted each time; the unpaid and limit steps count each tutor once.
+          The swipe deck on the tutor dashboard, shown once per visit (after signing in, or after 30 minutes without activity). Swipes are counted each time; the unpaid and limit steps count each tutor once.
           &ldquo;Paid within 24 h&rdquo; = paid the Verification Fee within a day of the sheet. &ldquo;Then upgraded&rdquo; = bought a higher plan after reaching the limit.
         </p>
         {deck ? (
@@ -212,6 +212,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
                   <div className="grid grid-cols-2 gap-2">
                     <Stat label="Decks shown" value={deck[k].shown} />
                     <Stat label="Decks closed" value={deck[k].closed} />
+                    <Stat label="Closed without any swipe" value={deck[k].closedNoSwipe} note={`${deck[k].closedNoSwipePct}% of decks shown`} />
                     <Stat label="Swiped right (apply)" value={deck[k].swipedRight} />
                     <Stat label="Swiped left (skip)" value={deck[k].swipedLeft} />
                     <Stat label="Unpaid: swiped right" value={deck[k].unpaidRight} />

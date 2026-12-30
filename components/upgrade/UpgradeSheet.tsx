@@ -109,7 +109,13 @@ export default function UpgradeSheet({ gate, onClose }: { gate: Gate; onClose: (
             >
               <Icon size={18} aria-hidden />
             </span>
-            <h2 id="upgrade-sheet-title" className="text-base font-black leading-tight text-tm-navy">
+            {/* PR-45 Part D: the tutor verify sheet leads with a large, bold
+                headline ("Sorry! Your profile is not verified yet."). */}
+            <h2
+              id="upgrade-sheet-title"
+              data-verify-headline={tutorVerify ? '' : undefined}
+              className={tutorVerify ? 'text-2xl font-black leading-tight text-tm-navy' : 'text-base font-black leading-tight text-tm-navy'}
+            >
               {gate.title}
             </h2>
           </div>

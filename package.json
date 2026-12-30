@@ -323,7 +323,8 @@
     "test:ledgerpdf": "tsx --test scripts/test-ledger-pdf.mts",
     "test:pr42": "tsx --test scripts/test-pr42.ts",
     "test:pr43": "tsx --test scripts/test-pr43.ts",
-    "test:pr44": "tsx --test scripts/test-pr44.ts"
+    "test:pr44": "tsx --test scripts/test-pr44.ts",
+    "test:pr45": "tsx --test scripts/test-pr45.ts"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.0",

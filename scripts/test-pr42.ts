@@ -240,7 +240,7 @@ test('staff labels and tags', () => {
 // ── Apply sheet and return after payment ───────────────────────────────────
 
 test('apply sheet: the words, no amount, Verify now to the payment-choice page', () => {
-  assert.equal(VERIFY_SHEET_TITLE, 'Verify your account to apply')
+  assert.equal(VERIFY_SHEET_TITLE, 'Sorry! Your profile is not verified yet.') // PR-45 Part D
   assert.equal(VERIFY_SHEET_TEXT, 'Verified tutors can apply to tuitions and get the green badge.')
   assert.equal(VERIFY_NOW, 'Verify now')
   const gate = read('lib/gate.ts')

@@ -35,8 +35,10 @@ export function intentReturnPath(i: VerifyIntent): string {
   return `${path}?${params.toString()}`
 }
 
-/** The sheet's words (no amount — that is only on the payment-choice page). */
-export const VERIFY_SHEET_TITLE = 'Verify your account to apply'
+/** The sheet's words (no amount — that is only on the payment-choice page).
+ *  PR-45 Part D: the title is a large, bold headline (UpgradeSheet draws a
+ *  tutor verify gate's title big). */
+export const VERIFY_SHEET_TITLE = 'Sorry! Your profile is not verified yet.'
 export const VERIFY_SHEET_TEXT = 'Verified tutors can apply to tuitions and get the green badge.'
 export const VERIFY_NOW = 'Verify now'
 

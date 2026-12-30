@@ -93,7 +93,7 @@ test('no Urdu in API errors, auth/account messages or toasts', () => {
 })
 
 test('the kept Urdu is unchanged', () => {
-  assert.match(read('app/(site)/pay/choose/page.tsx'), /export const FEE_CARD_TITLE = 'تصدیق کروانا کیوں ضروری ہے؟'/)
+  // PR-45 Part C: the fee card's Urdu heading was removed on the Owner's authority (test-fee-card).
   assert.match(read('app/(site)/pay/choose/PayChoice.tsx'), /<Ur>کسی بھی بینک ایپ، جاز کیش یا ایزی پیسہ سے اس اکاؤنٹ میں رقم بھیجیں/)
   assert.ok(URDU.test(read('lib/onboarding/copy.ts')), 'onboarding step labels keep Urdu')
   assert.ok(URDU.test(read('lib/templateUrdu.ts')), 'stored templates keep Urdu')

@@ -96,7 +96,7 @@ export default function TuitionDeck({ deck, onClose }: { deck: DeckData; onClose
     onClose()
   }, [onClose])
 
-  // The day's showing is recorded once; another tab that got there first wins.
+  // The visit's showing is recorded once (PR-45); another tab that got there first wins.
   useEffect(() => {
     void post({ action: 'shown', cards: deck.cards.length, total: deck.total })
     closeRef.current?.focus()
@@ -374,7 +374,7 @@ function CnicCard({ href }: { href: string }) {
 function EndPanel({ onDone }: { onDone: () => void }) {
   return (
     <div data-deck-end="" className="flex h-full flex-col items-center justify-center gap-4 rounded-3xl border border-gray-200 bg-white p-6 text-center">
-      <p className="text-lg font-black text-tm-navy">That&rsquo;s all for today.</p>
+      <p className="text-lg font-black text-tm-navy">That&rsquo;s all for now.</p>
       <Link
         href={DECK_SEE_ALL_HREF}
         className="flex min-h-[52px] w-full items-center justify-center gap-1.5 rounded-2xl bg-tm-green-deep px-5 text-base font-black text-white hover:bg-tm-green-deep-hover"

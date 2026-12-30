@@ -19,6 +19,9 @@ import { prepareReceiptFile } from '@/lib/payments/receiptPrepare'
 import { compressImage } from '@/lib/imageCompress'
 import { bankCopyRows, COPIED_MS, IBAN_LINK_LABEL, splitBankRows, type BankCopyRow } from '@/lib/payments/bankCopyCore'
 import { PAY_BY_TRANSFER_LINE } from '@/lib/payments/payproRetireCore'
+import dynamic from 'next/dynamic'
+import type { CnicCaptureState } from '@/components/identity/CnicCapture'
+import { payCnicBlocks, PAY_CNIC_FIRST, PAY_CNIC_LATER, PAY_CNIC_SAVE, PAY_CNIC_SAVED, PAY_CNIC_TITLE, type PayCnicBox } from '@/lib/payCnicCore'
 import { NON_REFUNDABLE_FIELD, NON_REFUNDABLE_NOTICE, NON_REFUNDABLE_PLAN_NOTICE, NON_REFUNDABLE_TICK, NON_REFUNDABLE_TICK_NEEDED } from '@/lib/nonRefundableCore'
 
 // The payment screen (owner, 11 Oct 2026; PayPro retired 26 Oct 2026).
@@ -135,6 +138,60 @@ export function submitButtonClass(hasFile: boolean): string {
   return hasFile ? SUBMIT_ENABLED_CLASS : SUBMIT_DISABLED_CLASS
 }
 
+// PR-45 Part C: the PR-42 CNIC field (privacy line, keypad, dashes, 13-digit
+// error, Scan from photo) — loaded only when the box is shown.
+const CnicCapture = dynamic(() => import('@/components/identity/CnicCapture'), { ssr: false })
+
+/** The "CNIC number" box (PR-45 Part C): only while the number is missing.
+ *  Saved through /api/identity save-number — the same path as Edit Profile. */
+function CnicNumberBox({ box, front, onSaved }: { box: Exclude<PayCnicBox, 'none'>; front: boolean; onSaved: () => void }) {
+  const toast = useToast()
+  const [cap, setCap] = useState<CnicCaptureState | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const save = async () => {
+    if (!cap?.valid) return
+    setSaving(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/identity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'save-number', cnicNumber: cap.number }),
+      })
+      const data = (await res.json().catch(() => null)) as { success?: boolean; error?: string } | null
+      if (res.ok && data?.success) {
+        toast.success(PAY_CNIC_SAVED)
+        onSaved()
+        return
+      }
+      setError(data?.error ?? 'Could not save your CNIC number. Please try again.')
+    } catch {
+      setError('We could not reach TutorMint. Check your internet connection and try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <section className="space-y-3 rounded-2xl border border-gray-200 bg-white p-4" data-pay-cnic={box}>
+      <h2 className="text-sm font-black text-tm-navy">{PAY_CNIC_TITLE}</h2>
+      {box === 'optional' && <p className="text-xs font-semibold text-slate-700" data-pay-cnic-later="">{PAY_CNIC_LATER}</p>}
+      <CnicCapture show="number" hideChecklist initialFront={front} onState={setCap} />
+      {error && <p role="alert" className="text-xs font-bold text-tm-red">{error}</p>}
+      <button
+        type="button"
+        onClick={() => void save()}
+        disabled={saving || !cap?.valid}
+        data-pay-cnic-save=""
+        className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-tm-navy px-6 text-sm font-bold text-white hover:bg-tm-navy-hover disabled:opacity-50"
+      >
+        {saving && <Loader2 aria-hidden size={16} className="animate-spin" />}
+        {saving ? 'Saving…' : PAY_CNIC_SAVE}
+      </button>
+    </section>
+  )
+}
+
 // The second way to pay (owner, 17 Oct 2026). Exported so the test can check them.
 export const OTHER_METHODS_TITLE = 'Other methods'
 export const OTHER_METHODS_SUB = 'Any bank app, Easypaisa or ATM transfer — activated after we check your receipt'
@@ -146,6 +203,8 @@ export default function PayChoice({
   bank,
   receipt,
   returnTo = null,
+  cnicBox = 'none',
+  cnicFront = false,
 }: {
   planCode: string
   isFee: boolean
@@ -156,6 +215,10 @@ export default function PayChoice({
   receipt: ReceiptState
   /** The tuition to go back to after paying the fee (owner, 15 Oct 2026). */
   returnTo?: string | null
+  /** PR-45 Part C: the CNIC number box (none / required / optional). */
+  cnicBox?: PayCnicBox
+  /** A CNIC front photo is on file (offers Scan from photo). */
+  cnicFront?: boolean
 }) {
   const toast = useToast()
   // After a bank-transfer receipt: back to the tuition, with the note that
@@ -168,6 +231,9 @@ export default function PayChoice({
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  // PR-45 Part C: saved here → the box goes and Submit is free.
+  const [cnicSaved, setCnicSaved] = useState(false)
+  const cnicBlocked = payCnicBlocks(cnicBox, cnicSaved)
 
 
   // A receipt is with staff: the status, and nothing to pay with.
@@ -216,6 +282,10 @@ export default function PayChoice({
     }
     if (!ack) {
       setError(NON_REFUNDABLE_TICK_NEEDED)
+      return
+    }
+    if (cnicBlocked) {
+      setError(PAY_CNIC_FIRST)
       return
     }
     setSending(true)
@@ -269,6 +339,10 @@ export default function PayChoice({
         </section>
       )}
 
+      {cnicBox !== 'none' && !cnicSaved && (
+        <CnicNumberBox box={cnicBox} front={cnicFront} onSaved={() => setCnicSaved(true)} />
+      )}
+
       {(
         <section className="space-y-4 rounded-2xl border border-gray-200 bg-white p-4" data-bank-panel="">
           <h2 className="text-sm font-black text-tm-navy">Pay by bank transfer</h2>
@@ -319,12 +393,17 @@ export default function PayChoice({
               </label>
             </div>
 
+            {cnicBlocked && (
+              <p className="text-xs font-bold text-tm-red" data-pay-cnic-first="">
+                {PAY_CNIC_FIRST}
+              </p>
+            )}
             <button
               type="button"
               onClick={() => void send()}
-              disabled={sending || !file || !ack}
-              data-submit-receipt={file && ack ? 'ready' : 'waiting'}
-              className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-6 text-sm font-bold ${submitButtonClass(!!file && ack)}`}
+              disabled={sending || !file || !ack || cnicBlocked}
+              data-submit-receipt={file && ack && !cnicBlocked ? 'ready' : 'waiting'}
+              className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-6 text-sm font-bold ${submitButtonClass(!!file && ack && !cnicBlocked)}`}
             >
               {sending && <Loader2 aria-hidden size={16} className="animate-spin" />}
               {sending ? 'Sending…' : SUBMIT_LABEL}
