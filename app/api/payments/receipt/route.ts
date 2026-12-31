@@ -16,7 +16,6 @@ import { paymentPlanName } from '@/lib/paymentLabelCore'
 import { upgradeRefusal } from '@/lib/upgradesPausedCore'
 import { downgradeRefusal } from '@/lib/planPurchaseCore'
 import { planChangeFor } from '@/lib/planPurchase'
-import { NON_REFUNDABLE_FIELD, NON_REFUNDABLE_TICK_NEEDED, nonRefundableTicked } from '@/lib/nonRefundableCore'
 import { hasCnicNumber, payCnicBlocks, payCnicBox, PAY_CNIC_FIRST } from '@/lib/payCnicCore'
 import { loadTutorSplit } from '@/lib/onboardingSettings'
 
@@ -71,13 +70,10 @@ export async function POST(request: Request) {
   const problem = receiptFileProblem(file instanceof File ? { type: file.type, size: file.size } : null)
   if (problem || !(file instanceof File)) return NextResponse.json({ error: problem }, { status: 400 })
 
-  // The fee is non-refundable (owner, 20 Nov 2026 — PR-12): the member must
-  // tick "I understand the fee is non-refundable" first. Refused here, not only
-  // on the screen; the tick time is stored with the payment below.
-  if (!nonRefundableTicked(form.get(NON_REFUNDABLE_FIELD))) {
-    return NextResponse.json({ error: NON_REFUNDABLE_TICK_NEEDED, code: 'non_refundable_tick' }, { status: 400 })
-  }
-  const nonRefundableAckAt = new Date().toISOString()
+  // PR-47 (owner, 31 Dec 2026): no non-refundable tick on the payment page any
+  // more — a receipt is never refused for it, and no tick time is stored
+  // (`payments.non_refundable_ack_at` keeps its past values). The rule stays in
+  // the Terms and the FAQ.
 
   const { data: plan } = await supabase
     .from('plans')
@@ -213,7 +209,6 @@ export async function POST(request: Request) {
       method: 'bank',
       reference: transactionId || null,
       screenshot_path: path,
-      non_refundable_ack_at: nonRefundableAckAt,
       ...(returnTo ? { return_to: returnTo } : {}),
       // A receipt on a checkout that had been cancelled or expired opens it
       // again: it is now a payment waiting for approval (17 Oct 2026).

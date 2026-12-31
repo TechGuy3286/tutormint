@@ -115,7 +115,7 @@ const GROUPS: FaqGroup[] = [
       },
       {
         q: 'What does "Unlimited" mean on a plan?',
-        a: 'It is subject to a fair-use limit of 100 applications for each paid plan, or 100 job posts a month. Almost nobody reaches it. We would rather tell you the number than let you find it.',
+        a: 'It means there is no set number for you to count. Fair use applies: it is for normal use of TutorMint, and almost nobody comes close to it.',
       },
       {
         q: 'I paid by bank transfer. When does my plan start?',

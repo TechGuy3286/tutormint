@@ -325,7 +325,8 @@
     "test:pr43": "tsx --test scripts/test-pr43.ts",
     "test:pr44": "tsx --test scripts/test-pr44.ts",
     "test:pr45": "tsx --test scripts/test-pr45.ts",
-    "test:pr46": "tsx --conditions=react-server --test scripts/test-pr46.ts"
+    "test:pr46": "tsx --conditions=react-server --test scripts/test-pr46.ts",
+    "test:pr47": "tsx --test scripts/test-pr47.ts"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.0",

@@ -230,13 +230,12 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           <strong>Quotas, including “Unlimited”.</strong> Every plan carries an allowance of
-          applications (tutors) or job posts (parents). A tutor’s Basic plan gives 10 applications
-          once, with the Verification Fee; they do not reset. Premium and Featured applications
-          come with each paid 30-day plan and renew only when the plan is paid again; unused ones
-          do not carry over. Parents’ job posts are counted per calendar month. Plans described
-          as <strong>“Unlimited” are subject to a fair-use limit of 100 per plan period</strong>. We say
-          so here, and on the packages page, because a limit you discover by hitting it is not a
-          fair one. Fewer than one member in a hundred approaches it.
+          applications (tutors) or job posts (parents). A tutor’s applications: Basic — 10
+          applications, one time, with the Verification Fee; they do not reset. Premium — 100
+          applications for your plan. Featured — <strong>Unlimited (fair use applies)</strong>.
+          Premium and Featured applications come with each paid 30-day plan and renew only when the
+          plan is paid again; unused ones do not carry over. Parents’ job posts are counted per
+          calendar month. Anything described as “Unlimited” is for normal, fair use of TutorMint.
         </p>
         <p>
           <strong>Viewing contact numbers.</strong> Viewing a parent’s or institution’s contact

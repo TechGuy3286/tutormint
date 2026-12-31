@@ -10,7 +10,7 @@ import { join } from 'node:path'
 
 import { roleMayWrite, roleSatisfies, SCREEN_ACCESS, type AdminRole } from '../lib/adminAccessCore'
 import { parseAllRowsStaff, seesAllRowsFrom } from '../lib/staffAllRowsCore'
-import { NON_REFUNDABLE_NOTICE, NON_REFUNDABLE_TICK, DOUBLE_CHARGE_LINE, NON_REFUNDABLE_RECEIPT_LINE, nonRefundableTicked } from '../lib/nonRefundableCore'
+import { NON_REFUNDABLE_NOTICE, DOUBLE_CHARGE_LINE, NON_REFUNDABLE_RECEIPT_LINE } from '../lib/nonRefundableCore'
 import {
   countedRole,
   daysToBuild,
@@ -84,31 +84,13 @@ test('C: the notice wording is exact and carries no amount', () => {
     NON_REFUNDABLE_NOTICE,
     'The verification fee is non-refundable. It covers the cost of checking your documents and running the platform. Paying is your choice — you can use TutorMint without paying.',
   )
-  assert.equal(NON_REFUNDABLE_TICK, 'I understand the fee is non-refundable')
   assert.equal(DOUBLE_CHARGE_LINE, 'If you are charged twice, or money is taken but the payment fails, contact us on WhatsApp and we will return the extra amount.')
   assert.equal(NON_REFUNDABLE_RECEIPT_LINE, 'This fee is non-refundable.')
   for (const s of [NON_REFUNDABLE_NOTICE, DOUBLE_CHARGE_LINE]) assert.doesNotMatch(s, /Rs\.?\s?\d|\d{3}/)
-  assert.equal(nonRefundableTicked('1'), true)
-  for (const v of [null, '', '0', 'true', 1, 'on']) assert.equal(nonRefundableTicked(v), false)
 })
 
-test('C: the payment page shows the notice above Submit with a required tick', () => {
-  const s = src('app/(site)/pay/choose/PayChoice.tsx')
-  // PR-13: a monthly plan shows its own wording (NON_REFUNDABLE_PLAN_NOTICE).
-  const notice = s.indexOf('{isFee ? NON_REFUNDABLE_NOTICE : NON_REFUNDABLE_PLAN_NOTICE}')
-  const submit = s.indexOf('onClick={() => void send()}')
-  assert.ok(notice > 0 && submit > notice, 'notice sits above the Submit button')
-  assert.match(s, /type="checkbox"[\s\S]{0,200}checked=\{ack\}/)
-  assert.match(s, /disabled=\{sending \|\| !file \|\| !ack( \|\| cnicBlocked)?\}/)
-  assert.match(s, /form\.set\(NON_REFUNDABLE_FIELD, '1'\)/)
-})
-
-test('C: the receipt route refuses an unticked upload and stores the tick time', () => {
-  const s = src('app/api/payments/receipt/route.ts')
-  assert.match(s, /if \(!nonRefundableTicked\(form\.get\(NON_REFUNDABLE_FIELD\)\)\)/)
-  assert.match(s, /non_refundable_ack_at: nonRefundableAckAt/)
-  assert.ok(s.indexOf('nonRefundableTicked(') < s.indexOf("from('payments')"), 'checked before any payment row is written')
-})
+// PR-47 (owner, 31 Dec 2026): the payment page's notice box and tick were
+// removed, and the receipt route no longer asks for the tick — see test:pr47.
 
 test('C: Terms, FAQ, the receipt email and the in-app message carry the wording', () => {
   const terms = src('app/(site)/terms/page.tsx')

@@ -28,7 +28,7 @@ import {
 import { computeEntitlements, type EntitlementInputs } from '../lib/entitlements'
 import { roleSatisfies, SCREEN_ACCESS, type AdminRole } from '../lib/adminAccessCore'
 import { paymentLabel, paymentPlanName } from '../lib/paymentLabelCore'
-import { NON_REFUNDABLE_PLAN_NOTICE, NON_REFUNDABLE_RECEIPT_LINE } from '../lib/nonRefundableCore'
+import { NON_REFUNDABLE_RECEIPT_LINE } from '../lib/nonRefundableCore'
 
 const src = (p: string) => readFileSync(p, 'utf8')
 const DAY = 86_400_000
@@ -108,12 +108,9 @@ test('E: the routes and the payment page refuse a downgrade and a paused plan', 
   }
   const receipt = src('app/api/payments/receipt/route.ts')
   assert.match(receipt, /if \(plan\.code !== 'verified' && !feePaid\)/, 'tutor plans need the fee first')
-  assert.match(receipt, /non_refundable_ack_at: nonRefundableAckAt/, 'tick time stored')
   assert.match(receipt, /sendBankTransferPending\(\{[\s\S]{0,300}what:/, 'Owner bell + email for plan receipts')
   const page = src('app/(site)/pay/choose/page.tsx')
   assert.match(page, /if \(change === 'downgrade'\) redirect\(plansHref\)/)
-  assert.match(src('app/(site)/pay/choose/PayChoice.tsx'), /isFee \? NON_REFUNDABLE_NOTICE : NON_REFUNDABLE_PLAN_NOTICE/)
-  assert.doesNotMatch(NON_REFUNDABLE_PLAN_NOTICE, /Rs\.?\s?\d|\d{3}/, 'no amount in the notice')
 })
 
 // ----------------------------------------------------- limits / expiry ----

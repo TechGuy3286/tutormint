@@ -261,7 +261,7 @@ test('payment page: CNIC box only when missing — required before 2027, optiona
   assert.match(choice, /import\('@\/components\/identity\/CnicCapture'\)/, 'the PR-42 field (keypad, dashes, 13 digits, Scan from photo)')
   assert.match(choice, /show="number"/)
   assert.match(choice, /action: 'save-number'/, 'saved like Edit Profile')
-  assert.match(choice, /disabled=\{sending \|\| !file \|\| !ack \|\| cnicBlocked\}/)
+  assert.match(choice, /disabled=\{sending \|\| !file \|\| cnicBlocked\}/) // PR-47: no non-refundable tick any more
   assert.match(choice, /\{PAY_CNIC_FIRST\}/)
   // With no box the bank panel is the first thing in PayChoice.
   assert.ok(choice.indexOf("cnicBox !== 'none'") < choice.indexOf('data-bank-panel'))
