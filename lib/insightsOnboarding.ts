@@ -18,6 +18,7 @@ import { pageAll, pageAllIn } from '@/lib/pageAll'
 import { peopleList } from '@/lib/adminSummaryCore'
 import { DROPOFF_STEPS, dropoffReport, dropoffSince, DROPOFF_WINDOWS, type DropoffKey, type DropoffReport } from '@/lib/onboardingDropoffCore'
 import { verifyFunnel, type VerifyFunnel } from '@/lib/verifyFunnelCore'
+import { LIMIT_EVENTS, limitFunnel, type LimitFunnel } from '@/lib/limitSheetCore'
 
 const STOP_KEYS = new Set<string>(DROPOFF_STEPS.map((s) => s.key))
 
@@ -75,6 +76,47 @@ export async function loadVerifyFunnel(nowMs: number): Promise<{ today: VerifyFu
     return {
       today: verifyFunnel(input, paidAt, dropoffSince('today', nowMs), nowMs),
       last7: verifyFunnel(input, paidAt, dropoffSince('last7', nowMs), nowMs),
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * PR-46 "Limit reached": paid tutors who saw the application-limit sheet →
+ * opened Membership Plans from it → paid an upgrade (an approved Premium or
+ * Featured payment after their first sheet). Today and the last 7 days; each
+ * tutor once per step; the People rule for who counts. Counts only.
+ */
+export async function loadLimitFunnel(nowMs: number): Promise<{ today: LimitFunnel; last7: LimitFunnel } | null> {
+  const admin = createAdminClient()
+  if (!admin) return null
+  try {
+    const since = new Date(dropoffSince('last7', nowMs)).toISOString()
+    const [events, tutors] = await Promise.all([
+      pageAll<{ id: number; user_id: string; event: string; created_at: string }>((from, to) =>
+        admin.from('user_activity_log').select('id, user_id, event, created_at').in('event', [...LIMIT_EVENTS]).gte('created_at', since).order('id').range(from, to),
+      ),
+      storedTutorStops(),
+    ])
+    const counted = new Set(tutors.map((t) => t.id))
+    const real = events.filter((e) => counted.has(e.user_id))
+    const ids = [...new Set(real.map((e) => e.user_id))]
+    const paidRows = ids.length
+      ? await pageAllIn(ids, (part, from, to) =>
+          admin.from('payments').select('id, user_id, reviewed_at').in('user_id', part).eq('status', 'approved').in('plan_code', ['premium', 'featured']).gte('reviewed_at', since).order('id').range(from, to),
+        )
+      : []
+    const upgradesAt = new Map<string, string[]>()
+    for (const r of paidRows) {
+      if (!r.reviewed_at) continue
+      const id = r.user_id as string
+      upgradesAt.set(id, [...(upgradesAt.get(id) ?? []), r.reviewed_at as string])
+    }
+    const input = real.map((e) => ({ userId: e.user_id, event: e.event as (typeof LIMIT_EVENTS)[number], at: e.created_at }))
+    return {
+      today: limitFunnel(input, upgradesAt, dropoffSince('today', nowMs), nowMs),
+      last7: limitFunnel(input, upgradesAt, dropoffSince('last7', nowMs), nowMs),
     }
   } catch {
     return null

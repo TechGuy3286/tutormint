@@ -36,7 +36,7 @@ export function verificationFeeCardState(input: {
 }
 
 export type QuotaCounter = {
-  /** The line to show: "7 of 10 used this month" or "Unlimited". */
+  /** The line to show: "7 of 10 used" or "Unlimited" (PR-46: never "this month"). */
   text: string
   /** Featured hides the real number; Basic/Premium show it. */
   unlimited: boolean
@@ -45,11 +45,11 @@ export type QuotaCounter = {
 }
 
 /**
- * The dashboard quota counter for the shared monthly applications pool
- * (PR106-B §4–§5):
+ * The dashboard quota counter for the shared applications pool
+ * (PR106-B §4–§5; PR-46: Basic's 10 are one time, a paid plan's renew with it):
  *   - Featured  → "Unlimited" ONLY, never the real number, never a Get-more link.
- *   - Basic     → "{used} of {quota} used this month" (quota = 10).
- *   - Premium   → "{used} of {quota} used this month" (quota = 100) — the real
+ *   - Basic     → "{used} of {quota} used" (quota = 10, one time).
+ *   - Premium   → "{used} of {quota} used" (quota = 100, this plan) — the real
  *                 number IS shown here, deliberately (owner, this PR).
  *   - At ~80% used (Basic/Premium only), a "Get more applications" link appears.
  */
@@ -63,7 +63,7 @@ export function quotaCounter(input: {
   }
   const used = Math.max(0, input.used)
   const quota = Math.max(0, input.quota)
-  const text = `${used} of ${quota} used this month`
+  const text = `${used} of ${quota} used`
   const showGetMore = quota > 0 && used / quota >= 0.8
   return { text, unlimited: false, showGetMore }
 }

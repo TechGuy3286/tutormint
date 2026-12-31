@@ -31,7 +31,7 @@ export type FactsPlan = {
   canSeeViewer: boolean
   searchRank: number
   monthlyQuota: number
-  /** What the plans page shows for the monthly allowance ("10", "100", "Unlimited"). */
+  /** What the plans page shows for the allowance ("10", "100", "Unlimited"). */
   displayedQuota: string
 }
 
@@ -111,7 +111,7 @@ export function factsSheetText(facts: PlatformFacts = buildPlatformFacts()): str
     allInitiate
       ? `- Messaging: every verified tutor, Basic included, can message parents in the app — start a conversation or reply. (${list(planNames)} all can.)`
       : `- Who can start a conversation with a parent: ${list(initiators)} tutors only. Other tutors can reply when a parent writes first.`,
-    `- Monthly allowances (from the plans page; describe them in words in a post, e.g. "a monthly allowance", never as a price): applications — ${allowances(facts.tutorPlans)}. Viewing a tuition's contact number uses one application. Seeing a parent's phone number and email — ${allowances(facts.tutorPlans)}. Incoming hiring and demo requests — ${allowances(facts.tutorPlans)}.`,
+    `- Allowances (from the plans page; describe them in words, never as a price): applications — ${allowances(facts.tutorPlans)}. Basic's applications are ONE TIME, given with the ${fee}, and never reset — never call them monthly. Premium and Featured applications come with each paid 30-day plan and renew only when the plan is paid again. Viewing a tuition's contact number uses one application. Seeing a parent's phone number and email — ${allowances(facts.tutorPlans)}. Incoming hiring and demo requests — ${allowances(facts.tutorPlans)}.`,
     facts.tutorPlans.some((p) => p.canWhatsapp)
       ? `- WhatsApp parents with one tap: ${list(facts.tutorPlans.filter((p) => p.canWhatsapp).map((p) => p.name))} tutors.`
       : '',

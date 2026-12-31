@@ -6,7 +6,7 @@ import { ACTION_GROUPS, CV_PARENT_NOTE, WEEKDAYS, pkDayOf, requestNowMs, resolve
 import { stepChange, type FunnelStep } from '@/lib/signupFunnelCore'
 import PeriodPicker from './PeriodPicker'
 import ActiveChart from './ActiveChart'
-import { loadDropoffReports, loadVerifyFunnel } from '@/lib/insightsOnboarding'
+import { loadDropoffReports, loadLimitFunnel, loadVerifyFunnel } from '@/lib/insightsOnboarding'
 import { DROPOFF_WINDOWS } from '@/lib/onboardingDropoffCore'
 import { loadDeckReport } from '@/lib/insightsDeck'
 
@@ -35,7 +35,8 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
   const subjectLabel = await subjectLabels([...data.searches, ...data.zeroSearches])
   // PR-42: where unpaid tutors stopped (today / 7 / 30 days) and the verify-sheet funnel.
   // PR-43: the daily tuition swipe deck.
-  const [dropoff, verify, deck] = await Promise.all([loadDropoffReports(nowMs), loadVerifyFunnel(nowMs), loadDeckReport(nowMs)])
+  // PR-46: the application-limit sheet ("Limit reached").
+  const [dropoff, verify, deck, limitReached] = await Promise.all([loadDropoffReports(nowMs), loadVerifyFunnel(nowMs), loadDeckReport(nowMs), loadLimitFunnel(nowMs)])
   const q = `from=${p.from}&to=${p.to}`
 
   return (
@@ -188,6 +189,30 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
                   <Stat label="Saw the sheet" value={verify[k].shown} />
                   <Stat label="Tapped Verify now" value={verify[k].verifyNow} />
                   <Stat label="Then paid" value={verify[k].paid} />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs font-bold text-slate-700">This could not load. Open the page again in a minute.</p>
+        )}
+      </section>
+
+      <section className={card} data-limit-funnel="">
+        <h3 className={h3}>Limit reached</h3>
+        <p className="text-[11px] text-slate-700">
+          Paid tutors who used all their applications, saw the &ldquo;You&apos;ve used all your applications&rdquo; sheet, opened Membership Plans from it
+          (See Premium / See Featured), and then paid for the upgrade. Each tutor once per step.
+        </p>
+        {limitReached ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(['today', 'last7'] as const).map((k) => (
+              <div key={k} className="space-y-2">
+                <p className="text-xs font-black text-tm-navy">{k === 'today' ? 'Today' : 'Last 7 days'}</p>
+                <div className="grid grid-cols-3 gap-2">
+                  <Stat label="Saw the limit sheet" value={limitReached[k].shown} />
+                  <Stat label="Opened plans" value={limitReached[k].plansOpened} />
+                  <Stat label="Upgrade paid" value={limitReached[k].paid} />
                 </div>
               </div>
             ))}

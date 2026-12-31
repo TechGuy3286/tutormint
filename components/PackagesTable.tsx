@@ -7,7 +7,7 @@ import BuyButton from '@/components/membership-plans/BuyButton'
 import { formatDate } from '@/lib/datetime'
 import { COMING_SOON_LABEL, upgradeBlocked } from '@/lib/upgradesPausedCore'
 import { buyButtonState, type RunningPlan } from '@/lib/planPurchaseCore'
-import { FEATURED_HIRE_LINE, FREE_HIRE_LINE } from '@/lib/parentHireCore'
+import { planRows, TUTOR_PLANS_FOOTNOTE, type PlanRow } from '@/lib/planFeaturesCore'
 
 // The plan matrix, rendered from the `plans` table (owner PR12/§1.2).
 //
@@ -24,89 +24,12 @@ import { FEATURED_HIRE_LINE, FREE_HIRE_LINE } from '@/lib/parentHireCore'
 // it adds over the free tier — so no free feature ever reads as missing on a
 // paid card, and the additions are computed from the columns, never typed.
 
-export type PlanRow = {
-  code: string
-  name: string
-  price_pkr: number
-  monthly_quota: number
-  displayed_quota: string | null
-  can_view_contact: boolean
-  can_whatsapp: boolean
-  can_initiate_message: boolean
-  can_hire: boolean
-  can_see_viewer_identity: boolean
-  search_rank: number
-  badges: string[] | null
-  tag_label: string | null
-}
-
-// A comparable feature. `level` is a magnitude read from the plan row (a boolean
-// as 0/1, a quota as its number, ranking as search_rank); a paid plan lists a
-// feature when its level exceeds the free plan's, and the free card lists every
-// feature whose level is above zero. `label` reads the plan's own value (so the
-// quota line says "10" on Basic and "Unlimited" on Premium — from the row).
-type Feature = { label: (p: PlanRow) => string; level: (p: PlanRow) => number }
-
-const quota = (p: PlanRow) => p.displayed_quota ?? String(p.monthly_quota)
-const isUnlimited = (p: PlanRow) => (p.displayed_quota ?? '').toLowerCase() === 'unlimited'
-
-// The DELTA features a paid card shows over the free tier. The quota line reads
-// "Unlimited applications / tuition posts" when the plan is unlimited (owner
-// PR14 §4.2), and the number from the row otherwise.
-// The order here IS the order the paid cards render (the delta filter keeps a
-// feature when its level exceeds Basic's, in array order). It yields exactly the
-// approved sheet: Premium keeps 1-4, 6, 7 (5 and 8 are Featured-only, gated on
-// search_rank ≥ 3); Featured keeps all eight (PR55).
-const TUTOR_FEATURES: Feature[] = [
-  // Premium shows "100 applications" (owner PR58); Featured keeps "Unlimited
-  // applications"; Basic's line is in tutorFreeRows.
-  { label: (p) => (p.code === 'premium' ? '100 applications' : isUnlimited(p) ? 'Unlimited applications' : `Apply — ${quota(p)} a month`), level: (p) => p.monthly_quota },
-  // Premium's contact / WhatsApp / incoming powers are capped at 100 (owner
-  // PR91 §B/C, down from 120); Featured stays unlimited. Basic's contact line is
-  // in tutorFreeRows.
-  { label: (p) => (p.code === 'premium' ? 'See parent phone & email — 100' : 'See parent phone & email — unlimited'), level: (p) => (p.can_view_contact ? 1 : 0) },
-  { label: (p) => (p.code === 'premium' ? 'WhatsApp parents with one tap — 100' : 'WhatsApp parents with one tap'), level: (p) => (p.can_whatsapp ? 1 : 0) },
-  { label: () => 'See who viewed your profile', level: (p) => (p.can_see_viewer_identity ? 1 : 0) },
-  { label: () => 'Top of search results', level: (p) => (p.search_rank >= 3 ? 3 : 0) },
-  { label: (p) => (p.code === 'premium' ? '100 hiring & demo requests' : isUnlimited(p) ? 'Unlimited hiring & demo requests' : `Incoming hiring & demo requests — ${quota(p)} a month`), level: (p) => p.monthly_quota },
-  { label: () => 'Matched tuitions on your email', level: (p) => (p.can_view_contact ? 1 : 0) },
-  { label: () => 'Matched tuitions on your WhatsApp', level: (p) => (p.search_rank >= 3 ? 3 : 0) },
-]
-
-const PARENT_FEATURES: Feature[] = [
-  { label: (p) => (isUnlimited(p) ? 'Unlimited tuition posts' : `Post ${quota(p)} tuitions a month`), level: (p) => p.monthly_quota },
-  { label: () => 'Message any tutor', level: (p) => (p.can_initiate_message ? 1 : 0) },
-  { label: () => 'See tutor phone & WhatsApp', level: (p) => (p.can_view_contact ? 1 : 0) },
-  { label: () => 'WhatsApp tutors with one tap', level: (p) => (p.can_whatsapp ? 1 : 0) },
-  // PR-17 D.2: Featured reads 'Unlimited hires'; the free card's 'Hire 5 tutors' is in PARENT_BASE.
-  { label: () => FEATURED_HIRE_LINE, level: (p) => (p.can_hire ? 1 : 0) },
-  // §4.4: "Standard job placement" is removed — the ranking line appears ONLY
-  // when the plan actually ranks jobs first (Featured), never on the free tier.
-  { label: () => 'Your jobs shown first', level: (p) => (p.search_rank >= 3 ? 3 : 0) },
-]
+// PR-46: the feature rules live in lib/planFeaturesCore (the limit sheet reads
+// the same lines). Re-exported so the page keeps one import.
+export type { PlanRow }
 
 /** The Urdu line under Activation (owner's exact text, 26 Oct 2026). */
 export const ACTIVATION_URDU = 'ادائیگی بینک ٹرانسفر کے ذریعے کریں — JazzCash، Easypaisa یا کسی بھی بینک ایپ سے Raast کے ذریعے — اور رسید اپ لوڈ کریں۔ تصدیق کے بعد آپ کا اکاؤنٹ فعال کر دیا جائے گا۔'
-
-// The tutor free (Basic) card is a FIXED list (owner PR14 §4.1) — no "Start a
-// conversation", no "Listed in search results". The two "a month" figures are
-// the plan's own displayed quota (from the row), never a hard-coded number.
-function tutorFreeRows(p: PlanRow): string[] {
-  return [
-    'Browse tuitions',
-    `Apply — ${quota(p)} a month`,
-    // PR91: one shared pool — viewing a number spends one application.
-    'View Contact Number = 1 Apply',
-    'Message parents in the app',
-    `See parent phone & email — ${quota(p)}`,
-    'Download your CV',
-    `Incoming hiring & demo requests — ${quota(p)} a month`,
-  ]
-}
-
-// The parent free tier's universal truths — constant, not in any plans column.
-// PR-17 D.2: a free (Verified) parent hires 5 tutors in total (lib/parentHireCore).
-const PARENT_BASE = ['Browse tutors', 'Request a demo', FREE_HIRE_LINE]
 
 export default function PackagesTable({
   plans,
@@ -122,6 +45,7 @@ export default function PackagesTable({
   onlineOff = false,
   viewerAudience = null,
   feePaid = false,
+  returnTo = null,
 }: {
   plans: PlanRow[]
   audience: 'tutor' | 'parent'
@@ -146,13 +70,14 @@ export default function PackagesTable({
   viewerAudience?: 'tutor' | 'parent' | null
   /** Tutor only: the one-time Verification Fee is paid (PR-13 — plans need it first). */
   feePaid?: boolean
+  /** PR-46: the tuition to come back to after paying (the limit sheet's ?next=). */
+  returnTo?: string | null
 }) {
   void hideTransfer
   void onlineOff
   const currentRank = plans.find((p) => p.code === currentPlan)?.search_rank ?? 0
   // The paid plan running now (free tiers have no end date) — PR-13 extend/upgrade.
   const running: RunningPlan = currentPlan && expiresAt ? { code: currentPlan, rank: currentRank, expiresAt } : null
-  const features = audience === 'tutor' ? TUTOR_FEATURES : PARENT_FEATURES
   const free = plans.find((p) => p.price_pkr === 0) ?? null
 
   return (
@@ -179,15 +104,7 @@ export default function PackagesTable({
           // The free card shows its own features; a paid card shows only the
           // additions over the free tier (owner PR13 §1.4/§1.5). The tutor free
           // card is the exact fixed list (owner PR14 §4.1).
-          const rows =
-            isFree && audience === 'tutor'
-              ? tutorFreeRows(p)
-              : isFree || !free
-                ? [
-                    ...PARENT_BASE,
-                    ...features.filter((f) => f.level(p) > 0).map((f) => f.label(p)),
-                  ]
-                : features.filter((f) => f.level(p) > f.level(free)).map((f) => f.label(p))
+          const rows = planRows(p, audience, free)
 
           return (
             <section
@@ -248,7 +165,7 @@ export default function PackagesTable({
                   </div>
                   {/* PR-13: paying again for the plan you hold adds 30 days to its end date. */}
                   {buy === 'extend' && checkoutOpen && (
-                    <BuyButton planCode={p.code} planName={p.name} cardAudience={audience} state="extend" />
+                    <BuyButton planCode={p.code} planName={p.name} cardAudience={audience} state="extend" returnTo={returnTo} />
                   )}
                 </div>
               ) : lower ? (
@@ -285,7 +202,7 @@ export default function PackagesTable({
                   {audience === 'tutor' ? 'For tutor accounts.' : 'For parent accounts.'}
                 </p>
               ) : buy === 'lower' ? null : checkoutOpen && buy ? (
-                <BuyButton planCode={p.code} planName={p.name} cardAudience={audience} state={buy} emphasis={spotlit} />
+                <BuyButton planCode={p.code} planName={p.name} cardAudience={audience} state={buy} emphasis={spotlit} returnTo={returnTo} />
               ) : (
                 // Gated launch (PR98 §2): online payment is not open to this
                 // account yet. Plain note, no price.
@@ -301,7 +218,7 @@ export default function PackagesTable({
       {/* §1.4: the asterisk footnote, directly under the cards, per tab. */}
       <p className="text-[11px] text-gray-500">
         {audience === 'tutor'
-          ? '*Premium and Featured run for 30 days from the day you’re verified and your profile is complete. Non-refundable.'
+          ? TUTOR_PLANS_FOOTNOTE
           : '*Featured runs for 30 days from the day it activates. Non-refundable.'}
       </p>
 

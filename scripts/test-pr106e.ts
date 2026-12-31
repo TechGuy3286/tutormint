@@ -65,7 +65,9 @@ test('both entry pages load the ONE manualInstructions() source and pass it in',
 
 test('Membership Plans checkout shows Back + Pay later to the right dashboard; the details are on the choice screen', () => {
   const src = read('app/(site)/membership-plans/page.tsx')
-  assert.ok(read('components/membership-plans/BuyButton.tsx').includes('/pay/choose?plan='), 'Buy opens the choice screen')
+  // PR-46: Buy opens the choice screen through payChoiceHref (/pay/choose?plan=…, + the tuition to return to).
+  assert.ok(read('components/membership-plans/BuyButton.tsx').includes('payChoiceHref(planCode, returnTo)'), 'Buy opens the choice screen')
+  assert.ok(read('lib/returnTo.ts').includes('return `/pay/choose?${params.toString()}`'), 'payChoiceHref is /pay/choose')
   assert.ok(/parent\/dashboard/.test(src) && /tutor\/dashboard/.test(src), 'dashboard by audience')
   assert.ok(/checkoutOpen/.test(src), 'details only while a plan is being bought')
 })

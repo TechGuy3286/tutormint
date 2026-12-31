@@ -21,10 +21,11 @@
 // kind-specific knowledge (which counter column, which noun, which packages
 // page) lives here so callers never repeat it.
 //
-// The period key is a UTC calendar month. Quota resets when the month rolls
-// over, not 30 days after purchase -- so buying on the 28th genuinely does
-// give a smaller first month, which is what "monthly allowance" means and what
-// the packages page says.
+// The period key (PR-46, the Owner's rule): a TUTOR's allowance never resets
+// by the calendar — Basic's 10 are one time ('basic'), Premium / Featured
+// belong to each paid subscription period ('sub:<id>'), lib/poolKeyCore. A
+// PARENT's job posts keep the UTC calendar month. ent.quotaPeriod carries the
+// key; the month is only the fallback for a caller without one.
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { currentPeriod, type Entitlements } from '@/lib/entitlements'
@@ -44,6 +45,16 @@ const KINDS: Record<QuotaKind, { field: QuotaField; noun: string; audience: 'tut
     noun: 'start conversations',
     audience: 'tutor',
   },
+}
+
+/** The plain refusal when the allowance is used up. A tutor's never says
+ *  "this month" (PR-46); a parent's job posts still do. */
+export function quotaUsedUpLine(ent: Pick<Entitlements, 'audience' | 'plan' | 'quota'>): string {
+  if (ent.audience === 'tutor') {
+    if (ent.plan === 'basic') return `You've used all your ${ent.quota} applications.`
+    return "You've used all your applications for this plan. They renew when your plan renews."
+  }
+  return `You have used all ${ent.quota} of this month's allowance.`
 }
 
 export type QuotaCheck =
@@ -78,7 +89,7 @@ export function checkQuota(ent: Entitlements, kind: QuotaKind): QuotaCheck {
       status: 403,
       // The member is told their real remaining allowance, not the marketing
       // word: someone who has hit the cap needs to know they have hit it.
-      error: `You have used all ${ent.quota} of this month's allowance.`,
+      error: quotaUsedUpLine(ent),
       upgrade: href,
       reason: 'exhausted',
     }
@@ -93,7 +104,7 @@ export function checkQuota(ent: Entitlements, kind: QuotaKind): QuotaCheck {
  * Upserts on (user_id, period) and increments, so the first action of a month
  * creates the row and the rest add to it.
  */
-export async function consumeQuota(userId: string, kind: QuotaKind): Promise<void> {
+export async function consumeQuota(userId: string, kind: QuotaKind, periodKey?: string | null): Promise<void> {
   const field = KINDS[kind].field
   const admin = createAdminClient()
   if (!admin) {
@@ -101,7 +112,7 @@ export async function consumeQuota(userId: string, kind: QuotaKind): Promise<voi
     return
   }
 
-  const period = currentPeriod()
+  const period = periodKey || currentPeriod()
 
   const { data: existing } = await admin
     .from('usage_counters')

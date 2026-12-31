@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 
+import { payChoiceHref } from '@/lib/returnTo'
 import { buyButtonLabel, FEE_FIRST_NOTE, signInThenPlanHref, type BuyButtonState } from '@/lib/planPurchaseCore'
 
 // The button on a paid plan card (PR-13, 21 Nov 2026).
@@ -26,12 +27,16 @@ export default function BuyButton({
   cardAudience,
   state,
   emphasis,
+  returnTo = null,
 }: {
   planCode: string
   planName: string
   cardAudience: 'tutor' | 'parent'
   state: Extract<BuyButtonState, 'sign_in' | 'pay_fee_first' | 'upgrade' | 'extend'>
   emphasis?: boolean
+  /** PR-46: the tuition the tutor was applying to (the limit sheet) — the
+   *  payment remembers it and brings them back after the upgrade. */
+  returnTo?: string | null
 }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -42,7 +47,7 @@ export default function BuyButton({
       router.push(signInThenPlanHref(cardAudience, planCode))
       return
     }
-    router.push(`/pay/choose?plan=${encodeURIComponent(planCode)}`)
+    router.push(payChoiceHref(planCode, returnTo))
   }
 
   return (

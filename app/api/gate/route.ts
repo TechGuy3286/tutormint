@@ -5,6 +5,7 @@ import { parentHireAllowance } from '@/lib/parentHire'
 import { buildGate, type GateReason } from '@/lib/gate'
 import { planRank } from '@/lib/upsell'
 import { parseBody, z } from '@/lib/validate'
+import { tutorApplyOffer } from '@/lib/upgradePath'
 
 // POST /api/gate  ->  { gate }
 //
@@ -90,7 +91,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ gate: null })
   }
 
-  const gate = await buildGate(reason, ent)
+  // PR-46: the application-limit sheet offers the NEXT plan from where the
+  // tutor is (Basic → Premium, Premium → Featured, Featured none).
+  const gate = reason === 'tutor_apply_quota' ? await buildGate(reason, ent, tutorApplyOffer(ent.plan)) : await buildGate(reason, ent)
 
   // Belt-and-braces on the "never offer a held or lower plan" rule (lib/upsell):
   // a gate keyed to a fixed unlocking plan must not pitch a plan at or below

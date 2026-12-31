@@ -99,7 +99,7 @@ test('the "Your verification fee" dashboard card is removed', () => {
 // ---------------------------------------------- quota on the tile (§9) ---------
 
 test('the applications quota counter: Basic/Premium show the number, Featured never does', () => {
-  assert.equal(quotaCounter({ plan: 'basic', used: 0, quota: 10 }).text, '0 of 10 used this month')
+  assert.equal(quotaCounter({ plan: 'basic', used: 0, quota: 10 }).text, '0 of 10 used')
   assert.equal(quotaCounter({ plan: 'premium', used: 42, quota: 100 }).unlimited, false)
   assert.equal(quotaCounter({ plan: 'featured', used: 299, quota: 300 }).text, 'Unlimited')
   assert.equal(quotaCounter({ plan: 'featured', used: 299, quota: 300 }).showGetMore, false)

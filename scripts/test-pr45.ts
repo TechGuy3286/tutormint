@@ -198,7 +198,8 @@ test('deck: every PR-43/44 safeguard is kept', () => {
   const deck = code('components/tutor/deck/TuitionDeck.tsx')
   assert.match(deck, /action: 'skip'/)
   assert.match(deck, /postGated\('\/api\/applications'/)
-  assert.match(deck, /limitView\(/)
+  // PR-46: at the limit the deck opens the shared limit sheet.
+  assert.match(deck, /g\.kind === 'quota'[\s\S]{0,300}showGate\(g\)/)
   assert.doesNotMatch(read('components/tutor/deck/TuitionDeck.tsx'), /all for today/)
   const loader = code('components/tutor/deck/TuitionDeckLoader.tsx')
   assert.match(loader, /overlayAllowed\(pathname\)/, 'never on /pay*, /paypro*, /account/documents')
@@ -282,7 +283,9 @@ test('sheet: the bold headline, the green line and the two buttons; no amount', 
   assert.equal(VERIFY_SHEET_TEXT, 'Verified tutors can apply to tuitions and get the green badge.')
   assert.equal(VERIFY_NOW, 'Verify now')
   const sheet = code('components/upgrade/UpgradeSheet.tsx')
-  assert.match(sheet, /tutorVerify \? 'text-2xl font-black/)
+  // PR-46: the limit sheet shares the large headline (bigTitle = tutorVerify || limitSheet).
+  assert.match(sheet, /const bigTitle = tutorVerify \|\| limitSheet/)
+  assert.match(sheet, /bigTitle \? 'text-2xl font-black/)
   const body = code('components/upgrade/VerifyAccountSheet.tsx')
   assert.match(body, /bg-tm-tint-green[\s\S]*?\{VERIFY_SHEET_TEXT\}/)
   assert.match(body, /Not now/)

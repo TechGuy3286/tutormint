@@ -135,13 +135,16 @@ async function deliverQuotaNudges(admin: Admin): Promise<{ sent: number; errors:
   // Everyone with usage this period; entitlements then say what their cap is.
   let counters: { user_id: unknown }[]
   try {
-    counters = await pageAll((from, to) => admin.from('usage_counters').select('user_id').eq('period', period).order('user_id').range(from, to))
+    // PR-46: tutors' usage sits on their pool key ('basic' / 'sub:<id>'), so
+    // everyone whose counter moved this month is a candidate; entitlements
+    // then read the right figure.
+    counters = await pageAll((from, to) => admin.from('usage_counters').select('user_id').gte('updated_at', `${period}-01T00:00:00.000Z`).order('user_id').order('period').range(from, to))
   } catch (e) {
     return { sent: 0, errors: [`counters: ${(e as Error).message}`] }
   }
   if (counters.length === 0) return { sent: 0, errors }
 
-  const userIds = counters.map((c) => c.user_id as string)
+  const userIds = [...new Set(counters.map((c) => c.user_id as string))]
 
   // Once a period: skip anyone already nudged this calendar month. `period` is
   // YYYY-MM, so its first day is the month boundary in UTC.
@@ -167,11 +170,18 @@ async function deliverQuotaNudges(admin: Admin): Promise<{ sent: number; errors:
 
       const noun = ent.audience === 'tutor' ? 'applications' : 'job posts'
       const base = ent.audience === 'tutor' ? '/membership-plans?for=tutors' : '/membership-plans?for=parents'
+      // PR-46: a tutor's allowance never resets with the month (Basic is one
+      // time; a paid plan's renews with the plan) — no "this month" for them.
+      const tutor = ent.audience === 'tutor'
       await notify({
         userId,
         kind: 'quota_nudge',
-        title: `You’ve used ${ent.quotaUsed} of your ${ent.displayedQuota} ${noun} this month`,
-        body: `Your allowance resets next month. Upgrade for more ${noun} now.`,
+        title: tutor
+          ? `You’ve used ${ent.quotaUsed} of your ${ent.displayedQuota} ${noun}`
+          : `You’ve used ${ent.quotaUsed} of your ${ent.displayedQuota} ${noun} this month`,
+        body: tutor
+          ? `Upgrade for more ${noun} now.`
+          : `Your allowance resets next month. Upgrade for more ${noun} now.`,
         href: `${base}?plan=${offered}`,
       })
       sent++

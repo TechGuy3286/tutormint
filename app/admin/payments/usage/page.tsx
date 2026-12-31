@@ -37,7 +37,11 @@ export default async function AdminUsagePage({
 }) {
   await requireAdminRole(...SCREEN_ACCESS.payments)
   const { period: requested } = await searchParams
-  const period = /^\d{4}-\d{2}$/.test(requested ?? '') ? requested! : currentPeriod()
+  // PR-46: tutors' applications sit on their pool keys ('basic' once, or
+  // 'sub:<id>' per paid plan) — ?period=pool lists those; a month lists
+  // parents' job posts and the tutor rows kept from before the change.
+  const pool = requested === 'pool'
+  const period = pool ? 'pool' : /^\d{4}-\d{2}$/.test(requested ?? '') ? requested! : currentPeriod()
 
   const admin = createAdminClient()
   if (!admin) {
@@ -50,7 +54,10 @@ export default async function AdminUsagePage({
 
   const [counters, { data: plans }] = await Promise.all([
     pageAll((from, to) =>
-      admin.from('usage_counters').select('user_id, jobs_applied, jobs_posted, messages_initiated').eq('period', period).order('user_id').range(from, to),
+      (pool
+        ? admin.from('usage_counters').select('user_id, period, jobs_applied, jobs_posted, messages_initiated').or('period.eq.basic,period.like."sub:*"')
+        : admin.from('usage_counters').select('user_id, period, jobs_applied, jobs_posted, messages_initiated').eq('period', period)
+      ).order('user_id').order('period').range(from, to),
     ),
     admin.from('plans').select('code, name, monthly_quota, displayed_quota'),
   ])
@@ -66,7 +73,7 @@ export default async function AdminUsagePage({
     ]),
   )
 
-  const userIds = (counters ?? []).map((c) => c.user_id as string)
+  const userIds = [...new Set((counters ?? []).map((c) => c.user_id as string))]
 
   const [{ data: profiles }, { data: subs }] = await Promise.all([
     admin
@@ -93,6 +100,8 @@ export default async function AdminUsagePage({
       // Same rule getEntitlements uses: a verified parent is on the free plan
       // even though no subscription row exists for it.
       let planCode = activePlan.get(c.user_id as string) ?? null
+      // PR-46: a 'basic' pool row is the one-time Basic allowance.
+      if (c.period === 'basic') planCode = 'basic'
       if (!planCode && !isTutor && profile?.cnic_verified_at && profile?.address_verified_at) {
         planCode = 'parent_verified'
       }
@@ -118,8 +127,13 @@ export default async function AdminUsagePage({
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="space-y-1">
           <p className="text-xs text-gray-500">
-            Period {period}. Real counts against the real cap, including for members whose plan
+            {pool ? 'Tutor allowances (Basic one time, Premium / Featured per paid plan).' : `Period ${period}.`} Real counts against the real cap, including for members whose plan
             says &ldquo;Unlimited&rdquo;.
+          </p>
+          <p className="text-xs">
+            <a href={pool ? '?' : '?period=pool'} className="font-bold text-tm-navy underline">
+              {pool ? 'Show this month (parents)' : 'Show tutor allowances'}
+            </a>
           </p>
         </div>
       </header>
@@ -131,8 +145,8 @@ export default async function AdminUsagePage({
       ) : (
         <>
           <ul className="space-y-2 sm:hidden">
-            {rows.map((r) => (
-              <li key={r.userId} className="space-y-1 rounded-2xl border border-gray-200 bg-white p-3">
+            {rows.map((r, i) => (
+              <li key={`${r.userId}-${i}`} className="space-y-1 rounded-2xl border border-gray-200 bg-white p-3">
                 <p className="truncate text-xs font-black text-tm-navy">{r.name}</p>
                 <p className="truncate text-[11px] text-gray-500">{shownEmail(r.email)}</p>
                 <p className="text-[11px] font-semibold text-tm-navy">
@@ -155,8 +169,8 @@ export default async function AdminUsagePage({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
-                  <tr key={r.userId} className="border-b border-gray-100 last:border-0">
+                {rows.map((r, i) => (
+                  <tr key={`${r.userId}-${i}`} className="border-b border-gray-100 last:border-0">
                     <td className="p-3">
                       <span className="block font-bold text-tm-navy">{r.name}</span>
                       <span className="block text-[11px] text-gray-500">{shownEmail(r.email)}</span>

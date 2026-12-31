@@ -1,7 +1,7 @@
 // lib/contactReveal.ts
 //
 // A tutor revealing a tuition's or a parent's contact, drawn from the ONE shared
-// monthly pool (PR91 Part B) that applying also spends. Security first:
+// pool (PR91 Part B; PR-46: Basic one time, a paid plan per plan) that applying also spends. Security first:
 //
 //   * The contact is NEVER in a page, prop, API response or log until a counted
 //     reveal succeeds. This module is the only thing that reads a parent's / job
@@ -75,7 +75,7 @@ export type RevealStatus = {
   /** Whether a "Show phone & email" / "View number" control should appear. */
   eligible: boolean
   plan: 'basic' | 'premium' | 'featured' | null
-  /** Pool reveals left this month — a number for a plan that shows a number
+  /** Pool reveals left (PR-46: Basic's are one time, a paid plan's per plan) — a number for a plan that shows a number
    *  (Basic), null for a plan shown as "Unlimited" (Premium/Featured). */
   remaining: number | null
   alreadyRevealed: boolean
@@ -230,7 +230,7 @@ export async function revealParentContact(tutorId: string, parentId: string): Pr
   const parent = await loadParent(admin, parentId)
   if (!parent.ok) return { ok: false, status: 403, error: parentMessage(parent.reason) }
 
-  const spend = await spendParentPool(tutorId, parentId, gate.ent.quota)
+  const spend = await spendParentPool(tutorId, parentId, gate.ent.quota, gate.ent.quotaPeriod)
   return finishReveal(spend, parent.contact, gate.ent, tutorId)
 }
 
@@ -357,7 +357,7 @@ export async function revealJobContact(tutorId: string, jobId: string): Promise<
   const target = await loadTuitionTarget(admin, jobId)
   if (!target.ok) return { ok: false, status: 403, error: 'Contact details are not available.' }
 
-  const spend = await spendTuitionPool(tutorId, jobId, gate.ent.quota)
+  const spend = await spendTuitionPool(tutorId, jobId, gate.ent.quota, gate.ent.quotaPeriod)
   return finishReveal(spend, target.contact, gate.ent, tutorId)
 }
 

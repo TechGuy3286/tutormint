@@ -176,7 +176,7 @@ export default async function TutorDashboardPage() {
   // applications" link at ~80% used (PR106-D §9).
   const q = quotaCounter({ plan: ent.plan, used: ent.quotaUsed, quota: ent.quota })
   // Live subline (owner, 5 Oct 2026): "6 applied · 1 number viewed" — the two
-  // things that spend the pool this month, counted from their own rows. Only
+  // things that spend the pool (PR-46: Basic one time, a paid plan per plan), counted from their own rows. Only
   // "6 applied" when nothing was viewed. The big number (all live applications)
   // and the quota rule itself are unchanged.
   const findable = percent >= 100 && ent.verified && ent.badges.includes('Verified')

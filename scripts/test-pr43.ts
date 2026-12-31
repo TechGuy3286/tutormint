@@ -174,7 +174,7 @@ test('paid Apply goes through the normal apply flow (same rules, same quota) and
   assert.match(code('app/api/tutor/deck/route.ts'), /from\('applications'\)\.select\('id'\)\.eq\('tutor_id', userId\)\.eq\('job_id', b\.jobId\)/)
 })
 
-test('monthly limit: the deck stops and names the next package — never an amount', () => {
+test('application limit: the next package is named — never an amount', () => {
   const premium = limitView(
     {
       kind: 'quota',
@@ -197,13 +197,15 @@ test('monthly limit: the deck stops and names the next package — never an amou
   assert.equal(stripAmounts('Only Rs 1,500 / month today'), 'Only today')
   const deck = code('components/tutor/deck/TuitionDeck.tsx')
   assert.match(deck, /g\.kind === 'quota'/)
-  assert.match(deck, /setLimit\(limitView\(/)
+  // PR-46: the deck opens the shared limit sheet instead of its own panel.
+  assert.match(deck, /upgrade\?\.showGate\(g\)/)
 })
 
 test('Featured at the limit: the plain line, no upsell', () => {
   const v = limitView({ kind: 'quota', title: "You have used this month's applications", body: 'Your allowance resets at the start of next month.', href: '/tutor/dashboard/jobs', ctaLabel: 'Close', actionable: false }, false)
   assert.deepEqual(v, { kind: 'featured', title: DECK_FEATURED_LIMIT })
-  assert.equal(DECK_FEATURED_LIMIT, 'You have used all your applications for this month.')
+  // PR-46: never "this month" — Featured's allowance renews with the plan.
+  assert.equal(DECK_FEATURED_LIMIT, "You've used all your applications for this plan. They renew when your plan renews.")
 })
 
 // ── The new group's CNIC card ───────────────────────────────────────────────

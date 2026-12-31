@@ -64,7 +64,7 @@ export default function ApplyPanel({
   const [appliedNow, setAppliedNow] = useState<string | null>(null)
   // Back from sign-up / sign-in with ?apply=1 (owner, 15 Oct 2026): the Apply
   // button is brought into view and focused, with one line saying it is ready.
-  // Nothing is sent until the tutor taps it — applying uses a monthly allowance.
+  // Nothing is sent until the tutor taps it — applying uses the plan's allowance.
   const [ready, setReady] = useState(false)
   // Back from paying the Verification Fee (owner, 15 Oct 2026): ?paid=1 after a
   // PayPro payment, ?receipt=1 after a bank-transfer receipt was sent.
@@ -114,6 +114,7 @@ export default function ApplyPanel({
     setVerifyIntent({ path: window.location.pathname + window.location.search, action: 'apply' })
     const r = await postGated('/api/applications', { jobId }, upgradeSheet?.showGate)
     if (r.ok) {
+      setVerifyIntent(null) // nothing to come back to
       setState('done')
       setAppliedNow(new Date().toISOString())
       setNotice('Application sent. The parent can see your profile and message you.')

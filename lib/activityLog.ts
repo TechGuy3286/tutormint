@@ -44,6 +44,9 @@ export type ActivityEvent =
   | 'deck_sheet'
   | 'deck_applied'
   | 'deck_limit'
+  // PR-46: the application-limit sheet shown / "See Premium|Featured" tapped (tier only).
+  | 'limit_sheet_shown'
+  | 'limit_sheet_see_plans'
   | 'completion_changed'
   | 'subjects_changed'
   | 'document_uploaded'

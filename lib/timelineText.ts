@@ -280,6 +280,10 @@ export function timelineSentence(event: string, meta: TimelineMeta = {}): string
       return 'Applied from the daily tuition cards'
     case 'deck_limit':
       return 'Reached the application limit on the tuition cards'
+    case 'limit_sheet_shown':
+      return 'Saw "You\'ve used all your applications"'
+    case 'limit_sheet_see_plans':
+      return 'Opened Membership Plans from the application limit'
     case 'cv_accent_changed':
       return 'Changed their CV colour'
     case 'follow_up_sent': {

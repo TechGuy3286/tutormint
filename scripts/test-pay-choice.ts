@@ -85,7 +85,8 @@ test('every paid checkout opens the choice screen first', () => {
   assert.match(read('components/tutor/NewOnboardingFlow.tsx'), /<Link href=\{payChoiceHref\('verified', returnTo\)\}/)
   assert.match(read('components/tutor/GetVerifiedValueCard.tsx'), /href="\/pay\/choose\?plan=verified"/)
   const buy = read('components/membership-plans/BuyButton.tsx')
-  assert.match(buy, /router\.push\(`\/pay\/choose\?plan=\$\{encodeURIComponent\(planCode\)\}`\)/, 'Premium / Featured too')
+  // PR-46: the same payment page, carrying the tuition to come back to (payChoiceHref → /pay/choose?plan=…).
+  assert.match(buy, /router\.push\(payChoiceHref\(planCode, returnTo\)\)/, 'Premium / Featured too')
   for (const p of ['components/upgrade/TutorVerifyGate.tsx', 'components/membership-plans/BuyButton.tsx', 'components/tutor/NewOnboardingFlow.tsx', 'components/tutor/GetVerifiedValueCard.tsx']) {
     assert.ok(!read(p).includes('/api/payments/checkout\''), `${p} no longer starts a checkout itself`)
   }

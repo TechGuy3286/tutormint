@@ -43,7 +43,7 @@ export default function MyApplications({ applications }: { applications: MyAppli
   const withdraw = async (id: string, jobTitle: string) => {
     const ok = await confirm({
       title: 'Withdraw this application?',
-      body: 'Withdrawing does not return the application to your monthly allowance.',
+      body: 'Withdrawing does not return the application to your allowance.',
       confirmLabel: 'Withdraw',
     })
     if (!ok) return

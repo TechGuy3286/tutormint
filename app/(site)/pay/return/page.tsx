@@ -104,7 +104,7 @@ export default async function PayReturnPage({
               <CheckCircle2 size={40} className="mx-auto text-tm-green-deep" />
               <h1 className="text-lg font-black text-tm-navy">Your plan is active</h1>
               <p className="text-xs leading-relaxed text-gray-500">
-                {ent.planName} · {ent.displayedQuota} this month
+                {ent.planName} · {ent.displayedQuota} {ent.audience === 'tutor' ? 'applications for your current plan' : 'this month'}
                 {ent.expiresAt ? ` · renews ${formatDate(ent.expiresAt)}` : ''}
               </p>
               {ent.badges.length > 0 && (

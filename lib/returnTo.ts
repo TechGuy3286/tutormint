@@ -102,11 +102,16 @@ export function afterFeeReturnPath(returnTo: string | null | undefined, outcome:
   return `${path}?${params.toString()}`
 }
 
+/** Plans whose payment may remember a tuition to return to: the Verification
+ *  Fee (PR-42) and, PR-46, the tutor upgrades offered at the application limit. */
+export const RETURN_TO_PLAN_CODES = ['verified', 'premium', 'featured'] as const
+
 /** What a payment row may remember as its return-to (payments.return_to,
- *  migration 174): only for the Verification Fee, and only a page that
- *  afterFeeReturnPath would send a tutor back to. Anything else → null. */
+ *  migration 174): only for the Verification Fee and the tutor upgrades
+ *  (PR-46), and only a page that afterFeeReturnPath would send a tutor back
+ *  to. Anything else → null. */
 export function paymentReturnTo(planCode: string, raw: unknown): string | null {
-  if (planCode !== 'verified' || typeof raw !== 'string') return null
+  if (!(RETURN_TO_PLAN_CODES as readonly string[]).includes(planCode) || typeof raw !== 'string') return null
   const safe = safeReturnTo(raw)
   return safe && afterFeeReturnPath(safe, 'paid') ? safe : null
 }

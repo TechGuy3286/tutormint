@@ -10,7 +10,6 @@ import { lockBodyScroll } from '@/lib/scrollLock'
 import { postGated } from '@/lib/gatedFetch'
 import type { Gate } from '@/lib/gate'
 import { setVerifyIntent } from '@/lib/verifyIntent'
-import { COMING_SOON_LABEL, upgradeBlocked } from '@/lib/upgradesPausedCore'
 import {
   DECK_APPLIED,
   DECK_APPLY,
@@ -23,12 +22,10 @@ import {
   DECK_SKIP,
   deckTitle,
   keyAction,
-  limitView,
   swipeAction,
   type DeckAction,
   type DeckCard,
   type DeckData,
-  type LimitView,
 } from '@/lib/tuitionDeckCore'
 
 // PR-43 Part A: the daily tuition swipe deck — a full-screen overlay over the
@@ -38,7 +35,9 @@ import {
 // application continues — the PR-42 return flow); swipe left / "✕ Skip" skips
 // (never shown in the deck again). Both buttons are always on screen, arrow
 // keys work on desktop, and with prefers-reduced-motion the cards simply fade.
-// No amount anywhere: at the monthly limit the next package is named, never priced.
+// No amount anywhere. PR-46: at the application limit ✓ Apply opens the same
+// limit sheet as everywhere else (UpgradeSheet, the server's quota gate — next
+// package named, never priced); the card stays, so "Not now" keeps the deck.
 
 type Item = { kind: 'cnic'; href: string } | { kind: 'job'; card: DeckCard }
 
@@ -80,14 +79,13 @@ export default function TuitionDeck({ deck, onClose }: { deck: DeckData; onClose
   const [leaving, setLeaving] = useState<DeckAction | null>(null)
   const [busy, setBusy] = useState(false)
   const [flash, setFlash] = useState<string | null>(null)
-  const [limit, setLimit] = useState<LimitView | null>(null)
   const [remaining, setRemaining] = useState(deck.total)
   const start = useRef<{ x: number; id: number } | null>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const closed = useRef(false)
 
   const current = items[index] ?? null
-  const finished = !limit && index >= items.length
+  const finished = index >= items.length
 
   const close = useCallback(() => {
     if (closed.current) return
@@ -127,7 +125,7 @@ export default function TuitionDeck({ deck, onClose }: { deck: DeckData; onClose
 
   const act = useCallback(
     async (how: DeckAction) => {
-      if (busy || leaving || !current || limit) return
+      if (busy || leaving || !current) return
       if (current.kind === 'cnic') return advance(how)
       const card = current.card
       if (how === 'skip') {
@@ -153,9 +151,10 @@ export default function TuitionDeck({ deck, onClose }: { deck: DeckData; onClose
         }
         const g = gate as Gate | null
         if (g && g.kind === 'quota') {
-          // The monthly limit: stop the deck, name the next package (no amount).
+          // PR-46: the application limit → the shared limit sheet (the tuition
+          // is remembered for after the upgrade); the card stays on screen.
           void post({ action: 'apply', jobId: card.id, outcome: 'limit' })
-          setLimit(limitView(g, !!g.plan && upgradeBlocked(g.plan.code, g.plan.pricePkr)))
+          upgrade?.showGate(g)
           return
         }
         if (g) {
@@ -171,7 +170,7 @@ export default function TuitionDeck({ deck, onClose }: { deck: DeckData; onClose
         setBusy(false)
       }
     },
-    [busy, leaving, current, limit, advance, upgrade, toast],
+    [busy, leaving, current, advance, upgrade, toast],
   )
 
   useEffect(() => {
@@ -179,14 +178,14 @@ export default function TuitionDeck({ deck, onClose }: { deck: DeckData; onClose
       if (sheetOpen()) return
       if (e.key === 'Escape') return close()
       const a = keyAction(e.key)
-      if (a && !finished && !limit) {
+      if (a && !finished) {
         e.preventDefault()
         void act(a)
       }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [act, close, finished, limit])
+  }, [act, close, finished])
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (busy || leaving) return
@@ -242,9 +241,7 @@ export default function TuitionDeck({ deck, onClose }: { deck: DeckData; onClose
 
       <div className="mx-auto flex w-full max-w-[480px] min-h-0 flex-1 flex-col px-4 pb-3 pt-2">
         <div className="relative min-h-0 flex-1" aria-live="polite">
-          {limit ? (
-            <LimitPanel view={limit} onDone={close} />
-          ) : finished ? (
+          {finished ? (
             <EndPanel onDone={close} />
           ) : current ? (
             <>
@@ -274,7 +271,7 @@ export default function TuitionDeck({ deck, onClose }: { deck: DeckData; onClose
           )}
         </div>
 
-        {!limit && !finished && current && (
+        {!finished && current && (
           <div className="mt-3 grid grid-cols-2 gap-3" data-deck-buttons="">
             {current.kind === 'cnic' ? (
               <button
@@ -388,25 +385,3 @@ function EndPanel({ onDone }: { onDone: () => void }) {
   )
 }
 
-function LimitPanel({ view, onDone }: { view: LimitView; onDone: () => void }) {
-  return (
-    <div data-deck-limit="" className="flex h-full flex-col items-center justify-center gap-4 rounded-3xl border border-gray-200 bg-white p-6 text-center">
-      <p className="text-lg font-black text-tm-navy">{view.title}</p>
-      {view.kind === 'offer' && (
-        <>
-          <p className="text-sm text-slate-700">{view.body}</p>
-          {view.paused ? (
-            <span className="flex min-h-[52px] w-full items-center justify-center rounded-2xl bg-gray-200 px-5 text-base font-bold text-slate-700">{COMING_SOON_LABEL}</span>
-          ) : (
-            <Link href={view.href} className="flex min-h-[52px] w-full items-center justify-center rounded-2xl bg-tm-red px-5 text-base font-black text-white hover:bg-tm-red-hover">
-              {view.cta}
-            </Link>
-          )}
-        </>
-      )}
-      <button type="button" onClick={onDone} className="flex min-h-[52px] w-full items-center justify-center rounded-2xl border border-gray-300 text-base font-black text-tm-navy">
-        {DECK_DONE}
-      </button>
-    </div>
-  )
-}

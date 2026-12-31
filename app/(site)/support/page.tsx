@@ -71,7 +71,7 @@ const GROUPS: FaqGroup[] = [
       },
       {
         q: 'What does a package actually get me?',
-        a: 'Every verified tutor, on any plan, can message parents in the app. Premium and Featured add a higher place in search, their badges, more applications and parent phone and email views each month, one-tap WhatsApp to parents, and seeing who viewed your profile. The full table is on the Membership Plans page.',
+        a: 'Every verified tutor, on any plan, can message parents in the app. Premium and Featured add a higher place in search, their badges, more applications and parent phone and email views with each plan (they renew when your plan renews), one-tap WhatsApp to parents, and seeing who viewed your profile. The full table is on the Membership Plans page.',
       },
       {
         q: 'Can I pay before my profile is finished?',
@@ -115,7 +115,7 @@ const GROUPS: FaqGroup[] = [
       },
       {
         q: 'What does "Unlimited" mean on a plan?',
-        a: 'It is subject to a fair-use limit of 100 applications or job posts a month. Almost nobody reaches it. We would rather tell you the number than let you find it.',
+        a: 'It is subject to a fair-use limit of 100 applications for each paid plan, or 100 job posts a month. Almost nobody reaches it. We would rather tell you the number than let you find it.',
       },
       {
         q: 'I paid by bank transfer. When does my plan start?',

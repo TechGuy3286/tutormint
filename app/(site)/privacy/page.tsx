@@ -165,7 +165,7 @@ const SECTIONS: LegalSection[] = [
           profile changed, when a job was posted or an application sent, that a message was sent (
           <strong>never what it said</strong>), which profiles were viewed, and what search filters
           were used. This is what lets us investigate a report, show a tutor that their profile is
-          being seen, and count a monthly allowance honestly.
+          being seen, and count an allowance honestly.
         </p>
         <p>
           <strong>Things your browser sends.</strong> IP address, device and browser type, and the
@@ -181,7 +181,7 @@ const SECTIONS: LegalSection[] = [
       <ul>
         <li>Running the platform — showing profiles and jobs, delivering messages, ranking search results.</li>
         <li>Verifying identities and qualifications, which is the entire basis of trust here.</li>
-        <li>Taking payments, activating plans, and counting monthly allowances.</li>
+        <li>Taking payments, activating plans, and counting allowances.</li>
         <li>
           Sending you emails about your account: verification decisions, being shortlisted or hired,
           payment receipts, and plan expiry. You can switch off the non-essential ones at{' '}

@@ -206,7 +206,6 @@ test('no upgrade invitation goes out while the setting is off', () => {
     'components/dashboard/ViewsCard.tsx',
     'components/messages/InboxShell.tsx',
     'components/messages/Conversation.tsx',
-    'components/ApplyReasonLine.tsx',
     'components/viewer/TutorViewer.tsx',
     'app/(site)/tutor/dashboard/page.tsx',
     'app/(site)/parent/dashboard/post-job/page.tsx',

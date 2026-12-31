@@ -222,7 +222,8 @@ async function main() {
   await t('Membership Plans parent cards: "Hire 5 tutors" / "Unlimited hires"', () => {
     assert.equal(FREE_HIRE_LINE, 'Hire 5 tutors')
     assert.equal(FEATURED_HIRE_LINE, 'Unlimited hires')
-    const p = code('components/PackagesTable.tsx')
+    // PR-46: the card lines moved to lib/planFeaturesCore (the limit sheet reads them too).
+    const p = code('lib/planFeaturesCore.ts')
     assert.match(p, /const PARENT_BASE = \['Browse tutors', 'Request a demo', FREE_HIRE_LINE\]/)
     assert.ok(!/Complete a hire/.test(p))
   })

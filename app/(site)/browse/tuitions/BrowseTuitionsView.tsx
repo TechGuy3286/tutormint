@@ -26,6 +26,7 @@ import { jobFallback } from '@/lib/searchFallback'
 import { reconcileSubjectQuery } from '@/lib/smartSearch'
 import CompactJobList from '@/components/browse/CompactJobList'
 import TopCityChips from '@/components/tuitionJobs/TopCityChips'
+import ApplyLimitBanner from '@/components/browse/ApplyLimitBanner'
 import { viewerMatchFacts, withSchoolNames } from '@/lib/compactBrowse'
 import AdSlot from '@/components/ads/AdSlot'
 import InlineAd from '@/components/ads/InlineAd'
@@ -380,6 +381,9 @@ export async function BrowseTuitionsView({ sp, guest = false }: { sp: Record<str
             [City]" pages, owner 6 Oct 2026 item 6); the full list with counts
             moved to the end of the page. */}
         <TopCityChips />
+
+        {/* PR-46: one banner for a tutor at their application limit (asked in the browser). */}
+        <ApplyLimitBanner />
 
         {/* The verify prompt — shown ONLY to a logged-in tutor who has not paid
             the one-time fee (owner PR2 §1.3). Not an ad row and not the ad slot:

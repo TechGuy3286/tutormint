@@ -19,11 +19,11 @@ import { parseCredential, serializeCredential, degreeLabels, activeCredentials }
 
 test('quota counter: Basic and Premium show the real number; Featured shows Unlimited only', () => {
   const basic = quotaCounter({ plan: 'basic', used: 7, quota: 10 })
-  assert.equal(basic.text, '7 of 10 used this month')
+  assert.equal(basic.text, '7 of 10 used')
   assert.equal(basic.unlimited, false)
 
   const premium = quotaCounter({ plan: 'premium', used: 42, quota: 100 })
-  assert.equal(premium.text, '42 of 100 used this month')
+  assert.equal(premium.text, '42 of 100 used')
   assert.equal(premium.unlimited, false)
 
   const featured = quotaCounter({ plan: 'featured', used: 130, quota: 150 })

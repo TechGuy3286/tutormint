@@ -128,7 +128,11 @@ export async function runSubscriptionSweep(now = new Date()): Promise<SweepResul
       userId,
       kind: 'plan_expiring',
       title: `Your ${planName} plan ends in ${daysUntil(now, expiresAt)} days`,
-      body: 'Renew to keep your badges, ranking and monthly allowance. There is no grace period.',
+      // PR-46: a tutor's applications belong to the plan and renew with it.
+      body:
+        profile?.role === 'tutor'
+          ? 'Renew to keep your badges, ranking and applications — they renew when your plan renews. There is no grace period.'
+          : 'Renew to keep your badges, ranking and monthly allowance. There is no grace period.',
       href: profile?.role === 'tutor' ? '/membership-plans?for=tutors' : '/membership-plans?for=parents',
     })
 

@@ -33,6 +33,7 @@ import { readBeforeFeeDone } from '@/lib/onboardingStateRead'
 import { deriveCnicStatus } from '@/lib/cnicStatus'
 import { readDocPeriod } from '@/lib/docPeriodRead'
 import { docsLocked, type DocPeriod } from '@/lib/docPeriodCore'
+import { tutorPoolKey } from '@/lib/poolKeyCore'
 
 // The pure plan -> badge mapping lives in lib/planBadges.ts so client
 // components can import it without pulling next/headers into the browser
@@ -57,6 +58,12 @@ export type Entitlements = {
   expiresAt: string | null
   /** The real cap. 100 even when the plan advertises "Unlimited". */
   quota: number
+  /**
+   * PR-46: the counter key the allowance is spent from. Tutors: 'basic' (one
+   * time, never resets) or 'sub:<subscription id>' (each paid period);
+   * parents: the calendar month. null = no plan.
+   */
+  quotaPeriod: string | null
   quotaUsed: number
   quotaLeft: number
   /** What the member is shown: "10", "25", "Unlimited". */
@@ -167,6 +174,7 @@ const NOTHING = (userId: string): Entitlements => ({
   planName: null,
   expiresAt: null,
   quota: 0,
+  quotaPeriod: null,
   quotaUsed: 0,
   quotaLeft: 0,
   displayedQuota: null,
@@ -295,7 +303,7 @@ export type EntitlementInputs = {
   /** Whether the tutor has at least one tutor_subjects row (listing requires it). */
   hasSubjects: boolean
   /** Active AND unexpired subscription rows — the caller filters status/expiry. */
-  activeSubs: { plan_code: string; expires_at: string | null }[]
+  activeSubs: { plan_code: string; expires_at: string | null; id?: string | null }[]
   /** The most-recent paused subscription's plan code, or null. */
   pausedPlanCode: string | null
   plans: PlanRow[]
@@ -439,12 +447,12 @@ export function computeEntitlements(input: EntitlementInputs): Entitlements {
 
   // Highest-ranked active subscription wins, so an admin grant layered over an
   // older plan does not downgrade anyone.
-  let best: { plan: PlanRow; expiresAt: string | null } | null = null
+  let best: { plan: PlanRow; expiresAt: string | null; subId?: string | null } | null = null
   for (const s of input.activeSubs) {
     const p = plans.get(s.plan_code)
     if (!p || p.audience !== audience) continue
     if (!best || (p.search_rank ?? 0) > (best.plan.search_rank ?? 0)) {
-      best = { plan: p, expiresAt: s.expires_at ?? null }
+      best = { plan: p, expiresAt: s.expires_at ?? null, subId: s.id ?? null }
     }
   }
 
@@ -480,8 +488,11 @@ export function computeEntitlements(input: EntitlementInputs): Entitlements {
 
   const p = best.plan
   const quota = p.monthly_quota ?? 0
+  // PR-46: a tutor's counter is their pool key's (getEntitlements reads it —
+  // 'basic' once, or this paid subscription's); a parent's is this month's.
   const quotaUsed =
     audience === 'tutor' ? (input.counter?.jobs_applied ?? 0) : (input.counter?.jobs_posted ?? 0)
+  const quotaPeriod = audience === 'tutor' ? tutorPoolKey(p.code, best.subId ?? null) : currentPeriod()
 
   return {
     userId,
@@ -491,6 +502,7 @@ export function computeEntitlements(input: EntitlementInputs): Entitlements {
     planName: p.name,
     expiresAt: best.expiresAt,
     quota,
+    quotaPeriod,
     quotaUsed,
     quotaLeft: Math.max(0, quota - quotaUsed),
     displayedQuota: p.displayed_quota,
@@ -559,7 +571,7 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
       : Promise.resolve({ data: [] as { tutor_id: string }[] }),
     db
       .from('subscriptions')
-      .select('plan_code, expires_at, status')
+      .select('id, plan_code, expires_at, status')
       .eq('user_id', userId)
       .eq('status', 'active')
       .gt('expires_at', new Date().toISOString()),
@@ -586,7 +598,7 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
     role === 'tutor' ? readDocPeriod(userId, db as never) : Promise.resolve(null),
   ])
 
-  return computeEntitlements({
+  const inputs: EntitlementInputs = {
     userId,
     beforeFeeDone: beforeFeeDone.has(userId),
     docPeriod,
@@ -614,14 +626,37 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
     },
     tutorRow: (tutorRes.data as EntitlementInputs['tutorRow']) ?? null,
     hasSubjects: ((subjRes.data ?? []) as unknown[]).length > 0,
-    activeSubs: ((subsRes.data ?? []) as { plan_code: string; expires_at: string | null }[]).map((s) => ({
+    activeSubs: ((subsRes.data ?? []) as { id: string; plan_code: string; expires_at: string | null }[]).map((s) => ({
+      id: s.id,
       plan_code: s.plan_code,
       expires_at: s.expires_at ?? null,
     })),
     pausedPlanCode: (pausedRes.data?.plan_code as string | null) ?? null,
     plans: (planRes.data ?? []) as PlanRow[],
     counter: (counterRes.data as EntitlementInputs['counter']) ?? null,
-  })
+  }
+  const first = computeEntitlements(inputs)
+  // PR-46: a tutor's allowance is not this month's — it is the pool key of
+  // the plan in force ('basic' once, or this paid subscription's). Read that
+  // key's figure (the counter row, else the starting figure from what was
+  // already used — migration 266, read-only) and decide again with it.
+  if (first.audience !== 'tutor' || !first.quotaPeriod) return first
+  const used = await tutorPoolUsed(db, userId, first.quotaPeriod)
+  if (used == null) return first
+  return computeEntitlements({ ...inputs, counter: { jobs_applied: used, jobs_posted: 0 } })
+}
+
+/** What a tutor has used on a pool key, or null when it cannot be read
+ *  (the caller then keeps the month's counter — the old rule). */
+async function tutorPoolUsed(db: { rpc: (fn: string, args: Record<string, unknown>) => unknown }, userId: string, period: string): Promise<number | null> {
+  try {
+    const { data, error } = (await db.rpc('tutor_pool_used', { p_tutor: userId, p_period: period })) as { data: unknown; error: unknown }
+    if (error || data == null) return null
+    const n = Number(Array.isArray(data) ? data[0] : data)
+    return Number.isFinite(n) ? n : null
+  } catch {
+    return null
+  }
 }
 
 /**

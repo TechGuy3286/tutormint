@@ -95,6 +95,9 @@ export const DIRTY_IGNORED_EVENTS = new Set([
   'deck_sheet',
   'deck_applied',
   'deck_limit',
+  // PR-46: the limit sheet (counts in Insights only).
+  'limit_sheet_shown',
+  'limit_sheet_see_plans',
 ])
 
 // ----------------------------------------------------------------- badges ---

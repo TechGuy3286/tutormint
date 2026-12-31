@@ -234,11 +234,14 @@ test('I: the card renders those states; prices and card text unchanged', () => {
   assert.match(t, /blocked: upgradeBlocked\(p\.code, p\.price_pkr\)/)
   assert.match(t, /buy === 'coming_soon'[\s\S]{0,800}\{COMING_SOON_LABEL\}/)
   assert.match(t, /buy === 'extend' && checkoutOpen/)
-  assert.match(t, /'See parent phone & email — 100'/)
-  assert.match(t, /'Matched tuitions on your WhatsApp'/)
+  // PR-46: the card lines live in lib/planFeaturesCore (read by the table and the limit sheet).
+  assert.match(t, /planRows\(p, audience, free\)/)
+  const f = src('lib/planFeaturesCore.ts')
+  assert.match(f, /'See parent phone & email — 100'/)
+  assert.match(f, /'Matched tuitions on your WhatsApp'/)
   const b = src('components/membership-plans/BuyButton.tsx')
   assert.match(b, /signInThenPlanHref\(cardAudience, planCode\)/)
-  assert.match(b, /\/pay\/choose\?plan=\$\{encodeURIComponent\(planCode\)\}/)
+  assert.match(b, /payChoiceHref\(planCode, returnTo\)/)
   assert.doesNotMatch(b, /Rs\.?\s?\d/, 'no price on the button')
 })
 

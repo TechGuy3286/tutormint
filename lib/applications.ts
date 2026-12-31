@@ -13,7 +13,7 @@
 //      unset tutor gender is never blocked; a plain message, not an upgrade)
 //   4. the job is still open
 //   5. they have not already applied (a unique index backs this up)
-//   6. quota: Basic 10/month; Premium and Featured "Unlimited" (100 / 300 real cap)
+//   6. quota: Basic 10 one time; Premium 100 / Featured "Unlimited" (300 real cap) per paid plan (PR-46)
 //
 // Quota is spent only after the row exists, and withdrawal never refunds it
 // (the owner's rule) -- the application still cost a slot, which is what stops
@@ -202,7 +202,7 @@ export async function applyToJob(params: {
   //    free. The spend and the cap check are atomic (spend_tuition_pool), so a
   //    concurrent apply+view can never overspend. Pool empty → the next-plan
   //    offer (Basic → Premium, Premium → Featured, Featured just waits).
-  const spend = await spendTuitionPool(params.tutorId, job.id, ent.quota)
+  const spend = await spendTuitionPool(params.tutorId, job.id, ent.quota, ent.quotaPeriod)
   if (!spend.ok && spend.reason === 'exhausted') {
     const fail = await poolExhaustedFail(ent, params.tutorId)
     return { ok: false, status: fail.status, error: fail.error, upgrade: fail.upgrade, gate: fail.gate }
@@ -234,7 +234,7 @@ export async function applyToJob(params: {
 
   // The pool RPC already recorded the spend (and the access row); only the
   // fallback path needs to count here.
-  if (poolUnavailable) await consumeQuota(params.tutorId, 'job_application')
+  if (poolUnavailable) await consumeQuota(params.tutorId, 'job_application', ent.quotaPeriod)
 
   await notify({
     userId: job.parent_id as string,

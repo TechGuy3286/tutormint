@@ -86,7 +86,8 @@ export default function ViewNumberLink({
       if (!res.ok) {
         if (json.completeProfile) return goCompleteProfile()
         // PR-42: remember this tuition so the tutor comes back to the number after paying.
-        if (json.gate?.kind === 'verify') setVerifyIntent({ path: window.location.pathname + window.location.search, action: 'number' })
+        // PR-46: the limit sheet remembers it too (back to the number after the upgrade).
+        if (json.gate?.kind === 'verify' || json.gate?.limit) setVerifyIntent({ path: window.location.pathname + window.location.search, action: 'number' })
         if (json.gate && upgradeSheet?.showGate) upgradeSheet.showGate(json.gate)
         else setError(json.error ?? 'Could not show the number.')
         setState('idle')

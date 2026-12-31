@@ -396,6 +396,10 @@ const PAIRS: Pair[] = [
   { fg: 'greenDeep', bg: 'bg', where: 'inbox selected conversation, job title' },
   { fg: 'white', bg: 'red', where: 'inbox unread count' },
   { fg: 'red', bg: 'tintRed', where: 'inbox suspended composer notice' },
+  // PR-46: the application-limit banner (Browse / city pages) and sheet.
+  { fg: 'navy', bg: 'tintRed', where: 'application-limit banner text (PR-46)' },
+  { fg: 'white', bg: 'red', where: 'application-limit banner "See plans" / sheet "See Premium" (PR-46)' },
+  { fg: 'navy', bg: 'tintNavy', where: 'application-limit sheet benefit lines (PR-46)' },
   { fg: 'goldInk', bg: 'tintGold', where: 'inbox masked-number notice' },
 
   // PR-18 (owner, 23 Nov 2026): "Paste a post" notes, the AI "Check this" marks,

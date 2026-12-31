@@ -41,19 +41,19 @@ export function packagesHref(audience: Audience, plan?: string | null): string {
 }
 
 /**
- * The plan to OFFER a tutor at their monthly apply limit (PR52 §3): the next
- * package up from where they are now — never the same plan, never a lower one —
- * or null at Featured, where there is no higher package. A tutor now on Basic
- * who previously held a paid plan that has since lapsed is pushed to Featured;
- * a Basic tutor who never had a paid plan is offered Premium.
+ * The plan to OFFER a tutor at their application limit (PR52 §3; PR-46): the
+ * next package up — Basic → Premium, Premium → Featured — or null at Featured,
+ * where there is no higher package. PR-46 (Owner): a Basic tutor is always
+ * offered Premium, whatever they held before (the sheet's words name Premium).
  */
 export function tutorApplyOffer(
   currentPlan: string | null,
-  hadPaidPlanBefore: boolean,
+  hadPaidPlanBefore = false,
 ): string | null {
+  void hadPaidPlanBefore
   if (currentPlan === 'featured') return null
   if (currentPlan === 'premium') return 'featured'
-  return hadPaidPlanBefore ? 'featured' : 'premium'
+  return 'premium'
 }
 
 /**

@@ -3,6 +3,7 @@ import { Briefcase, MapPin, Wifi, UserRound } from 'lucide-react'
 
 import Breadcrumbs from '@/components/Breadcrumbs'
 import CompactJobList from '@/components/browse/CompactJobList'
+import ApplyLimitBanner from '@/components/browse/ApplyLimitBanner'
 import JobFilterBar from '@/app/(site)/browse/tuitions/JobFilterBar'
 import { withSchoolNames } from '@/lib/compactBrowse'
 import MoreJobs from '@/app/(site)/browse/tuitions/MoreJobs'
@@ -167,6 +168,9 @@ export default async function CityJobsView({
             ))}
           </nav>
         )}
+
+        {/* PR-46: one banner for a tutor at their application limit (asked in the browser). */}
+        <ApplyLimitBanner />
 
         {/* PR-39: the same sticky filter bar as Browse tuitions; picking a
             filter opens Browse tuitions in this city (the one search). */}

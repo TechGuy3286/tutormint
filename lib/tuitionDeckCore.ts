@@ -136,7 +136,8 @@ export const DECK_APPLIED = 'Applied ✓'
 export const DECK_SEE_ALL = 'See all tuitions'
 export const DECK_DONE = 'Done'
 export const DECK_GO_DASHBOARD = 'Go to dashboard'
-export const DECK_FEATURED_LIMIT = 'You have used all your applications for this month.'
+/** PR-46: Featured's allowance belongs to the paid plan, never the month. */
+export const DECK_FEATURED_LIMIT = "You've used all your applications for this plan. They renew when your plan renews."
 export const DECK_CNIC_TITLE = 'Upload your CNIC to keep your account active'
 export const DECK_CNIC_BUTTON = 'Upload now'
 /** Browse opens on the tutor's own city + areas when signed in (PR71). */
@@ -157,8 +158,9 @@ export function keyAction(key: string): DeckAction | null {
   return null
 }
 
-/** What the deck shows when the monthly limit is reached (from the server's
- *  quota gate): the next package by NAME, never an amount — Basic → Premium,
+/** PR-46: the deck no longer draws this itself (it opens the shared limit
+ *  sheet); kept as the pure, amount-free reading of a quota gate. What it says
+ *  when the application limit is reached: the next package by NAME, never an amount — Basic → Premium,
  *  Premium → Featured; a Featured tutor gets the plain line, no upsell. */
 export type LimitView =
   | { kind: 'offer'; title: string; body: string; cta: string; href: string; paused: boolean }

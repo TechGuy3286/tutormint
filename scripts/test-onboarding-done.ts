@@ -218,7 +218,9 @@ test('return-to: paid and receipt paths, same-site only', () => {
     assert.equal(afterFeeReturnPath(bad, 'paid'), null, `followed ${bad}`)
   }
   assert.equal(paymentReturnTo('verified', tuition), tuition)
-  assert.equal(paymentReturnTo('premium', tuition), null)
+  // PR-46: a tutor upgrade bought from the application-limit sheet remembers it too.
+  assert.equal(paymentReturnTo('premium', tuition), tuition)
+  assert.equal(paymentReturnTo('parent_featured', tuition), null)
   assert.equal(paymentReturnTo('verified', '//evil.com'), null)
   assert.equal(paymentReturnTo('verified', 42), null)
 })

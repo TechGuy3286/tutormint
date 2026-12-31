@@ -108,8 +108,8 @@ export default function ContactReveal({
   if (status?.reason === 'gender') return null
   if (!status || (!status.eligible && status.reason !== 'verify' && status.reason !== 'complete')) return null
 
-  // PR91: one shared monthly pool. A plan that shows a number (Basic) counts
-  // down "N left this month"; a plan shown as "Unlimited" (Premium/Featured)
+  // PR91: one shared pool (PR-46: Basic's is one time, a paid plan's is per
+  // plan). A plan that shows a number counts down "N left"; a plan shown as "Unlimited"
   // shows no counter. The server sends `remaining` = null when it is unlimited.
   const social = contact?.social
   const socialHref = social && /^https?:\/\//i.test(social) ? social : null
@@ -167,7 +167,7 @@ export default function ContactReveal({
           </a>
         ))}
         {remaining !== null && (
-          <p className="text-[11px] text-gray-500">{remaining} left this month</p>
+          <p className="text-[11px] text-gray-500">{remaining} left</p>
         )}
       </div>
     )
@@ -185,7 +185,7 @@ export default function ContactReveal({
         Show phone &amp; email
       </button>
       {remaining !== null && (
-        <span className="text-[11px] text-gray-500">{remaining} left this month</span>
+        <span className="text-[11px] text-gray-500">{remaining} left</span>
       )}
       {error && <span className="text-[11px] font-bold text-tm-red">{error}</span>}
     </div>

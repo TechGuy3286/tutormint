@@ -3,6 +3,7 @@ import Breadcrumbs from '@/components/Breadcrumbs'
 import type { Metadata } from 'next'
 import { createClient } from '@/lib/supabase/server'
 import { getViewerEntitlements } from '@/lib/entitlements'
+import { safeReturnTo } from '@/lib/returnTo'
 import { getProvider } from '@/lib/payments'
 import { checkoutMethodsOf, getGatewaySettings, PAYPRO_RETIRED } from '@/lib/payments/gatewaySettings'
 import PackagesTable, { type PlanRow } from '@/components/PackagesTable'
@@ -39,9 +40,12 @@ const PLAN_COLS =
 export default async function PackagesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ for?: string; plan?: string }>
+  searchParams: Promise<{ for?: string; plan?: string; next?: string }>
 }) {
-  const { for: forParam, plan: highlight } = await searchParams
+  const { for: forParam, plan: highlight, next } = await searchParams
+  // PR-46: the tuition a tutor was applying to when the limit sheet opened —
+  // carried to the payment page so they come back to it after the upgrade.
+  const returnTo = safeReturnTo(next)
 
   const supabase = await createClient()
   const ent = await getViewerEntitlements()
@@ -177,6 +181,7 @@ export default async function PackagesPage({
         currentPlan={tutorCurrent}
         expiresAt={tutorExpires}
         highlight={highlight ?? null}
+        returnTo={returnTo}
         instantActivation={instant}
         signedIn={!!ent}
         verified={tutorVerified}
@@ -239,6 +244,7 @@ export default async function PackagesPage({
         currentPlan={parentCurrent}
         expiresAt={parentExpires}
         highlight={highlight ?? null}
+        returnTo={returnTo}
         instantActivation={instant}
         signedIn={!!ent}
         verified={parentVerified}

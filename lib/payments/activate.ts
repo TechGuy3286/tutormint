@@ -376,7 +376,13 @@ export async function activatePayment(params: {
       : change === 'extend'
         ? `Your ${plan.name} plan now runs until ${formatDate(expiresAt)} — 30 days were added. ${NON_REFUNDABLE_RECEIPT_LINE}`
         : `Your ${plan.name} plan runs until ${formatDate(expiresAt)}. ${NON_REFUNDABLE_RECEIPT_LINE}`,
-    href: audience === 'tutor' ? '/tutor/dashboard' : '/parent/dashboard',
+    // PR-46: an upgrade bought from the application-limit sheet takes the
+    // tutor back to that tuition; the application (or the number) continues
+    // by itself — the PR-42 return flow. Not while the plan waits to start.
+    href:
+      audience === 'tutor'
+        ? (!paused ? afterFeeReturnPath(payment.return_to as string | null, 'paid') : null) ?? '/tutor/dashboard'
+        : '/parent/dashboard',
   })
 
   // The receipt. Essential mail: it is the only record a member has of what

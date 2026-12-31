@@ -26,6 +26,8 @@ import { packagesHref, type Audience } from '@/lib/upgradePath'
 import { listingFixes, type ListingBlocker } from '@/lib/tutorListingStatus'
 import type { RejectedDoc } from '@/lib/badgeRule'
 import { HIRE_LIMIT_MESSAGE } from '@/lib/parentHireCore'
+import { limitSheetText, type LimitTier } from '@/lib/limitSheetCore'
+import { offerBenefitLines, type PlanRow } from '@/lib/planFeaturesCore'
 
 /**
  * The "you are not listed, here is exactly what is missing" gate (owner PR3
@@ -120,6 +122,13 @@ export type Gate = {
    * not-listed apply/message gate; a fee-only case uses the CNIC verify modal.
    */
   missing?: { label: string; href: string }[]
+  /**
+   * PR-46: the application-limit sheet (lib/limitSheetCore). Present only on a
+   * tutor's tutor_apply_quota gate. Carries NO amount (the gate has no `plan`
+   * then): the offered plan's code and name and 2–3 of its Membership Plans
+   * lines. `offerCode` null = Featured at its limit (no upgrade button).
+   */
+  limit?: { tier: LimitTier; offerCode: string | null; offerName: string | null; benefits: string[] }
 }
 
 export type GateReason =
@@ -148,13 +157,13 @@ const REQUIRES: Record<GateReason, string | null> = {
   // upsell: an unverified tutor's way onto the platform is the fee, after which
   // they are on the free Basic tier.
   tutor_verify: 'verified',
-  // A Basic tutor over their 10/month applications → Premium (Unlimited).
+  // A Basic tutor who has used the one-time 10 applications → Premium (PR-46).
   tutor_apply_quota: 'premium',
   tutor_message: 'premium',
   // Seeing a parent's contact/WhatsApp is a Premium power (Basic NO,
   // Premium/Featured Yes — owner, 15 Sep 2026).
   tutor_contact: 'premium',
-  // A Premium tutor who has used this month's 120 contact reveals → Featured
+  // A Premium tutor who has used this plan's contact reveals → Featured
   // (unlimited). Only ever shown to a Premium tutor; Featured never hits a cap.
   tutor_contact_cap: 'featured',
   // "See who viewed you" is a Premium power now (Basic NO, Premium/Featured Yes
@@ -168,6 +177,16 @@ const REQUIRES: Record<GateReason, string | null> = {
   parent_hire: 'parent_featured',
   parent_contact: 'parent_featured',
   parent_post_quota: 'parent_featured',
+}
+
+/** Whole plan rows (the Membership Plans columns), for the limit sheet's lines. */
+async function loadPlanRows(codes: string[]): Promise<Map<string, PlanRow>> {
+  const db = createAdminClient() ?? (await createClient())
+  const { data } = await db
+    .from('plans')
+    .select('code, name, price_pkr, monthly_quota, displayed_quota, can_view_contact, can_whatsapp, can_initiate_message, can_hire, can_see_viewer_identity, search_rank, badges, tag_label')
+    .in('code', codes)
+  return new Map(((data ?? []) as PlanRow[]).map((r) => [r.code, r]))
 }
 
 async function loadPlan(code: string): Promise<GatePlan | undefined> {
@@ -227,7 +246,7 @@ async function buildBaseGate(
     reason === 'tutor_apply_quota' && offeredPlanCode !== undefined
       ? offeredPlanCode
       : REQUIRES[reason]
-  const plan = required ? await loadPlan(required) : undefined
+  const plan = required && reason !== 'tutor_apply_quota' ? await loadPlan(required) : undefined
 
   switch (reason) {
     case 'suspended':
@@ -295,34 +314,34 @@ async function buildBaseGate(
         actionable: true,
       }
 
-    case 'tutor_apply_quota':
-      // No higher package — a Featured tutor at the cap (PR52 §3c). Keep the
-      // title and the reset line; drop the plan card and the upgrade button, so
-      // the sheet shows only a close button.
-      if (!plan) {
-        return {
-          kind: 'quota',
-          title: "You have used this month's applications",
-          body: 'Your allowance resets at the start of next month.',
-          audience: 'tutor',
-          href: '/tutor/dashboard/jobs',
-          ctaLabel: 'Close',
-          actionable: false,
-        }
-      }
-      // The offered plan's own name and figure, so a Premium tutor is offered
-      // Featured (PR52 §3b). For a Basic tutor the offer is Premium, so this
-      // renders exactly as before.
+    case 'tutor_apply_quota': {
+      // PR-46: the "limit" sheet. Apply / View number stay live at the limit;
+      // a tap ends here. Basic → Premium, Premium → Featured, Featured waits
+      // for its renewal. NO amount: the plan (and its price) is left out of
+      // the JSON — only the offered plan's name and 2–3 of its Membership
+      // Plans lines (lib/planFeaturesCore, the same data as the cards).
+      const tier: LimitTier = ent?.plan === 'premium' ? 'premium' : ent?.plan === 'featured' ? 'featured' : 'basic'
+      const offerCode = tier === 'featured' ? null : (required ?? null)
+      const rows = offerCode ? await loadPlanRows([offerCode, 'basic']) : new Map<string, PlanRow>()
+      const offered = offerCode ? rows.get(offerCode) ?? null : null
+      const offerName = offered?.name ?? (offerCode ? offerCode.charAt(0).toUpperCase() + offerCode.slice(1) : null)
+      const text = limitSheetText(tier, ent?.quota ?? 0, offerName)
       return {
         kind: 'quota',
-        title: "You have used this month's applications",
-        body: `Your allowance resets at the start of next month. ${plan.name} ${(plan.displayedQuota ?? '').toLowerCase() === 'unlimited' ? 'makes it unlimited' : `raises it to ${plan.displayedQuota ?? 'more'} a month`} and adds one-tap WhatsApp to parents.`,
+        title: text.title,
+        body: text.body,
         audience: 'tutor',
-        plan,
-        href: packagesHref('tutor', required),
-        ctaLabel: `See ${plan.name}`,
-        actionable: true,
+        href: offerCode ? packagesHref('tutor', offerCode) : '/tutor/dashboard/jobs',
+        ctaLabel: text.cta ?? 'Close',
+        actionable: !!offerCode,
+        limit: {
+          tier,
+          offerCode,
+          offerName,
+          benefits: offered ? offerBenefitLines(offered, rows.get('basic') ?? null) : [],
+        },
       }
+    }
 
     case 'tutor_viewer_identity':
       return {
@@ -331,7 +350,7 @@ async function buildBaseGate(
         body:
           'Premium shows the name and photo of every parent who opens your profile, alongside ' +
           'the subject and area they searched for — so you know who is looking before you spend ' +
-          'an application. Premium also gives you 100 parent phone and email views a month and ' +
+          'an application. Premium also gives you 100 parent phone and email views for your plan and ' +
           'one-tap WhatsApp to parents.',
         audience: 'tutor',
         plan,
@@ -376,8 +395,8 @@ async function buildBaseGate(
         kind: 'upgrade',
         title: 'Numbers in messages need Premium',
         body:
-          'On Basic you see 10 parents’ phone and email a month with View Contact Number. Premium ' +
-          'adds 100 a month, shows numbers inside your messages, and gives one-tap WhatsApp. ' +
+          'On Basic you see 10 parents’ phone and email in total with View Contact Number (shared with your 10 applications). Premium ' +
+          'adds 100 for your plan, shows numbers inside your messages, and gives one-tap WhatsApp. ' +
           'Featured makes them unlimited and puts you at the top of search.',
         audience: 'tutor',
         plan,
@@ -391,8 +410,8 @@ async function buildBaseGate(
       // Featured (unlimited), not their own plan.
       return {
         kind: 'quota',
-        title: "You have used this month's contact reveals",
-        body: `Your allowance resets at the start of next month. ${
+        title: "You've used all your contact reveals for this plan",
+        body: `They renew when your plan renews. ${
           plan?.name ?? 'Featured'
         } gives you unlimited parent contacts and WhatsApp, and top placement in search.`,
         audience: 'tutor',

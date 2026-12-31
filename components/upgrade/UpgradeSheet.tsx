@@ -6,13 +6,14 @@ import { X, Lock, ShieldAlert, BadgeCheck, ArrowRight } from 'lucide-react'
 import type { Gate } from '@/lib/gate'
 import { COMING_SOON_LABEL, upgradeBlocked } from '@/lib/upgradesPausedCore'
 import VerifyAccountSheet from '@/components/upgrade/VerifyAccountSheet'
+import LimitSheet from '@/components/upgrade/LimitSheet'
 import { VERIFY_BADGE_HREF } from '@/lib/verifyIntent'
 import { lockBodyScroll } from '@/lib/scrollLock'
 
 // The one answer to "you cannot do that yet".
 //
 // Every gated action on the platform ends here: apply, initiate a message, see
-// a contact number, hire, or run out of a monthly allowance. Before this there
+// a contact number, hire, or run out of an allowance. Before this there
 // was a different toast per route, which meant the member got a sentence and no
 // way to act on it -- and, on the buttons that were simply disabled, not even
 // the sentence.
@@ -76,6 +77,9 @@ export default function UpgradeSheet({ gate, onClose }: { gate: Gate; onClose: (
   // `missing` checklist (subject/city/mobile, ± fee) renders that list instead
   // (owner PR3 §1.3), never the CNIC modal.
   const tutorVerify = gate.kind === 'verify' && gate.audience === 'tutor' && !gate.missing
+  // PR-46: the application-limit sheet — large headline, next plan's lines, no amount.
+  const limitSheet = !!gate.limit
+  const bigTitle = tutorVerify || limitSheet
 
   // Premium / Featured are paused (owner, 9 Nov 2026): the sheet names the plan
   // but shows no price and offers a disabled "Coming soon" instead of a link.
@@ -114,7 +118,8 @@ export default function UpgradeSheet({ gate, onClose }: { gate: Gate; onClose: (
             <h2
               id="upgrade-sheet-title"
               data-verify-headline={tutorVerify ? '' : undefined}
-              className={tutorVerify ? 'text-2xl font-black leading-tight text-tm-navy' : 'text-base font-black leading-tight text-tm-navy'}
+              data-limit-headline={limitSheet ? '' : undefined}
+              className={bigTitle ? 'text-2xl font-black leading-tight text-tm-navy' : 'text-base font-black leading-tight text-tm-navy'}
             >
               {gate.title}
             </h2>
@@ -132,6 +137,8 @@ export default function UpgradeSheet({ gate, onClose }: { gate: Gate; onClose: (
 
         {tutorVerify ? (
           <VerifyAccountSheet onClose={onClose} source={gate.href === VERIFY_BADGE_HREF ? 'badge' : null} />
+        ) : limitSheet ? (
+          <LimitSheet gate={gate} onClose={onClose} />
         ) : (
           <>
         <p className="mt-3 text-xs leading-relaxed text-slate-700">{gate.body}</p>
@@ -170,7 +177,7 @@ export default function UpgradeSheet({ gate, onClose }: { gate: Gate; onClose: (
             {sellPlan.displayedQuota && (
               <p className="mt-1 text-[11px] font-semibold text-tm-navy">
                 {sellPlan.displayedQuota}{' '}
-                {gate.audience === 'parent' ? 'job posts a month' : 'applications a month'}
+                {gate.audience === 'parent' ? 'job posts a month' : 'applications for the plan'}
               </p>
             )}
           </div>

@@ -304,6 +304,7 @@ function JobCardInner({
       setVerifyIntent({ path: detailHref, action: 'apply' })
       const r = await postGated('/api/applications', { jobId: job.id }, upgradeSheet?.showGate)
       if (r.ok) {
+        setVerifyIntent(null) // nothing to come back to
         setState('done')
         setAppliedNow(new Date().toISOString())
         setNotice('Application sent.')

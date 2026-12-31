@@ -12,7 +12,7 @@ import PayChoice from './PayChoice'
 import { upgradeBlocked } from '@/lib/upgradesPausedCore'
 import { planChangeFor } from '@/lib/planPurchase'
 import Link from 'next/link'
-import { safeReturnTo } from '@/lib/returnTo'
+import { paymentReturnTo, safeReturnTo } from '@/lib/returnTo'
 import { payChooseHref } from '@/lib/payChooseDefault'
 import { PAY_LOOP_NOTE, payChooseRoute } from '@/lib/payChooseRouteCore'
 import { payCnicBox } from '@/lib/payCnicCore'
@@ -48,7 +48,7 @@ export const metadata: Metadata = {
 // heading and lines were removed on the Owner's authority); plans keep theirs.
 const UNLOCKS: Record<string, { en: string; ur: string }> = {
   premium: {
-    en: 'More applications each month, WhatsApp to parents, and a higher place in search.',
+    en: 'More applications for your plan, WhatsApp to parents, and a higher place in search.',
     ur: 'ہر ماہ زیادہ درخواستیں، والدین سے واٹس ایپ پر رابطہ، اور تلاش میں بہتر جگہ۔',
   },
   featured: {
@@ -221,7 +221,7 @@ export default async function PayChoosePage({
         <PayChoice
           planCode={plan.code as string}
           isFee={isFee}
-          returnTo={isFee ? returnTo : null}
+          returnTo={isFee || (audience === 'tutor' && paymentReturnTo(plan.code as string, returnTo)) ? returnTo : null}
           amount={rupees(price.price_pkr)}
           bank={bank}
           receipt={receipt}
