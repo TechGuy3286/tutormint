@@ -214,6 +214,8 @@ const ROUTES: Record<string, 'edit' | 'view' | 'owner' | 'self' | 'mixed' | 'ret
   'people/follow-up': 'edit',
   // PR-18: Start follow-ups (one tutor at a time) and I'm on it — the follow-up lists' access.
   'people/follow-up-mode': 'edit',
+  // PR-48: the follow-up email (no number) — the follow-up lists' access.
+  'people/follow-up-email': 'edit',
   'members/on-it': 'edit',
   'people/welcome': 'edit',
   // Log a call or note / withdraw a note on the Activity tab (owner, 23 Oct 2026).

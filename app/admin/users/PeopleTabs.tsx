@@ -7,6 +7,26 @@ import { Download, Film, Trash2 } from 'lucide-react'
 import { roleBadge, roleMayWrite, roleSatisfies, SCREEN_ACCESS, type AdminRole } from '@/lib/adminAuth'
 import { formatDate } from '@/lib/datetime'
 import { loadMemberCards } from '@/lib/overviewCards'
+import { loadLastFollowUpEmails } from '@/lib/followUpEmail'
+import { emailFollowState } from '@/lib/staffContactCore'
+import type { MemberCardFacts } from '@/lib/overviewCards'
+
+type EmailButtonState = { emailedAt: string | null; nextAt: string | null }
+
+/** PR-48 Part B: the "Email" button's state for cards with no WhatsApp number
+ *  or verified mobile but a usable email (absent = no button). */
+async function loadEmailFollow(ids: string[], members: Map<string, MemberCardFacts>): Promise<Map<string, EmailButtonState>> {
+  const out = new Map<string, EmailButtonState>()
+  const want = ids.filter((id) => !members.get(id)?.msisdn && members.get(id)?.realEmail)
+  if (want.length === 0) return out
+  const last = await loadLastFollowUpEmails(want)
+  const nowMs = Date.now()
+  for (const id of want) {
+    const st = emailFollowState({ reachable: false, hasEmail: true, lastEmailedAt: last.get(id) ?? null }, nowMs)
+    if (st.kind === 'email') out.set(id, { emailedAt: st.emailedAt, nextAt: st.nextAt })
+  }
+  return out
+}
 import { loadProfileShares } from '@/lib/profileShare'
 import { listPage, listWindowCounts, readSummary, summaryUpdatedLabel, type PeopleCardRow, type PeoplePayload } from '@/lib/adminSummary'
 import { joinedChipSpans, joinedParams, withJoined } from '@/lib/joinedFilterCore'
@@ -301,6 +321,11 @@ export default async function PeopleTabs({
     ? await (createAdminClient()?.from('admin_message_templates').select('body').eq('key', FU_MOBILE_VERIFY_KEY).maybeSingle().then((r) => (r.data?.body as string | null) ?? null, () => null) ?? null)
     : undefined
 
+  // PR-48 Part B: the follow-up email for cards with no WhatsApp number or
+  // verified mobile but a usable email ("Emailed <date>" for 3 days).
+  const emailStates = mayFollow ? await loadEmailFollow(ids.filter((id) => !erased[id]), members) : new Map<string, EmailButtonState>()
+  const emailFor = (id: string) => emailStates.get(id) ?? null
+
   const items: GridItem[] = page.rows.map(({ id, row: p }) => {
     // PR-11: an erased member — the grey card, nothing personal, no buttons.
     if (erased[id]) {
@@ -327,6 +352,8 @@ export default async function PeopleTabs({
       mobileVerifyHref:
         mobileVerify !== undefined && p.tags?.mob === MOBILE_UNVERIFIED && msisdn ? waSendHref(msisdn, mobileVerifyMessage(mobileVerify, firstNameOf(m?.name ?? '')), refCode) : null,
       parent: p.parent,
+      // PR-48: parents' cards (tutors carry it on the pipeline links).
+      emailFollow: mayFollow && !msisdn ? { email: emailFor(id) } : null,
       dupes: directory ? (showAll ? p.dupesAll : p.dupes) : [],
       pipe:
         pipe && mayFollow
@@ -340,6 +367,8 @@ export default async function PeopleTabs({
                   cnicDue && msisdn && pipe.stage === 'paid' && periodTags(pipe.docPeriod).length > 0
                     ? waSendHref(msisdn, cnicDueMessage(cnicDue.body, firstNameOf(m?.name ?? ''), cnicDue.support), refCode)
                     : null,
+                usingMobile: !!m?.usingMobile,
+                email: msisdn ? null : emailFor(id),
               },
             }
           : null,

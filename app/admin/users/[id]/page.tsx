@@ -54,6 +54,7 @@ import { attemptsLine, groupPaymentLines } from '@/lib/paymentAttemptsCore'
 import { waChatHref, waSendHref } from '@/lib/waLinkCore'
 import { senderRefCode } from '@/lib/staffSignups'
 import { normalisePkMobile } from '@/lib/phone'
+import { staffWhatsAppNumber } from '@/lib/staffContactCore'
 import { ExternalLink } from 'lucide-react'
 import { loadOnePipeCard } from '@/lib/tutorPipeline'
 import { isFollowStage } from '@/lib/tutorPipelineCore'
@@ -361,7 +362,15 @@ export default async function AdminMemberPage({
     }
     return { id: p.id as string, facts }
   })
-  const memberMsisdn = normalisePkMobile((profile.whatsapp as string | null) ?? (profile.phone_number as string | null) ?? null)
+  // PR-48: every staff WhatsApp uses the saved WhatsApp number, else the
+  // VERIFIED mobile (lib/staffContactCore) — never an unverified one.
+  const memberWa = staffWhatsAppNumber({
+    whatsapp: (profile.whatsapp as string | null) ?? null,
+    whatsappNumber: ((tutor as Record<string, unknown> | null)?.whatsapp_number as string | null | undefined) ?? null,
+    mobile: (profile.phone_number as string | null) ?? null,
+    mobileVerified: !!profile.phone_verified_at,
+  })
+  const memberMsisdn = memberWa.msisdn
   const callMsisdn = normalisePkMobile((profile.phone_number as string | null) ?? (profile.whatsapp as string | null) ?? null)
   // ONE WhatsApp button on this page (owner, 15 Nov 2026): a tutor due a
   // follow-up gets the stage's ready message from Contact, logged as on the
@@ -379,6 +388,7 @@ export default async function AdminMemberPage({
             waHref: memberMsisdn && pipeCard.message ? waSendHref(memberMsisdn, pipeCard.message, senderCode) : null,
             chatHref: waChatHref(memberMsisdn),
             telHref: callMsisdn ? `tel:+${callMsisdn}` : null,
+            usingMobile: memberWa.source === 'mobile',
           },
         }
       : null
@@ -739,7 +749,7 @@ export default async function AdminMemberPage({
               selfieDocId={tutorDocs.selfieId}
               statuses={tutorDocs.statuses}
               cnicPhotosOptional={split?.cnic_photos === 'after'}
-              memberWhatsapp={(profile.whatsapp as string | null) ?? (profile.phone_number as string | null) ?? null}
+              memberWhatsapp={memberMsisdn}
               lockInfo={lockInfo ?? undefined}
               canUnlock={canUnlock}
               cnicNumberMasked={tutorDocs.cnicNumberMasked}
@@ -818,6 +828,7 @@ export default async function AdminMemberPage({
         mobileVerified={!!profile.phone_verified_at}
         hasMobile={!!profile.phone_number}
         whatsappMsisdn={memberMsisdn}
+        whatsappUsingMobile={memberWa.source === 'mobile'}
         callMsisdn={callMsisdn}
         pipeContact={eraseContact === 'blocked' ? null : pipeContact}
         eraseContact={eraseContact}

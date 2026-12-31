@@ -13,6 +13,8 @@ import { adminFetch } from '@/components/admin/adminFetch'
 import NotInterestedButton from '@/components/admin/NotInterestedButton'
 import PaidWelcomeActions from '@/components/admin/PaidWelcomeActions'
 import PipeContactButtons, { type PipeContactLinks } from '@/components/admin/PipeContactButtons'
+import FollowUpEmailButton from '@/components/admin/FollowUpEmailButton'
+import { NO_CONTACT_LINE, USING_MOBILE_TAG } from '@/lib/staffContactCore'
 import { useAdminReadOnly, useDocDecider } from '@/components/admin/ReadOnly'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
@@ -144,8 +146,15 @@ export default function PipelineCardBody({
   const periodLabel = pipe.stage === 'paid' && docsDue(pipe.docPeriod) ? periodStaffLabel(pipe.docPeriod, now) : null
   // PR-35 B.4: a paid tutor's After-fee items still to finish — nudges only.
   const nudges = pipe.stage === 'paid' ? (pipe.nudges ?? []) : []
-  const outcome = followable && !pipe.noMobile ? lastOutcomeLine(pipe, formatDayMonth, now) : null
-  const contact = !readOnly && followable && !pipe.noMobile && follow && isFollowStage(pipe.stage)
+  // PR-48: reachable on WhatsApp = the shared staff number rule found a number
+  // (the saved WhatsApp, else the verified mobile); otherwise the follow-up
+  // email when there is an address, else "No contact details".
+  const reachable = !!(links.waHref || links.chatHref || links.telHref)
+  const emailFollow = !reachable && links.email ? links.email : null
+  const outcome = followable && (reachable || !!emailFollow) ? lastOutcomeLine(pipe, formatDayMonth, now) : null
+  const contact = !readOnly && followable && reachable && follow && isFollowStage(pipe.stage)
+  const emailButton = !readOnly && followable && !!emailFollow
+  const unreachableLine = reachable || emailButton ? null : emailFollow ? NO_MOBILE_LINE : NO_CONTACT_LINE
 
   return (
     <div className="relative flex h-full flex-col gap-2 text-[11px]" data-pipe-stage={pipe.stage} data-pipe-card="">
@@ -222,7 +231,11 @@ export default function PipelineCardBody({
             {outcome}
           </p>
         )}
-        {pipe.noMobile && <p className="font-semibold text-gray-600">{NO_MOBILE_LINE}</p>}
+        {unreachableLine && (
+          <p data-no-contact="" className="font-semibold text-gray-600">
+            {unreachableLine}
+          </p>
+        )}
         {pipe.notInterested && <NotInterestedChip mark={pipe.niMark ?? null} />}
         {extra}
 
@@ -270,6 +283,16 @@ export default function PipelineCardBody({
               showWhatsApp={due}
               showVoice={due}
             />
+          </div>
+        )}
+        {contact && follow && links.usingMobile && (
+          <p data-using-mobile="" className="-mt-1 text-[10px] text-gray-500">
+            {USING_MOBILE_TAG}
+          </p>
+        )}
+        {emailButton && emailFollow && (
+          <div className="flex flex-wrap gap-2 pt-0.5" data-pipe-email="">
+            <FollowUpEmailButton memberId={memberId} emailedAt={emailFollow.emailedAt} nextAt={emailFollow.nextAt} btnClass={BTN} />
           </div>
         )}
         {pipe.stage === 'waiting' && reviewHref && (

@@ -10,6 +10,8 @@
 //                                   the same member within 10 minutes into one
 //                                   line (53 near-identical rows → one).
 
+import { FOLLOW_UP_EMAIL_TIMELINE, isFollowUpEmailKey } from '@/lib/staffContactCore'
+
 export type TimelineMeta = Record<string, unknown>
 
 /** PR-37: "Sent a matching tuition on WhatsApp (TM-4023)". */
@@ -289,6 +291,8 @@ export function timelineSentence(event: string, meta: TimelineMeta = {}): string
     case 'follow_up_sent': {
       // PR-37: a matching tuition sent from the admin tuition page.
       if (meta.source === 'tuition_match') return matchingTuitionSentence(meta.ref)
+      // PR-48: the follow-up email to a member with no verified mobile.
+      if (isFollowUpEmailKey(str(meta.templateKey))) return FOLLOW_UP_EMAIL_TIMELINE
       // The shared follow-up record (owner, 9 Oct 2026).
       const ch = meta.channel === 'whatsapp' ? 'on WhatsApp' : meta.channel === 'email' ? 'by email' : 'by call'
       // The template's code name is not shown (owner, 20 Oct 2026).

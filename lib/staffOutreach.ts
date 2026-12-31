@@ -15,7 +15,7 @@ import { senderRefCode } from '@/lib/staffSignups'
 import { logAdminAction } from '@/lib/auditLog'
 import type { AdminRole } from '@/lib/adminAuth'
 import { flowStateByTutor, type TutorFlowState } from '@/lib/onboardingStop'
-import { normalisePkMobile } from '@/lib/phone'
+import { staffWhatsAppNumber } from '@/lib/staffContactCore'
 import { tuitionPath } from '@/lib/slugs'
 import { absoluteUrl } from '@/lib/siteUrl'
 import { formatName } from '@/lib/formatName'
@@ -117,7 +117,7 @@ export async function loadUnpaidByScopes(now: Date, scopes: TutorScope[]): Promi
   }
   const [directory, dismissed] = await Promise.all([loadDirectory(), loadNotInterested()])
   const excluded = new Set(directory.people.filter((p) => p.excluded !== null).map((p) => p.id))
-  const cols = 'id, full_name, city, created_at, profile_completion, phone_number, whatsapp, is_suspended, is_banned, is_seed, is_team_account, admin_role, paused_by_user_at'
+  const cols = 'id, full_name, city, created_at, profile_completion, phone_number, phone_verified_at, whatsapp, is_suspended, is_banned, is_seed, is_team_account, admin_role, paused_by_user_at'
   const profiles =
     onlyStarted
       ? (
@@ -184,7 +184,8 @@ export async function loadUnpaidByScopes(now: Date, scopes: TutorScope[]): Promi
     const name = formatName(p.full_name as string | null) || '—'
     const stoppedAt = stopped.get(p.id as string)?.stoppedAt ?? null
     const missing = stopped.get(p.id as string)?.missing ?? []
-    const msisdn = normalisePkMobile((p.whatsapp as string | null) || (p.phone_number as string | null))
+    // PR-48: the saved WhatsApp number, else the VERIFIED mobile.
+    const msisdn = staffWhatsAppNumber({ whatsapp: p.whatsapp as string | null, mobile: p.phone_number as string | null, mobileVerified: !!p.phone_verified_at }).msisdn
     const row: UnpaidRow = {
       id: p.id as string,
       name,
@@ -299,7 +300,7 @@ export async function loadFeaturedWhatsapp(now = new Date()): Promise<{ cutoff: 
   // Only tutors the platform is showing (the email alerts' rule).
   const [{ data: dir }, { data: profs }, { data: tsub }, { data: sends }] = await Promise.all([
     admin.from('tutor_directory').select('id, city, job_types, gender').in('id', featuredIds),
-    admin.from('profiles').select('id, full_name, phone_number, whatsapp').in('id', featuredIds),
+    admin.from('profiles').select('id, full_name, phone_number, phone_verified_at, whatsapp').in('id', featuredIds),
     admin.from('tutor_subjects').select('tutor_id, master_id').in('tutor_id', featuredIds),
     admin
       .from('featured_whatsapp_sends')
@@ -376,7 +377,7 @@ export async function loadFeaturedWhatsapp(now = new Date()): Promise<{ cutoff: 
       tutorId: t.id,
       name: formatName((p?.full_name as string | null) ?? null) || '—',
       city: t.city,
-      msisdn: normalisePkMobile(((p?.whatsapp as string | null) || (p?.phone_number as string | null)) ?? null),
+      msisdn: staffWhatsAppNumber({ whatsapp: (p?.whatsapp as string | null) ?? null, mobile: (p?.phone_number as string | null) ?? null, mobileVerified: !!p?.phone_verified_at }).msisdn,
       matches,
       lastSent: lastSent.get(t.id) ?? null,
     }

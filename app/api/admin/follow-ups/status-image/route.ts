@@ -11,7 +11,7 @@ import {
   STATUS_IMAGE_DEFAULT,
   STATUS_IMAGE_TEMPLATE_KEY,
 } from '@/lib/social/statusImageCore'
-import { normalisePkMobile } from '@/lib/phone'
+import { loadStaffWhatsApp } from '@/lib/staffContact'
 import { waSendHref } from '@/lib/waLinkCore'
 import { parseBody, z, uuid } from '@/lib/validate'
 
@@ -50,11 +50,11 @@ export async function POST(request: Request) {
   if (!admin) return NextResponse.json({ error: 'This is not working right now.' }, { status: 503 })
   const facts = await statusImageFacts(admin, b.memberId)
   if (!facts.allowed) return NextResponse.json({ error: 'Only verified tutors have a status image.' }, { status: 403 })
-  const [{ data: p }, { data: tpl }] = await Promise.all([
-    admin.from('profiles').select('whatsapp, phone_number').eq('id', b.memberId).maybeSingle(),
+  // PR-48: the saved WhatsApp number, else the verified mobile (lib/staffContact).
+  const [{ msisdn }, { data: tpl }] = await Promise.all([
+    loadStaffWhatsApp(admin, b.memberId),
     admin.from('admin_message_templates').select('body').eq('key', STATUS_IMAGE_TEMPLATE_KEY).maybeSingle(),
   ])
-  const msisdn = normalisePkMobile(((p?.whatsapp as string | null) ?? (p?.phone_number as string | null)) ?? null)
   if (!msisdn) return NextResponse.json({ error: 'This tutor has no WhatsApp number.' }, { status: 400 })
   // No link, ever: no staff code is added (nothing to add it to).
   const text = fillStatusMessage(((tpl?.body as string | null) ?? STATUS_IMAGE_DEFAULT) as string, facts.firstName, await loadSupportWhatsApp(admin))

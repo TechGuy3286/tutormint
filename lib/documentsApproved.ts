@@ -12,7 +12,7 @@ import { finishWaText } from '@/lib/waLinkCore'
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { SITE_URL } from '@/lib/siteUrl'
-import { normalisePkMobile } from '@/lib/phone'
+import { loadStaffWhatsApp } from '@/lib/staffContact'
 import {
   DOCUMENTS_APPROVED_FALLBACK,
   documentsApprovedKey,
@@ -45,6 +45,7 @@ export async function documentsApprovedMessage(tutorId: string, refCode: string 
     payLink: `${SITE_URL}/pay/choose?plan=verified`,
     profileLink: slug ? `${SITE_URL}/tutor/${slug}` : null,
   }), refCode)
-  const msisdn = normalisePkMobile((p.whatsapp as string | null) ?? '') ?? normalisePkMobile((p.phone_number as string | null) ?? '')
+  // PR-48: the saved WhatsApp number, else the verified mobile (lib/staffContact).
+  const { msisdn } = await loadStaffWhatsApp(admin, tutorId)
   return { ok: true, templateKey, text, href: waMeHref(msisdn, text, refCode), feePaid }
 }

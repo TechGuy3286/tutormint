@@ -25,6 +25,7 @@ import { maskPhoneDisplay } from '@/lib/contactMaskCore'
 import { waSendHref, siteLink } from '@/lib/waLinkCore'
 import { senderRefCode } from '@/lib/staffSignups'
 import { isSyntheticEmail, normalisePkMobile } from '@/lib/phone'
+import { staffWhatsAppNumber } from '@/lib/staffContactCore'
 import { supervisorMayChangeCity } from '@/lib/adminAccessCore'
 import type { AdminActor } from '@/lib/adminAuth'
 import { loadOnePipeCard, setPipelineNotInterested } from '@/lib/tutorPipeline'
@@ -93,7 +94,7 @@ async function supervisorCities(actor: AdminActor): Promise<Set<string> | null> 
   return new Set((data ?? []).filter((r) => supervisorMayChangeCity(actor, (r.staff_id as string | null) ?? null)).map((r) => String(r.city ?? '').trim().toLowerCase()))
 }
 
-type Facts = { id: string; name: string; city: string | null; createdAt: string; email: string | null; phone: string | null; phoneVerifiedAt: string | null }
+type Facts = { id: string; name: string; city: string | null; createdAt: string; email: string | null; phone: string | null; whatsapp: string | null; phoneVerifiedAt: string | null }
 
 async function memberFacts(ids: string[]): Promise<Map<string, Facts>> {
   const admin = createAdminClient()
@@ -101,7 +102,7 @@ async function memberFacts(ids: string[]): Promise<Map<string, Facts>> {
   if (!admin || ids.length === 0) return out
   const [profiles, tutors] = await Promise.all([
     pageAllIn(ids, (part, from, to) =>
-      admin.from('profiles').select('id, full_name, city, created_at, email, phone_number, phone_verified_at').in('id', part).order('id').range(from, to),
+      admin.from('profiles').select('id, full_name, city, created_at, email, phone_number, phone_verified_at, whatsapp').in('id', part).order('id').range(from, to),
     ),
     pageAllIn(ids, (part, from, to) => admin.from('tutor_profiles').select('id, city').in('id', part).order('id').range(from, to)),
   ])
@@ -114,6 +115,7 @@ async function memberFacts(ids: string[]): Promise<Map<string, Facts>> {
       createdAt: String(p.created_at),
       email: (p.email as string | null) ?? null,
       phone: normalisePkMobile((p.phone_number as string | null) ?? null),
+      whatsapp: (p.whatsapp as string | null) ?? null,
       phoneVerifiedAt: (p.phone_verified_at as string | null) ?? null,
     })
   return out
@@ -123,10 +125,13 @@ function isStuck(f: Facts): boolean {
   return isStuckEmailSignup({ email: f.email, phoneVerifiedAt: f.phoneVerifiedAt, createdAt: f.createdAt, synthetic: isSyntheticEmail(f.email ?? '') })
 }
 
-/** A number to message: the verified mobile, or the stuck sign-ups' typed one. */
+/** A number to message (PR-48): the saved WhatsApp number, else the verified
+ *  mobile (lib/staffContactCore); else, for the PR-18 stuck email sign-ups
+ *  only, their typed mobile ("Number not verified"). */
 function numberFor(f: Facts): string | null {
-  if (!f.phone) return null
-  return f.phoneVerifiedAt || isStuck(f) ? f.phone : null
+  const n = staffWhatsAppNumber({ whatsapp: f.whatsapp, mobile: f.phone, mobileVerified: !!f.phoneVerifiedAt }).msisdn
+  if (n) return n
+  return f.phone && isStuck(f) ? f.phone : null
 }
 
 /** The stage's queue, in order (ids only). PR-30: `filter` narrows it to the

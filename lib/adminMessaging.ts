@@ -12,6 +12,7 @@ import { logAdminAction } from '@/lib/auditLog'
 import { logActivity } from '@/lib/activityLog'
 import { deliverEmail } from '@/lib/notify'
 import { normalisePkMobile, isSyntheticEmail } from '@/lib/phone'
+import { loadStaffWhatsApp } from '@/lib/staffContact'
 import { whatsappHref } from '@/lib/support'
 import { deriveCnicStatus } from '@/lib/cnicStatus'
 import { memberInboxTag } from '@/lib/inboxTags'
@@ -300,18 +301,17 @@ export async function sendAdminMessage(params: {
   // PR-23: an erased member is never messaged.
   if ((member as { erased_at?: string | null }).erased_at) return { ok: false, status: 409, error: 'This account was erased at the member’s request. Its page is read-only.' }
 
-  // For WhatsApp we need a number the member actually gave. Prefer their stated
-  // WhatsApp number, fall back to their mobile; refuse if there is neither.
+  // For WhatsApp we need a number the member actually gave. PR-48: their saved
+  // WhatsApp number, else their VERIFIED mobile (lib/staffContact); refuse if
+  // there is neither.
   let waHref: string | null = null
   if (channel === 'whatsapp') {
-    const msisdn =
-      normalisePkMobile(member.whatsapp as string | null) ??
-      normalisePkMobile(member.phone_number as string | null)
+    const { msisdn } = await loadStaffWhatsApp(admin, params.memberId)
     if (!msisdn) {
       return {
         ok: false,
         status: 400,
-        error: 'This member has no mobile number on file, so there is no WhatsApp to send to.',
+        error: 'This member has no WhatsApp number or verified mobile, so there is no WhatsApp to send to.',
       }
     }
     // The sending staff member's code on every site link (owner, 23 Oct 2026).

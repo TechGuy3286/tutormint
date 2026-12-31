@@ -32,6 +32,13 @@ export const CRITICAL_TEMPLATES = new Set(['confirm_email', 'password_reset', 'a
  *  each is a different person's message, so none is ever de-duplicated. */
 export const ALERT_TEMPLATES = new Set(['otp_alert', 'contact_form'])
 
+/** PR-48: emails a staff member sends by hand (the follow-up email to a member
+ *  with no number). Never held for tomorrow: at the daily limit they are not
+ *  sent and the staff member is told "Email limit reached for today. Try
+ *  tomorrow." — nothing goes out late without them knowing. */
+export const NEVER_HELD_TEMPLATES = new Set(['fu_signup_email'])
+export const DAILY_LIMIT_SKIP = 'daily limit reached; not sent'
+
 /** Non-urgent member emails, combined into one daily summary per person. */
 export const SUMMARY_TEMPLATES = new Set(['welcome', 'tuition_match', 'tuition_paused', 'message_digest'])
 
@@ -65,6 +72,7 @@ export const MEMBER_TEMPLATES = [
   'document_approved',
   'tuition_match',
   'daily_summary',
+  'fu_signup_email',
 ] as const
 
 /** Shown in Notification settings and never switchable off: the ways back into
@@ -106,6 +114,7 @@ export const EMAIL_TYPE_LABEL: Record<string, string> = {
   document_approved: 'Document approved',
   tuition_match: 'Matching tuitions',
   daily_summary: 'Daily summary',
+  fu_signup_email: 'Finish your sign-up (staff follow-up, no mobile)',
 }
 
 export const EMAIL_TYPE_KEY_PREFIX = 'email.type.'
@@ -222,6 +231,7 @@ export function decideAll(messages: readonly PolicyMessage[], facts: PolicyFacts
     const key = `${t}|${addr}`
     if (facts.recent.has(key) || seen.has(key)) return { action: 'skip', reason: 'same email sent in the last 24 hours' }
     if (facts.trackingActive && (facts.unopened.get(key) ?? 0) >= UNOPENED_LIMIT) return { action: 'skip', reason: '3 unopened emails of this type' }
+    if (NEVER_HELD_TEMPLATES.has(t) && sent >= threshold) return { action: 'skip', reason: DAILY_LIMIT_SKIP }
     if (!opts.fromQueue && SUMMARY_TEMPLATES.has(t)) {
       seen.add(key)
       return { action: 'queue', kind: 'summary', reason: 'held for the daily summary' }

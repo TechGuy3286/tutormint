@@ -50,7 +50,7 @@
 // carries utm_source=whatsapp&utm_medium=staff_match&utm_campaign=TM-….
 
 import { genderApplyBlocked, normaliseGenderPref } from '@/lib/genderPref'
-import { normalisePkMobile } from '@/lib/phone'
+import { staffWhatsAppNumber, type WaSource } from '@/lib/staffContactCore'
 
 export const MATCH_PAGE_SIZE = 20
 export const MATCH_SUBJECTS_IN_MESSAGE = 4
@@ -89,16 +89,13 @@ export function genderFit(pref: string | null | undefined, tutorGender: string |
 
 // ------------------------------------------------------------- number ---
 
-export type NumberSource = 'whatsapp' | 'mobile' | null
+export type NumberSource = WaSource
 
 /** The number "WhatsApp tutor" uses: the separate WhatsApp number, else the
- *  OTP-verified mobile, else none. Returns the 92XXXXXXXXXX form. */
+ *  OTP-verified mobile, else none. Returns the 92XXXXXXXXXX form. PR-48: THE
+ *  shared rule every staff WhatsApp action uses (lib/staffContactCore). */
 export function pickTutorNumber(n: { whatsapp: string | null; mobile: string | null; mobileVerified: boolean }): { source: NumberSource; msisdn: string | null } {
-  const wa = normalisePkMobile(n.whatsapp)
-  if (wa) return { source: 'whatsapp', msisdn: wa }
-  const mobile = n.mobileVerified ? normalisePkMobile(n.mobile) : null
-  if (mobile) return { source: 'mobile', msisdn: mobile }
-  return { source: null, msisdn: null }
+  return staffWhatsAppNumber(n)
 }
 
 // -------------------------------------------------------------- areas ---

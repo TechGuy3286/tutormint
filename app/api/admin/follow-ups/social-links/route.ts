@@ -14,7 +14,7 @@ import {
   SOCIAL_LINKS_FOLLOW_UP_SOURCE,
   SOCIAL_LINKS_TEMPLATE_KEY,
 } from '@/lib/socialLinksCore'
-import { normalisePkMobile } from '@/lib/phone'
+import { loadStaffWhatsApp } from '@/lib/staffContact'
 import { formatName } from '@/lib/formatName'
 import { waSendHref } from '@/lib/waLinkCore'
 import { parseBody, z, uuid } from '@/lib/validate'
@@ -63,7 +63,8 @@ export async function POST(request: Request) {
   }
   const pages = socialPagesFrom(process.env)
   if (pages.length === 0) return NextResponse.json({ error: 'No social page is set yet (SOCIAL_* settings).' }, { status: 400 })
-  const msisdn = normalisePkMobile(((p?.whatsapp as string | null) ?? (p?.phone_number as string | null)) ?? null)
+  // PR-48: the saved WhatsApp number, else the verified mobile (lib/staffContact).
+  const { msisdn } = await loadStaffWhatsApp(admin, b.memberId)
   if (!msisdn) return NextResponse.json({ error: 'This tutor has no WhatsApp number.' }, { status: 400 })
 
   const refCode = await senderRefCode(gate.actor.id)

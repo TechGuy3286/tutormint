@@ -6,7 +6,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { chunk, pageAll } from '@/lib/pageAll'
 import { loadDirectory } from '@/lib/peopleDirectory'
 import { loadNotInterested } from '@/lib/followUpDismissals'
-import { isSyntheticEmail, normalisePkMobile } from '@/lib/phone'
+import { isSyntheticEmail } from '@/lib/phone'
+import { staffWhatsAppNumber } from '@/lib/staffContactCore'
 import { tuitionPath } from '@/lib/slugs'
 import { formatName } from '@/lib/formatName'
 import { fuBadgeCount, type ContactRecord, type TabState } from '@/lib/tutorFollowUpTabsCore'
@@ -87,7 +88,7 @@ export const loadParentFollowUps = cache(async (): Promise<Loaded> => {
   const contacts = new Map<string, (ContactRecord & { templateKey: string | null })[]>()
   for (const part of chunk(ids, 100)) {
     const [{ data: ps }, js, { data: fus }] = await Promise.all([
-      admin.from('profiles').select('id, phone_number, whatsapp, email').in('id', part),
+      admin.from('profiles').select('id, phone_number, phone_verified_at, whatsapp, email').in('id', part),
       pageAll((a, b) =>
         admin.from('jobs').select('id, parent_id, title, status, created_at, public_slug, city, ref_id').in('parent_id', part).order('id').range(a, b),
       ),
@@ -95,7 +96,8 @@ export const loadParentFollowUps = cache(async (): Promise<Loaded> => {
     ])
     for (const p of ps ?? []) {
       contactBy.set(p.id as string, {
-        phone: normalisePkMobile(((p.whatsapp as string | null) ?? (p.phone_number as string | null)) ?? null),
+        // PR-48: the saved WhatsApp number, else the VERIFIED mobile.
+        phone: staffWhatsAppNumber({ whatsapp: p.whatsapp as string | null, mobile: p.phone_number as string | null, mobileVerified: !!p.phone_verified_at }).msisdn,
         email: (p.email as string | null) && !isSyntheticEmail(p.email as string) ? (p.email as string) : null,
       })
     }
@@ -248,11 +250,12 @@ export async function parentForSend(memberId: string): Promise<{ row: ParentFoll
   }
   const admin = createAdminClient()
   if (!admin) return null
-  const { data: p } = await admin.from('profiles').select('phone_number, whatsapp, email').eq('id', memberId).maybeSingle()
+  const { data: p } = await admin.from('profiles').select('phone_number, phone_verified_at, whatsapp, email').eq('id', memberId).maybeSingle()
   return {
     row,
     facts: f,
-    phone: normalisePkMobile(((p?.whatsapp as string | null) ?? (p?.phone_number as string | null)) ?? null),
+    // PR-48: the saved WhatsApp number, else the VERIFIED mobile.
+    phone: staffWhatsAppNumber({ whatsapp: (p?.whatsapp as string | null) ?? null, mobile: (p?.phone_number as string | null) ?? null, mobileVerified: !!p?.phone_verified_at }).msisdn,
     email: (p?.email as string | null) && !isSyntheticEmail(p?.email as string) ? (p?.email as string) : null,
   }
 }

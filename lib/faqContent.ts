@@ -422,15 +422,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
           { label: 'Support se rabta', href: '/support' },
         ],
       },
-      {
-        q: 'Verified hone se tutor ko kya milta hai?',
-        lang: 'ur',
-        a: 'Verification ek baar ka kaam hai — aap Verification Fee sirf ek dafa ada karte hain, na koi renewal, na koi mahana charge. Is se aap Verified badge ke sath verified tutor ban jate hain, muft Basic plan par: mahine mein das tuitions par apply, das walidain ka phone aur email dekhna, app mein walidain ko message aur apni CV download. Isse aap ka profile un walidain ke saamne aata hai jo pehle se aap ke subject aur ilaqay mein tutor dhoond rahe hain — yehi cheez bechi ja rahi hai. Yeh kaam milne ki zamanat nahi hai: kaun chuna jayega yeh aap ke profile, aap ke jawab aur tajurbe par hai. Premium aur Featured ikhtiyari mahana plans hain: Premium mahine mein 100 applications aur 100 contact views, ek tap WhatsApp aur profile dekhne walon ke naam deta hai; Featured yeh sab unlimited karta hai aur search mein sab se ooper rakhta hai.',
-        links: [
-          { label: 'Tutor membership', href: '/membership-plans?for=tutors' },
-          { label: 'Khuli tuitions', href: '/browse/tuitions' },
-        ],
-      },
+      // PR-48: the Roman-Urdu answer on what verification gives a tutor (Basic / Premium per month) was removed — owner-authorised.
       {
         q: 'Mera profile search mein kyun nahi aa raha?',
         lang: 'ur',

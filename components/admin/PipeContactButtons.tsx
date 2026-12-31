@@ -32,6 +32,11 @@ export type PipeContactLinks = {
   telHref: string | null
   /** PR-42: the "upload your CNIC" WhatsApp (paid, documents due / paused). */
   cnicDueHref?: string | null
+  /** PR-48: the number is the verified mobile (no separate WhatsApp saved). */
+  usingMobile?: boolean
+  /** PR-48 Part B: no number but an email address — the "Email" button
+   *  (emailedAt / nextAt drive "Emailed <date>"). null = no usable email. */
+  email?: { emailedAt: string | null; nextAt: string | null } | null
 }
 
 type Ask = 'call' | 'voice' | null

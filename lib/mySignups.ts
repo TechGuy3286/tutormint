@@ -20,7 +20,7 @@ import 'server-only'
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { pageAllIn } from '@/lib/pageAll'
-import { normalisePkMobile } from '@/lib/phone'
+import { staffWhatsAppNumber } from '@/lib/staffContactCore'
 import { formatName } from '@/lib/formatName'
 import { absoluteUrl } from '@/lib/siteUrl'
 import { logAdminAction } from '@/lib/auditLog'
@@ -59,7 +59,7 @@ export async function rowsForAccounts(accounts: CreditedAccount[], refCode: stri
       admin
         .from('profiles')
         .select(
-          'id, full_name, email, city, phone_number, whatsapp, profile_completion, verification_state, cnic_verified_at, cnic_number, cnic_image_path, avatar_url, profile_pic_status, selfie_status',
+          'id, full_name, email, city, phone_number, phone_verified_at, whatsapp, profile_completion, verification_state, cnic_verified_at, cnic_number, cnic_image_path, avatar_url, profile_pic_status, selfie_status',
         )
         .in('id', part)
         .order('id')
@@ -138,7 +138,12 @@ export async function rowsForAccounts(accounts: CreditedAccount[], refCode: stri
   return accounts.map((a) => {
     const p = prof.get(a.memberId)
     const phone = ((p?.phone_number as string | null) ?? (p?.whatsapp as string | null)) || a.mobile || null
-    const waNumber = normalisePkMobile(((p?.whatsapp as string | null) || phone) ?? '') ?? normalisePkMobile(phone ?? '')
+    // PR-48: the saved WhatsApp number, else the VERIFIED mobile (lib/staffContactCore).
+    const waNumber = staffWhatsAppNumber({
+      whatsapp: (p?.whatsapp as string | null) ?? null,
+      mobile: (p?.phone_number as string | null) ?? null,
+      mobileVerified: !!p?.phone_verified_at,
+    }).msisdn
     const docs = p ? tutorDocStatusesFromProfile(p as Record<string, string | null>, hasSelfie.has(a.memberId)) : null
     return creditRow({
       memberId: a.memberId,

@@ -18,6 +18,7 @@ import { logActivity } from '@/lib/activityLog'
 import type { AdminActor } from '@/lib/adminAuth'
 import { formatName } from '@/lib/formatName'
 import { normalisePkMobile } from '@/lib/phone'
+import { staffWhatsAppNumber } from '@/lib/staffContactCore'
 import { tutorPath } from '@/lib/slugs'
 import { adminWaLink } from '@/lib/adminWhatsAppCore'
 import { applicantExcluded } from '@/lib/applicationTracking'
@@ -98,6 +99,15 @@ export function followUpsFromRows(rows: readonly FuRow[]): Map<string, FollowUpR
 }
 
 type ParentContact = { name: string | null; raw: string | null }
+
+/** PR-48: a tutor's number for a staff WhatsApp (lib/staffContactCore). */
+function tutorWaNumber(p: Record<string, unknown> | null | undefined): string | null {
+  return staffWhatsAppNumber({
+    whatsapp: (p?.whatsapp as string | null) ?? null,
+    mobile: (p?.phone_number as string | null) ?? null,
+    mobileVerified: !!p?.phone_verified_at,
+  }).msisdn
+}
 export type ContactRow = { job_id: string; contact_name: string | null; contact_phone: string | null; contact_whatsapp: string | null }
 export type ParentRow = { id: string; full_name: string | null; phone_number: string | null; whatsapp: string | null; is_team_account: boolean | null }
 
@@ -219,7 +229,7 @@ export async function sendStageFollowUp(actor: AdminActor, applicationId: string
   const recipient = STAGE_RECIPIENT[stage]
   const [{ data: job }, { data: tutor }, { data: tp }, contacts, templates, support] = await Promise.all([
     admin.from('jobs').select('id, ref_id, title, city, status').eq('id', app.job_id).maybeSingle(),
-    admin.from('profiles').select('full_name, phone_number, whatsapp').eq('id', app.tutor_id).maybeSingle(),
+    admin.from('profiles').select('full_name, phone_number, phone_verified_at, whatsapp').eq('id', app.tutor_id).maybeSingle(),
     admin.from('tutor_profiles').select('slug, city').eq('id', app.tutor_id).maybeSingle(),
     parentContacts(admin, [app.job_id]),
     loadAppTemplates(admin),
@@ -227,7 +237,8 @@ export async function sendStageFollowUp(actor: AdminActor, applicationId: string
   ])
   if (isHiddenTuition(job?.status as string | null)) return { ok: false, status: 400, error: NO_LONGER_AVAILABLE_STAFF }
   const parent = contacts.get(app.job_id)
-  const raw = recipient === 'parent' ? (parent?.raw ?? null) : ((tutor?.whatsapp as string | null) || (tutor?.phone_number as string | null))
+  // PR-48: a tutor is messaged on the saved WhatsApp number, else the VERIFIED mobile.
+  const raw = recipient === 'parent' ? (parent?.raw ?? null) : tutorWaNumber(tutor)
   if (!normalisePkMobile(raw)) {
     return { ok: false, status: 400, error: recipient === 'parent' ? 'No parent number on this tuition.' : 'No tutor number on file.' }
   }
@@ -339,13 +350,13 @@ export async function sendTutorUpdate(actor: AdminActor, tutorId: string): Promi
   const admin = createAdminClient()
   if (!admin) return { ok: false, status: 503, error: NOT_WORKING }
   const [{ data: person }, { data: rows }] = await Promise.all([
-    admin.from('profiles').select('full_name, phone_number, whatsapp, role, is_seed, is_team_account, is_test_name, hidden_from_public').eq('id', tutorId).maybeSingle(),
+    admin.from('profiles').select('full_name, phone_number, phone_verified_at, whatsapp, role, is_seed, is_team_account, is_test_name, hidden_from_public').eq('id', tutorId).maybeSingle(),
     admin.from('applications').select('id, job_id, tutor_id, stage, withdrawn_at').eq('tutor_id', tutorId),
   ])
   if (!person || applicantExcluded({ id: tutorId, ...(person as Record<string, unknown>) } as never)) return { ok: false, status: 404, error: 'That tutor was not found.' }
   const active = ((rows ?? []) as AppRow[]).filter((a) => a.job_id && !a.withdrawn_at && isStage(a.stage) && ACTIVE_STAGES.includes(a.stage as Stage))
   if (active.length === 0) return { ok: false, status: 400, error: 'This tutor has no applications in progress.' }
-  const raw = (person.whatsapp as string | null) || (person.phone_number as string | null)
+  const raw = tutorWaNumber(person)
   if (!normalisePkMobile(raw)) return { ok: false, status: 400, error: 'No tutor number on file.' }
   const jobs = await pageAllIn<{ id: string; ref_id: string | null; title: string | null; created_at: string; status: string | null }, string>([...new Set(active.map((a) => a.job_id))], (ids, from, to) =>
     admin.from('jobs').select('id, ref_id, title, created_at, status').in('id', ids).order('id').range(from, to),

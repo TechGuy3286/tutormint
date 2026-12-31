@@ -17,6 +17,7 @@ import { formatName } from '@/lib/formatName'
 import { docFactsFrom, type TutorFollowFacts } from '@/lib/tutorFollowUpCore'
 import { fillPaymentNotFinished, payAgainLink, PAYMENT_NOT_FINISHED_FALLBACK, PAYMENT_NOT_FINISHED_KEY } from '@/lib/startedPaymentCore'
 import { adminMemberMessage, adminWaLink, type AdminMessageType } from '@/lib/adminWhatsAppCore'
+import { staffWhatsAppNumber } from '@/lib/staffContactCore'
 
 export type AdminWhatsApp = { href: string; type: AdminMessageType } | { href: null; type: null }
 
@@ -24,12 +25,17 @@ export async function adminWhatsAppFor(memberId: string, now = new Date(), refCo
   const admin = createAdminClient()
   if (!admin) return { href: null, type: null }
   const [{ data: p }, { data: tp }] = await Promise.all([
-    admin.from('profiles').select('id, role, full_name, whatsapp, phone_number, profile_completion').eq('id', memberId).maybeSingle(),
+    admin.from('profiles').select('id, role, full_name, whatsapp, phone_number, phone_verified_at, profile_completion').eq('id', memberId).maybeSingle(),
     admin.from('tutor_profiles').select('id, whatsapp_number, verified_fee_paid_at').eq('id', memberId).maybeSingle(),
   ])
   if (!p) return { href: null, type: null }
-  const number =
-    (p.whatsapp as string | null) || (tp?.whatsapp_number as string | null) || (p.phone_number as string | null) || null
+  // PR-48: the saved WhatsApp number, else the VERIFIED mobile (lib/staffContactCore).
+  const number = staffWhatsAppNumber({
+    whatsapp: (p.whatsapp as string | null) ?? null,
+    whatsappNumber: (tp?.whatsapp_number as string | null) ?? null,
+    mobile: (p.phone_number as string | null) ?? null,
+    mobileVerified: !!p.phone_verified_at,
+  }).msisdn
   const name = formatName(p.full_name as string | null) || ''
   // A parent never gets a message from here: only their situation message
   // (lib/parentWhatsApp) — owner, 31 Oct 2026.

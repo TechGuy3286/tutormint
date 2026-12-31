@@ -10,6 +10,7 @@ import { useAdminReadOnly } from '@/components/admin/ReadOnly'
 import AdminWhatsAppLink from '@/components/admin/AdminWhatsAppLink'
 import PipeContactButtons, { type PipeContactLinks } from '@/components/admin/PipeContactButtons'
 import type { FollowStage, FollowState } from '@/lib/tutorPipelineCore'
+import { USING_MOBILE_TAG } from '@/lib/staffContactCore'
 
 // Actions on a member page (owner, 20 Oct 2026):
 //
@@ -43,6 +44,7 @@ export default function MemberActions({
   mobileVerified,
   hasMobile,
   whatsappMsisdn = null,
+  whatsappUsingMobile = false,
   callMsisdn = null,
   editTutorHref = null,
   secondRole = null,
@@ -72,6 +74,8 @@ export default function MemberActions({
   hasMobile: boolean
   /** 92… for wa.me; null when there is no number. */
   whatsappMsisdn?: string | null
+  /** PR-48: whatsappMsisdn is the verified mobile — "Using mobile". */
+  whatsappUsingMobile?: boolean
   /** 92… for tel:; null when there is no number. */
   callMsisdn?: string | null
   /** The admin tutor record (profile address and edits). */
@@ -384,6 +388,12 @@ export default function MemberActions({
                   </>
                 )}
                 {!whatsappMsisdn && !callMsisdn && <span className="self-center text-[11px] text-gray-500">No mobile number on file.</span>}
+                {/* PR-48: WhatsApp goes to the verified mobile (no separate WhatsApp saved). */}
+                {whatsappMsisdn && whatsappUsingMobile && (
+                  <span data-using-mobile="" className="basis-full text-[10px] text-gray-500">
+                    {USING_MOBILE_TAG}
+                  </span>
+                )}
               </div>
               )}
             </div>

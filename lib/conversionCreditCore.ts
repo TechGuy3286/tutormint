@@ -13,14 +13,17 @@
 //                        happened within the 14 days before the payment;
 //   c. 'organic'         otherwise nobody.
 // A REAL follow-up is a WhatsApp message (incl. a status image / social links
-// sent on WhatsApp), a WhatsApp voice note, a call that reached the tutor, or a
-// staff note of a call / WhatsApp. NOT: "No answer" / "Wrong number", opening a
+// sent on WhatsApp), a WhatsApp voice note, a call that reached the tutor, a
+// staff note of a call / WhatsApp, or (PR-48) the follow-up email to a tutor
+// with no number. NOT: "No answer" / "Wrong number", opening a
 // profile or the number, "I'm on it" alone, an email / Team inbox message, the
 // paid tutor's welcome, a parent follow-up, or anything undone / withdrawn.
 // The payment moment is when the payment was made (payments.created_at); the
 // count is dated by approval like every "Paid" count (lib/countsCore paid_fee).
 // The Owner can reassign a credit with a reason (rule 'owner'; the automatic
 // answer is kept).
+
+import { isFollowUpEmailKey } from '@/lib/staffContactCore'
 
 export const CREDIT_WINDOW_DAYS = 14
 const DAY_MS = 86_400_000
@@ -45,7 +48,7 @@ export type CreditContact = {
   /** whatsapp (message / status image / social links) · voice · call · note
    *  (a staff note of a call or WhatsApp) · email · claim ("I'm on it") ·
    *  welcome · parents. */
-  kind: 'whatsapp' | 'voice' | 'call' | 'note' | 'email' | 'claim' | 'welcome' | 'parents'
+  kind: 'whatsapp' | 'voice' | 'call' | 'note' | 'email' | 'followup_email' | 'claim' | 'welcome' | 'parents'
   /** A call that did not reach them: "no_answer" / "wrong_number". */
   attempt?: string | null
   undone?: boolean
@@ -55,16 +58,19 @@ export type CreditContact = {
 export function isRealFollowUp(c: CreditContact): boolean {
   if (!c.staffId || c.undone) return false
   if (c.attempt === 'no_answer' || c.attempt === 'wrong_number') return false
-  return c.kind === 'whatsapp' || c.kind === 'voice' || c.kind === 'call' || c.kind === 'note'
+  return c.kind === 'whatsapp' || c.kind === 'voice' || c.kind === 'call' || c.kind === 'note' || c.kind === 'followup_email'
 }
 
 /** A member_follow_ups row → a contact (template keys ending _voice are voice
- *  notes; channel claim = "I'm on it"; email = Team inbox). */
+ *  notes; channel claim = "I'm on it"; email = Team inbox, except PR-48's
+ *  follow-up email to a member with no number — a real follow-up, by the same
+ *  rules as a WhatsApp one). */
 export function contactFromFollowUp(r: { staff_id: string | null; created_at: string; channel: string | null; template_key: string | null; source: string | null; undone_at: string | null }): CreditContact {
   const kind: CreditContact['kind'] =
     r.source === 'parents' ? 'parents'
     : r.source === 'welcome' ? 'welcome'
     : r.channel === 'claim' ? 'claim'
+    : r.channel === 'email' && isFollowUpEmailKey(r.template_key) ? 'followup_email'
     : r.channel === 'email' ? 'email'
     : r.channel === 'call' ? 'call'
     : /_voice$/.test(r.template_key ?? '') ? 'voice'

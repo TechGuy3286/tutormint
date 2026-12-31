@@ -3,7 +3,7 @@ import { checkAdminRole, SCREEN_ACCESS } from '@/lib/adminAuth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { loadSupportWhatsApp } from '@/lib/applicationTemplates'
 import { senderRefCode } from '@/lib/staffSignups'
-import { normalisePkMobile } from '@/lib/phone'
+import { loadStaffWhatsApp } from '@/lib/staffContact'
 import { formatName } from '@/lib/formatName'
 import { siteLink, waSendHref } from '@/lib/waLinkCore'
 import { finalRejectReason } from '@/lib/rejectReasonsCore'
@@ -43,7 +43,8 @@ export async function GET(request: Request) {
     admin.from('profiles').select('full_name, whatsapp, phone_number').eq('id', tutorId).maybeSingle(),
     admin.from('admin_message_templates').select('body').eq('key', REREVIEW_TEMPLATE_KEY).maybeSingle(),
   ])
-  const msisdn = normalisePkMobile(((p?.whatsapp as string | null) ?? (p?.phone_number as string | null)) ?? null)
+  // PR-48: the saved WhatsApp number, else the verified mobile (lib/staffContact).
+  const { msisdn } = await loadStaffWhatsApp(admin, tutorId)
   if (!msisdn) return NextResponse.json({ error: 'This tutor has no WhatsApp number.' }, { status: 400 })
 
   const body = ((tpl?.body as string | null) ?? '').trim() || REREVIEW_DEFAULT

@@ -17,8 +17,19 @@ import { loadVerifiedBadgeOk } from '@/lib/badgeFacts'
 import { stoppedAtByTutor } from '@/lib/onboardingStop'
 import { badgesForPlan, type BadgeName } from '@/lib/planBadges'
 import { formatName } from '@/lib/formatName'
-import { normalisePkMobile } from '@/lib/phone'
 import { cnicNameDiffers } from '@/lib/memberNamesCore'
+import { staffWhatsAppNumber, usableEmail } from '@/lib/staffContactCore'
+
+/** PR-48: the shared staff WhatsApp rule over a profile + tutor row. */
+function staffNumber(p: Record<string, unknown>, t: Record<string, unknown> | undefined): { msisdn: string | null; usingMobile: boolean } {
+  const n = staffWhatsAppNumber({
+    whatsapp: (p.whatsapp as string | null) ?? null,
+    whatsappNumber: (t?.whatsapp_number as string | null) ?? null,
+    mobile: (p.phone_number as string | null) ?? null,
+    mobileVerified: !!p.phone_verified_at,
+  })
+  return { msisdn: n.msisdn, usingMobile: n.source === 'mobile' }
+}
 
 export type MemberCardFacts = {
   name: string
@@ -37,8 +48,15 @@ export type MemberCardFacts = {
   /** Tutors only: the Verification Fee is paid. Null for parents. */
   paid: boolean | null
   badges: BadgeName[]
-  /** Canonical 92… number for wa.me / tel:, WhatsApp first then mobile. */
+  /** Canonical 92… number for WhatsApp / tel: — PR-48 lib/staffContactCore:
+   *  the saved WhatsApp number, else the VERIFIED mobile, else null. */
   msisdn: string | null
+  /** PR-48: the number is the verified mobile (no separate WhatsApp saved) —
+   *  the small grey "Using mobile" under the button. */
+  usingMobile?: boolean
+  /** PR-48 Part B: the follow-up email's facts (never the address itself). */
+  mobileVerified?: boolean
+  realEmail?: boolean
 }
 
 const CHUNK = 150
@@ -60,7 +78,7 @@ export async function loadMemberCards(ids: string[]): Promise<Map<string, Member
     pageAllIn(unique, (part, from, to) =>
       admin
         .from('profiles')
-        .select('id, full_name, cnic_name, avatar_url, role, city, created_at, profile_completion, whatsapp, phone_number')
+        .select('id, full_name, cnic_name, avatar_url, role, city, created_at, profile_completion, whatsapp, phone_number, phone_verified_at, email, email_pending_confirm')
         .in('id', part)
         .order('id')
         .range(from, to),
@@ -115,9 +133,9 @@ export async function loadMemberCards(ids: string[]): Promise<Map<string, Member
       stoppedAt: role === 'tutor' ? (stopped.get(id) ?? null) : null,
       paid: role === 'tutor' ? !!t?.verified_fee_paid_at : null,
       badges: ok ? badgesForPlan(planCode, true, true) : [],
-      msisdn: normalisePkMobile(
-        (p.whatsapp as string | null) || (t?.whatsapp_number as string | null) || (p.phone_number as string | null),
-      ),
+      ...staffNumber(p, t),
+      mobileVerified: !!p.phone_verified_at,
+      realEmail: usableEmail(p.email as string | null, !!p.email_pending_confirm),
     })
   }
   return out

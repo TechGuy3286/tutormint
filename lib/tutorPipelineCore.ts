@@ -263,9 +263,12 @@ export function rejectedDocs(f: PipeDocs, reasons: Partial<Record<(typeof DOCS)[
 
 /** 'inbox' = a Team inbox message sent to the tutor (owner, 15 Nov 2026). */
 /** 'claim' = "I'm on it" (PR-18 C.4): a follow-up of the stage, never offered as a card button. */
-export type PipeKind = 'whatsapp' | 'voice' | 'call' | 'inbox' | 'claim'
+/** 'email' = the PR-48 follow-up email to a tutor with no WhatsApp number or
+ *  verified mobile — a follow-up by the same rules as a WhatsApp one; sent only
+ *  by /api/admin/people/follow-up-email, never offered as a card kind here. */
+export type PipeKind = 'whatsapp' | 'voice' | 'call' | 'inbox' | 'claim' | 'email'
 export const PIPE_KINDS = ['whatsapp', 'voice', 'call', 'inbox'] as const
-export const KIND_LABEL: Record<PipeKind, string> = { whatsapp: 'WhatsApp', voice: 'Voice note', call: 'Call', inbox: 'Team inbox', claim: "I'm on it" }
+export const KIND_LABEL: Record<PipeKind, string> = { whatsapp: 'WhatsApp', voice: 'Voice note', call: 'Call', inbox: 'Team inbox', claim: "I'm on it", email: 'Email' }
 
 /** The template key stored with a follow-up recorded here. */
 export function pipeTemplateKey(stage: FollowStage, kind: PipeKind): string {
@@ -280,7 +283,7 @@ export function stageOfProgress(progress: string | null | undefined): FollowStag
   return m ? (m[1] as FollowStage) : null
 }
 export function kindOfTemplateKey(key: string | null | undefined): PipeKind | null {
-  const m = /^pipe_(?:missing|rejected|approved)_(whatsapp|voice|call|inbox|claim)$/.exec(key ?? '')
+  const m = /^pipe_(?:missing|rejected|approved)_(whatsapp|voice|call|inbox|claim|email)$/.exec(key ?? '')
   return m ? (m[1] as PipeKind) : null
 }
 
@@ -440,7 +443,7 @@ export function followState(stage: FollowStage, contacts: PipeContact[], nowMs: 
   const all = contactsInStage(contacts, stage, enteredAt)
   const sent = followUpsInStage(contacts, stage, enteredAt).length
   const last = all[0] ?? null
-  const informed = all.some((c) => c.kind === 'whatsapp' || c.kind === 'voice')
+  const informed = all.some((c) => c.kind === 'whatsapp' || c.kind === 'voice' || c.kind === 'email')
   const nextNumber = sent + 1
   const att = stageAttempts(contacts, stage, enteredAt)[0] ?? null
   const lastAttempt = att?.attempt ? { at: att.at, outcome: att.attempt, by: att.staffName } : null
@@ -549,7 +552,8 @@ export function followTag(state: { section: 'not' | 'done' | null; sent: number 
 export function kindAllowed(nextKind: FollowState['nextKind'], kind: PipeKind): boolean {
   // A call that reached them ("Yes, talked") and a Team inbox message always
   // count (owner, 15 Nov 2026): Call sits beside every due button.
-  if (kind === 'call' || kind === 'inbox' || kind === 'claim') return true
+  // PR-48: the follow-up email is the only way to reach a tutor with no number.
+  if (kind === 'call' || kind === 'inbox' || kind === 'claim' || kind === 'email') return true
   if (nextKind === 'whatsapp') return kind === 'whatsapp'
   if (nextKind === 'voice') return kind === 'voice'
   return kind === 'whatsapp'

@@ -9,7 +9,7 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { pageAllIn } from '@/lib/pageAll'
 import { loadSupportWhatsApp } from '@/lib/applicationTemplates'
-import { normalisePkMobile } from '@/lib/phone'
+import { loadStaffWhatsApp } from '@/lib/staffContact'
 import { formatDate } from '@/lib/datetime'
 import { planLabel } from '@/lib/display'
 import { siteLink, waSendHref } from '@/lib/waLinkCore'
@@ -71,7 +71,8 @@ export async function buildWelcome(memberId: string, staffId: string): Promise<W
   ])
   if (!p || p.role !== 'tutor') return { ok: false, status: 404, error: 'That tutor was not found.' }
   if (!tp?.verified_fee_paid_at) return { ok: false, status: 409, error: 'This tutor has not paid the Verification Fee yet.' }
-  const msisdn = normalisePkMobile(((p.whatsapp as string | null) ?? (p.phone_number as string | null)) ?? null)
+  // PR-48: the saved WhatsApp number, else the verified mobile (lib/staffContact).
+  const { msisdn } = await loadStaffWhatsApp(admin, memberId)
   if (!msisdn) return { ok: false, status: 400, error: 'This tutor has no WhatsApp number.' }
   const sub = (subs ?? [])[0]
   const planName = sub ? planLabel(sub.plan_code as string) : null

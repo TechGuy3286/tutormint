@@ -31,6 +31,14 @@ import { tutorCompletion, tutorItemHref } from '@/lib/profileRequired'
 import { PARENT_VIEWER_ROLES } from '@/lib/profileViews'
 import { getViewAsContext } from '@/lib/viewAsContext'
 import { loadInterestForTutors, markAlerted } from '@/lib/parentInterest'
+import { staffWhatsAppNumber, usedRawNumber, type NumberFacts } from '@/lib/staffContactCore'
+
+/** A profile row's number facts for lib/staffContactCore. */
+const waFacts = (p: Record<string, unknown> | null | undefined): NumberFacts => ({
+  whatsapp: (p?.whatsapp as string | null) ?? null,
+  mobile: (p?.phone_number as string | null) ?? null,
+  mobileVerified: !!p?.phone_verified_at,
+})
 import { backfillPicks, groupByParent, interestTeaser, unpaidApplyLine } from '@/lib/parentInterestCore'
 import {
   APPLICATION_FORWARDED_KIND,
@@ -167,7 +175,9 @@ export async function loadTeaserTutors(admin: Admin, nowMs: number, ids?: string
           gender: (t.gender as string | null) ?? null,
         },
         fullName: (p?.full_name as string | null) ?? null,
-        rawNumber: ((p?.whatsapp as string | null) || (p?.phone_number as string | null)) ?? null,
+        // PR-48: every staff WhatsApp uses the saved WhatsApp number, else the
+        // VERIFIED mobile (lib/staffContactCore) — never an unverified one.
+        rawNumber: usedRawNumber(waFacts(p), staffWhatsAppNumber(waFacts(p)).source),
         numbers: {
           whatsapp: (p?.whatsapp as string | null) ?? null,
           mobile: (p?.phone_number as string | null) ?? null,

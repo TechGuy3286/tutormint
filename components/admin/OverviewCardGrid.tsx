@@ -19,6 +19,8 @@ import ProfileShareButtons from '@/components/admin/ProfileShareButtons'
 import type { ProfileShare } from '@/lib/profileShareCore'
 import { setUrlParam, useUrlState } from '@/lib/useUrlState'
 import AdminWhatsAppLink from '@/components/admin/AdminWhatsAppLink'
+import FollowUpEmailButton from '@/components/admin/FollowUpEmailButton'
+import { NO_CONTACT_LINE, USING_MOBILE_TAG } from '@/lib/staffContactCore'
 import LoadMoreLink from '@/components/admin/LoadMoreLink'
 import QueueSearch from '@/components/admin/QueueSearch'
 import { gridHref } from '@/lib/cardGridPagingCore'
@@ -62,6 +64,8 @@ export type GridMember = {
   paid: boolean | null
   badges: BadgeName[]
   msisdn: string | null
+  /** PR-48: the number is the verified mobile — "Using mobile" under WhatsApp. */
+  usingMobile?: boolean
 }
 
 export type GridItem = {
@@ -102,6 +106,9 @@ export type GridItem = {
   pipe?: { card: PipeCard; links: PipeLinks } | null
   /** PR-43 Part C: WhatsApp the member the "we can verify your mobile" message (mobile not verified). */
   mobileVerifyHref?: string | null
+  /** PR-48 Part B (People cards only): no WhatsApp number or verified mobile.
+   *  `email` = the "Email" button's state; null = "No contact details". */
+  emailFollow?: { email: { emailedAt: string | null; nextAt: string | null } | null } | null
   /** PR-11: erased on request — a grey "Deleted user · erased <date>" card with
    *  the default avatar; nothing personal, no buttons. */
   erasedAt?: string | null
@@ -584,6 +591,19 @@ function MemberBody({
           <a href={`tel:+${m.msisdn}`} className={`${BTN} border border-gray-200 text-slate-700 hover:border-tm-navy`}>
             <Phone aria-hidden size={13} /> Call
           </a>
+        )}
+        {!fu && !m.msisdn && it.memberId && it.emailFollow?.email && (
+          <FollowUpEmailButton memberId={it.memberId} emailedAt={it.emailFollow.email.emailedAt} nextAt={it.emailFollow.email.nextAt} btnClass={BTN} />
+        )}
+        {!fu && m.msisdn && m.usingMobile && (
+          <p data-using-mobile="" className="basis-full text-[10px] text-gray-500">
+            {USING_MOBILE_TAG}
+          </p>
+        )}
+        {!fu && !m.msisdn && it.emailFollow && !it.emailFollow.email && (
+          <p data-no-contact="" className="basis-full text-[11px] font-semibold text-gray-600">
+            {NO_CONTACT_LINE}
+          </p>
         )}
         {it.reviewHref && showReviewButton(it.reviewHref, it.docs) && (
           <Link href={it.reviewHref} className={`${BTN} basis-full bg-tm-red text-white hover:bg-tm-red-hover`}>
