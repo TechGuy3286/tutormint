@@ -19,6 +19,7 @@ import { TUTOR_SCOPES } from '@/lib/staffOutreachCore'
 import { loadFollowUpStates } from '@/lib/followUps'
 import { loadTutorDocSummaries } from '@/lib/tutorDocSummaries'
 import { loadOnboardingSplit } from '@/lib/onboardingSettings'
+import { splitForTutor } from '@/lib/onboardingSettingsCore'
 import { formatDate } from '@/lib/datetime'
 import { staffLabel } from '@/lib/followUpCore'
 import { firstNameOf, waLink, type TutorScope } from '@/lib/staffOutreachCore'
@@ -247,7 +248,8 @@ async function buildFollowRows(rows: UnpaidRow[], now: Date): Promise<TutorFollo
       feePaid: r.feePaid,
       completion: r.completion,
       stoppedStep: r.stoppedStep,
-      ...docFactsFrom(d?.statuses, split, d?.cnicNumber),
+      // PR-49: each tutor's own split (1 Jan 2027 sign-ups give the CNIC after the fee).
+      ...docFactsFrom(d?.statuses, splitForTutor(split, r.joinedAt), d?.cnicNumber),
       startedPayment: r.startedPayment ? { planCode: r.startedPayment.planCode, startedAt: r.startedPayment.startedAt } : null,
       lastContactAt: contact?.at ?? null,
       docsWaiting: (d?.waitingCount ?? 0) > 0 && d?.kind === 'waiting',
@@ -313,11 +315,12 @@ async function buildFollowRows(rows: UnpaidRow[], now: Date): Promise<TutorFollo
       photo: docState(d?.statuses.profilePic),
       selfie: docState(d?.statuses.selfie),
     }
-    const stage = closestStage(cf, split, d?.cnicNumber)
+    const ownSplit = splitForTutor(split, r.joinedAt)
+    const stage = closestStage(cf, ownSplit, d?.cnicNumber)
     out.push({
       ...r,
       closest: stage,
-      closestMissing: stage ? closestMissing(cf, split) : null,
+      closestMissing: stage ? closestMissing(cf, ownSplit) : null,
       closestWaHref: stage && r.msisdn ? waLink(r.msisdn, closestMessage(stage, cf, firstNameOf(r.name), support)) : null,
       closestTemplateKey: stage ? closestTemplateKey(stage) : null,
       lastContactAt: contact?.at ?? null,

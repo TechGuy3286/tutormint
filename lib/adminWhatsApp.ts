@@ -11,6 +11,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { flowStateByTutor } from '@/lib/onboardingStop'
 import { loadTutorDocSummaries } from '@/lib/tutorDocSummaries'
 import { loadOnboardingSplit } from '@/lib/onboardingSettings'
+import { splitForTutor } from '@/lib/onboardingSettingsCore'
 import { itemState } from '@/lib/tutorDocSummaryCore'
 import { loadStartedNotFinished } from '@/lib/startedPayment'
 import { formatName } from '@/lib/formatName'
@@ -25,7 +26,7 @@ export async function adminWhatsAppFor(memberId: string, now = new Date(), refCo
   const admin = createAdminClient()
   if (!admin) return { href: null, type: null }
   const [{ data: p }, { data: tp }] = await Promise.all([
-    admin.from('profiles').select('id, role, full_name, whatsapp, phone_number, phone_verified_at, profile_completion').eq('id', memberId).maybeSingle(),
+    admin.from('profiles').select('id, role, full_name, whatsapp, phone_number, phone_verified_at, profile_completion, created_at').eq('id', memberId).maybeSingle(),
     admin.from('tutor_profiles').select('id, whatsapp_number, verified_fee_paid_at').eq('id', memberId).maybeSingle(),
   ])
   if (!p) return { href: null, type: null }
@@ -44,10 +45,12 @@ export async function adminWhatsAppFor(memberId: string, now = new Date(), refCo
 
   let tutor = null
   if (role === 'tutor') {
-    const split = await loadOnboardingSplit()
+    const ownerSplit = await loadOnboardingSplit()
+    // PR-49: this tutor's own split (1 Jan 2027 sign-ups give the CNIC after the fee).
+    const split = splitForTutor(ownerSplit, (p.created_at as string | null) ?? null)
     const [flow, docs, started] = await Promise.all([
       flowStateByTutor(admin, [memberId]),
-      loadTutorDocSummaries([memberId], split),
+      loadTutorDocSummaries([memberId], ownerSplit),
       loadStartedNotFinished(now),
     ])
     const statuses = docs.get(memberId)?.statuses

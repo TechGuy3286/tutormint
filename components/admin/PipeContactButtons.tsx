@@ -105,7 +105,9 @@ export default function PipeContactButtons({
     move.done(memberId, data.moved)
     const id = data.id
     router.refresh()
-    toast.success(`Follow-up ${data.number ?? ''} logged (${KIND_LABEL[kind]})`, { label: 'Undo', onClick: () => void undo(id), ms: UNDO_MS })
+    // PR-49: a call outside a followed-up stage is saved as a plain call (no number).
+    const line = data.number ? `Follow-up ${data.number} logged (${KIND_LABEL[kind]})` : `${KIND_LABEL[kind]} logged`
+    toast.success(line, { label: 'Undo', onClick: () => void undo(id), ms: UNDO_MS })
   }
 
   const attempt = async (outcome: 'no_answer' | 'wrong_number') => {

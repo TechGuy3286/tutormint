@@ -201,8 +201,15 @@ function scanFile(r: string, raw: string): string[] {
       if (a.startsWith('{') && !/\bdocsLocked\b/.test(a)) problems.push(`${r}:${lineOf(s, c.at)}: directoryBlockers({…}) must pass docsLocked (the document period)`)
     }
     // One tutor's page reads that tutor's own split (the 1 Jan 2027 group gives the CNIC after the fee).
-    if (PER_TUTOR_SPLIT.has(r) && !/\b(splitForTutor|loadTutorSplit)\b/.test(s)) {
+    if (PER_TUTOR_SPLIT.has(r) && !/\b(splitForTutor|loadTutorSplit|followStageOf)\b/.test(s)) {
       problems.push(`${r}: reads the Owner's split for one tutor without splitForTutor / loadTutorSplit — the 1 Jan 2027 group gives the CNIC after the fee`)
+    }
+    // PR-49 (rule 9): a server file that works out a tutor's People stage
+    // (pipelineStage) reads that tutor's own split — the call / follow-up save
+    // used the Owner's split alone and refused every 1 Jan 2027 sign-up with
+    // "Documents missing". Pure *Core files take the split as an argument.
+    if (!/Core\.tsx?$/.test(r) && calls(s, 'pipelineStage').length > 0 && !/\b(splitForTutor|loadTutorSplit)\b/.test(s)) {
+      problems.push(`${r}: works out a tutor's stage (pipelineStage) without the tutor's own split — use followStageOf (lib/callRecordCore) or splitForTutor`)
     }
   }
 
@@ -277,7 +284,7 @@ function behaviourProblems(): string[] {
 }
 
 /** PR-42: per-tutor pages that must read the tutor's own split. */
-const PER_TUTOR_SPLIT = new Set(['app/admin/users/[id]/page.tsx', 'app/(site)/tutor/onboarding/page.tsx', 'app/(site)/tutor/complete-profile/page.tsx'])
+const PER_TUTOR_SPLIT = new Set(['app/admin/users/[id]/page.tsx', 'lib/tutorPipelineRecord.ts','app/(site)/tutor/onboarding/page.tsx', 'app/(site)/tutor/complete-profile/page.tsx'])
 
 /** PR-42: the SQL mirrors must read the document period (the latest definition in the ledger). */
 function sqlPeriodProblems(): string[] {
@@ -318,6 +325,8 @@ const PLANTED: { name: string; file: string; src: string }[] = [
   { name: 'PR-42: Browse listing blockers without the lock', file: 'lib/adminQueues.ts', src: 'const b = directoryBlockers({ role, isSuspended, isBanned })\n' },
   { name: 'PR-42: one tutor read with the Owner split only', file: 'app/(site)/tutor/onboarding/page.tsx', src: 'const split = await loadOnboardingSplit()\n' },
   { name: 'PR-42: People card without the document period', file: 'lib/tutorPipeline.ts', src: 'const c = pipeCardFrom({ name, feePaid, split })\n' },
+  { name: 'PR-49: call / follow-up save reads the stage with the Owner split only', file: 'lib/tutorPipelineRecord.ts', src: 'const split = await loadOnboardingSplit()\nconst stage = pipelineStage({ ...docs, feePaid, completion, split, cnicNumber })\n' },
+  { name: 'PR-49: a new server stage reader with the Owner split only', file: 'lib/newQueue.ts', src: 'const stage = pipelineStage({ ...docs, feePaid, completion, split: await loadOnboardingSplit(), cnicNumber })\n' },
   { name: 'paid-list document word without the settings', file: 'lib/feePayers.ts', src: 'const w = docOverall(docs)\n' },
   { name: 'PR-43: public profile Verified from the approved CNIC alone', file: 'app/(site)/tutor/[slug]/profile.tsx', src: 'const row = { verified: flags.verified && flags.cnicApproved }\n' },
   { name: 'PR-43: member badge from cnic_verified_at alone', file: 'components/tutor/NewBadge.tsx', src: 'const isVerified = feePaid && !!p.cnic_verified_at\n' },

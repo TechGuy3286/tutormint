@@ -30,6 +30,7 @@ import { tutorDocsSubmitted } from '@/lib/badgeRule'
 import { flowStateByTutor } from '@/lib/onboardingStop'
 import { loadTutorDocSummaries } from '@/lib/tutorDocSummaries'
 import { loadOnboardingSplit } from '@/lib/onboardingSettings'
+import { splitForTutor } from '@/lib/onboardingSettingsCore'
 import { loadStartedNotFinished } from '@/lib/startedPayment'
 import { loadFollowUpStates } from '@/lib/followUps'
 import { docFactsFrom, followUpMessage } from '@/lib/tutorFollowUpCore'
@@ -59,7 +60,7 @@ export async function rowsForAccounts(accounts: CreditedAccount[], refCode: stri
       admin
         .from('profiles')
         .select(
-          'id, full_name, email, city, phone_number, phone_verified_at, whatsapp, profile_completion, verification_state, cnic_verified_at, cnic_number, cnic_image_path, avatar_url, profile_pic_status, selfie_status',
+          'id, created_at, full_name, email, city, phone_number, phone_verified_at, whatsapp, profile_completion, verification_state, cnic_verified_at, cnic_number, cnic_image_path, avatar_url, profile_pic_status, selfie_status',
         )
         .in('id', part)
         .order('id')
@@ -125,7 +126,8 @@ export async function rowsForAccounts(accounts: CreditedAccount[], refCode: stri
         feePaid: false,
         completion: Number(p?.profile_completion ?? 0) || 0,
         stoppedStep: fs?.stoppedStep ?? null,
-        ...docFactsFrom(docSums.get(a.memberId)?.statuses, split, docSums.get(a.memberId)?.cnicNumber),
+        // PR-49: the tutor's own split (1 Jan 2027 sign-ups give the CNIC after the fee).
+        ...docFactsFrom(docSums.get(a.memberId)?.statuses, splitForTutor(split, (p?.created_at as string | null) ?? null), docSums.get(a.memberId)?.cnicNumber),
         startedPayment: sp,
         lastContactAt: fu.get(a.memberId)?.lastAt ?? null,
       },

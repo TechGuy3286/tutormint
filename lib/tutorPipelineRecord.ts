@@ -20,57 +20,82 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { loadTutorDocSummaries } from '@/lib/tutorDocSummaries'
 import { loadPipeContacts, pipeDocsOf, refreshPipelineRow, type PipelineRowUpdate } from '@/lib/tutorPipeline'
 import { loadOnboardingSplit } from '@/lib/onboardingSettings'
+import { followStageOf, NOT_INTERESTED_FIRST, planPipelineRecord } from '@/lib/callRecordCore'
 import {
   followState,
   isFollowStage,
-  kindAllowed,
-  pipelineStage,
   pipeProgress,
   pipeTemplateKey,
   STAGE_LABEL,
   type CallAttempt,
   type FollowStage,
   type PipeKind,
+  type PipeStage,
 } from '@/lib/tutorPipelineCore'
 
 const BUSY = 'This is not working right now. Please try again in a few minutes.'
 
 type Fail = { ok: false; status: number; error: string }
 
-/** The tutor's current followed-up stage, worked out again on the server. */
-export async function currentFollowStage(
-  memberId: string,
-): Promise<{ ok: true; stage: FollowStage; nextNumber: number; nextKind: ReturnType<typeof followState>['nextKind'] } | Fail> {
+type FollowFacts = {
+  ok: true
+  stage: PipeStage
+  notInterested: boolean
+  nextNumber: number | null
+  nextKind: ReturnType<typeof followState>['nextKind'] | null
+}
+
+/**
+ * The tutor's stage worked out again on the server — with the tutor's OWN
+ * onboarding split (PR-49: splitForTutor via followStageOf, exactly as the
+ * People card), never the Owner's global split alone.
+ */
+async function loadFollowFacts(memberId: string): Promise<FollowFacts | Fail> {
   const admin = createAdminClient()
   if (!admin) return { ok: false, status: 503, error: BUSY }
+  const split = await loadOnboardingSplit()
   const [{ data: prof }, { data: tp }, { data: ni }, docs, contacts] = await Promise.all([
-    admin.from('profiles').select('role, profile_completion, cnic_number').eq('id', memberId).maybeSingle(),
+    admin.from('profiles').select('role, profile_completion, cnic_number, created_at').eq('id', memberId).maybeSingle(),
     admin.from('tutor_profiles').select('verified_fee_paid_at').eq('id', memberId).maybeSingle(),
     admin.from('follow_up_dismissals').select('id').eq('member_id', memberId).is('undone_at', null).limit(1),
-    loadOnboardingSplit().then((s) => loadTutorDocSummaries([memberId], s)),
+    loadTutorDocSummaries([memberId], split),
     loadPipeContacts([memberId]),
   ])
   if (prof?.role !== 'tutor') return { ok: false, status: 404, error: 'That tutor was not found.' }
-  if ((ni ?? []).length > 0) return { ok: false, status: 409, error: 'This tutor is marked Not interested. Undo that first.' }
-  const stage = pipelineStage({
-    ...pipeDocsOf(docs.get(memberId)),
+  const stage = followStageOf({
+    docs: pipeDocsOf(docs.get(memberId)),
     feePaid: !!tp?.verified_fee_paid_at,
     completion: Number(prof?.profile_completion ?? 0) || 0,
-    split: await loadOnboardingSplit(),
+    split,
+    signedUpAt: (prof?.created_at as string | null) ?? null,
     cnicNumber: !!String(prof?.cnic_number ?? '').trim(),
   })
-  if (!isFollowStage(stage)) {
-    return { ok: false, status: 409, error: `This tutor is now in “${STAGE_LABEL[stage]}”, which has no follow-up. Refresh the page.` }
+  const f = isFollowStage(stage) ? followState(stage, contacts.get(memberId) ?? [], Date.now()) : null
+  return { ok: true, stage, notInterested: (ni ?? []).length > 0, nextNumber: f?.nextNumber ?? null, nextKind: f?.nextKind ?? null }
+}
+
+/** The tutor's current followed-up stage (refused when Not interested or in a
+ *  stage with no follow-up) — the PR-48 follow-up email's check. */
+export async function currentFollowStage(
+  memberId: string,
+): Promise<{ ok: true; stage: FollowStage; nextNumber: number; nextKind: ReturnType<typeof followState>['nextKind'] } | Fail> {
+  const f = await loadFollowFacts(memberId)
+  if (!f.ok) return f
+  if (f.notInterested) return { ok: false, status: 409, error: NOT_INTERESTED_FIRST }
+  if (!isFollowStage(f.stage) || f.nextNumber == null || f.nextKind == null) {
+    return { ok: false, status: 409, error: `This tutor is now in “${STAGE_LABEL[f.stage]}”, which has no follow-up. Refresh the page.` }
   }
-  const f = followState(stage, contacts.get(memberId) ?? [], Date.now())
-  return { ok: true, stage, nextNumber: f.nextNumber, nextKind: f.nextKind }
+  return { ok: true, stage: f.stage, nextNumber: f.nextNumber, nextKind: f.nextKind }
 }
 
 /**
  * Log one follow-up. `expectStage` = the stage the screen showed (a stale
- * screen is refused). `strict` = the pipeline card: only the kind that is due
- * (a call and a Team inbox message always count). The member page and the
- * Team inbox are not strict — any contact there is the next follow-up.
+ * screen is refused — except for a call, PR-49). `strict` = the pipeline card:
+ * only the kind that is due (a call and a Team inbox message always count).
+ * The member page and the Team inbox are not strict — any contact there is the
+ * next follow-up. A call is never refused over the stage, documents, plan or
+ * document period (lib/callRecordCore planPipelineRecord): in a followed-up
+ * stage it is that stage's follow-up, otherwise a plain call (number null).
  */
 export async function recordPipelineFollowUp(a: {
   memberId: string
@@ -78,28 +103,34 @@ export async function recordPipelineFollowUp(a: {
   actor: AdminActor
   expectStage?: FollowStage | null
   strict: boolean
-}): Promise<{ ok: true; id: string; number: number; stage: FollowStage; moved: PipelineRowUpdate | null } | Fail> {
-  const cur = await currentFollowStage(a.memberId)
+}): Promise<{ ok: true; id: string; number: number | null; stage: PipeStage; moved: PipelineRowUpdate | null } | Fail> {
+  const cur = await loadFollowFacts(a.memberId)
   if (!cur.ok) return cur
-  if (a.expectStage && a.expectStage !== cur.stage) {
-    return { ok: false, status: 409, error: `This tutor moved to “${STAGE_LABEL[cur.stage]}”. Refresh the page for the right message.` }
-  }
-  if (a.strict && !kindAllowed(cur.nextKind, a.kind)) {
-    const want = cur.nextKind === 'whatsapp' ? 'a WhatsApp message' : cur.nextKind === 'voice' ? 'a voice note' : 'a WhatsApp message or a call'
-    return { ok: false, status: 409, error: `Follow-up ${cur.nextNumber} is ${want}.` }
-  }
-  const res = await recordFollowUp({
-    memberId: a.memberId,
-    channel: a.kind === 'call' ? 'call' : a.kind === 'inbox' || a.kind === 'email' ? 'email' : a.kind === 'claim' ? 'claim' : 'whatsapp',
-    templateKey: pipeTemplateKey(cur.stage, a.kind),
-    source: 'unpaid',
-    reason: cur.stage,
-    progress: pipeProgress(cur.stage),
-    actor: a.actor,
+  const plan = planPipelineRecord({
+    kind: a.kind,
+    stage: cur.stage,
+    notInterested: cur.notInterested,
+    expectStage: a.expectStage,
+    strict: a.strict,
+    nextKind: cur.nextKind,
+    nextNumber: cur.nextNumber,
   })
+  if (plan.kind === 'refuse') return { ok: false, status: plan.status, error: plan.error }
+  const res =
+    plan.kind === 'stage'
+      ? await recordFollowUp({
+          memberId: a.memberId,
+          channel: a.kind === 'call' ? 'call' : a.kind === 'inbox' || a.kind === 'email' ? 'email' : a.kind === 'claim' ? 'claim' : 'whatsapp',
+          templateKey: pipeTemplateKey(plan.stage, a.kind),
+          source: 'unpaid',
+          reason: plan.stage,
+          progress: pipeProgress(plan.stage),
+          actor: a.actor,
+        })
+      : await recordFollowUp({ memberId: a.memberId, channel: 'call', templateKey: null, source: 'unpaid', actor: a.actor })
   if (!res.ok) return res
   const moved = await refreshPipelineRow(a.memberId)
-  return { ok: true, id: res.id, number: cur.nextNumber, stage: cur.stage, moved }
+  return { ok: true, id: res.id, number: plan.kind === 'stage' ? cur.nextNumber : null, stage: cur.stage, moved }
 }
 
 /** A Team inbox message to a tutor in a followed-up stage is a follow-up.
