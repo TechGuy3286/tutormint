@@ -830,6 +830,7 @@ export default async function AdminMemberPage({
         whatsappMsisdn={memberMsisdn}
         whatsappUsingMobile={memberWa.source === 'mobile'}
         callMsisdn={callMsisdn}
+        canLogCall={(isTutor || isParent) && roleMayWrite(actor.adminRole, isTutor ? SCREEN_ACCESS.unpaidSignups : SCREEN_ACCESS.signups)}
         pipeContact={eraseContact === 'blocked' ? null : pipeContact}
         eraseContact={eraseContact}
         editTutorHref={isTutor && pageActs.editProfile ? memberEditHref(id) : null}

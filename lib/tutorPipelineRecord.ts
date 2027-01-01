@@ -103,6 +103,8 @@ export async function recordPipelineFollowUp(a: {
   actor: AdminActor
   expectStage?: FollowStage | null
   strict: boolean
+  /** PR-51: a call's optional remarks (already checked — lib/callRemarksCore). */
+  remarks?: string | null
 }): Promise<{ ok: true; id: string; number: number | null; stage: PipeStage; moved: PipelineRowUpdate | null } | Fail> {
   const cur = await loadFollowFacts(a.memberId)
   if (!cur.ok) return cur
@@ -126,8 +128,9 @@ export async function recordPipelineFollowUp(a: {
           reason: plan.stage,
           progress: pipeProgress(plan.stage),
           actor: a.actor,
+          remarks: a.kind === 'call' ? (a.remarks ?? null) : null,
         })
-      : await recordFollowUp({ memberId: a.memberId, channel: 'call', templateKey: null, source: 'unpaid', actor: a.actor })
+      : await recordFollowUp({ memberId: a.memberId, channel: 'call', templateKey: null, source: 'unpaid', actor: a.actor, remarks: a.remarks ?? null })
   if (!res.ok) return res
   const moved = await refreshPipelineRow(a.memberId)
   return { ok: true, id: res.id, number: plan.kind === 'stage' ? cur.nextNumber : null, stage: cur.stage, moved }
@@ -145,19 +148,29 @@ export async function recordInboxFollowUp(memberId: string, actor: AdminActor, k
 }
 
 /** "No answer" or "Wrong number" — logged as an attempt only (owner, 15 Nov 2026). */
-export async function recordCallAttempt(memberId: string, outcome: CallAttempt, actor: AdminActor): Promise<{ ok: true; moved: PipelineRowUpdate | null } | Fail> {
+export async function recordCallAttempt(
+  memberId: string,
+  outcome: CallAttempt,
+  actor: AdminActor,
+  /** PR-51: optional remarks (already checked), kept in the row's note — never in Audit. */
+  remarks: string | null = null,
+): Promise<{ ok: true; moved: PipelineRowUpdate | null } | Fail> {
   const admin = createAdminClient()
   if (!admin) return { ok: false, status: 503, error: BUSY }
   const { data: prof } = await admin.from('profiles').select('role').eq('id', memberId).maybeSingle()
   if (prof?.role !== 'tutor') return { ok: false, status: 404, error: 'That tutor was not found.' }
-  const { error } = await admin.from('tutor_contact_logs').insert({
-    tutor_id: memberId,
-    outcome,
-    note: null,
-    staff_id: actor.id,
-    staff_email: actor.email ?? null,
-  })
-  if (error) return { ok: false, status: 500, error: 'That did not save. Please try again.' }
+  const { data: row, error } = await admin
+    .from('tutor_contact_logs')
+    .insert({
+      tutor_id: memberId,
+      outcome,
+      note: remarks,
+      staff_id: actor.id,
+      staff_email: actor.email ?? null,
+    })
+    .select('id')
+    .single()
+  if (error || !row) return { ok: false, status: 500, error: 'That did not save. Please try again.' }
   await logAdminAction({
     actorId: actor.id,
     actorRole: actor.adminRole,
@@ -165,7 +178,8 @@ export async function recordCallAttempt(memberId: string, outcome: CallAttempt, 
     action: 'member.call_attempt',
     targetType: 'profile',
     targetId: memberId,
-    detail: { outcome },
+    // PR-51: the row id lets the timeline show the remarks (never the words here).
+    detail: { outcome, contactLogId: row.id as string, ...(remarks ? { remarks: true } : {}) },
   })
   const moved = await refreshPipelineRow(memberId)
   return { ok: true, moved }

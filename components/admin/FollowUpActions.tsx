@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { MessageCircle, Phone } from 'lucide-react'
+import { MessageCircle } from 'lucide-react'
+import MemberCallButton from '@/components/admin/MemberCallButton'
 
 import { useToast } from '@/components/ui/Toast'
 import { useAdminReadOnly, useStaffRefCode } from '@/components/admin/ReadOnly'
@@ -15,7 +16,8 @@ import type { FollowUpChannel, FollowUpSource } from '@/lib/followUpCore'
 //               hand) AND records a follow-up; the card moves to "Follow-up
 //               sent", with an Undo toast. On the Follow-up sent tab it reads
 //               "Send again" and records another.
-//   Call      — still just dials.
+//   Call      — PR-51: the shared MemberCallButton (outcome pop-up; on a
+//               computer the number + Copy, never a tel: link).
 //   "Mark as followed up" — records a Call follow-up and moves the card the
 //               same way (also on cards with no number).
 // A Partner (view-only) sees the card but none of these controls; the route
@@ -103,11 +105,8 @@ export default function FollowUpActions(p: FollowUpProps) {
           <MessageCircle aria-hidden size={13} /> {p.tab === 'sent' ? 'Send again' : 'WhatsApp'}
         </a>
       )}
-      {p.telHref && (
-        <a href={p.telHref} className={`${btn} border border-gray-200 text-slate-700 hover:border-tm-navy`}>
-          <Phone aria-hidden size={13} /> Call
-        </a>
-      )}
+      {/* PR-51: the shared Call (outcome pop-up; no tel: on a computer). */}
+      <MemberCallButton memberId={p.memberId} telHref={p.telHref} btnClass={btn} />
     </>
   )
 }

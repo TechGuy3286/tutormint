@@ -12,6 +12,7 @@ import { ToastProvider } from '@/components/ui/Toast'
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 import { AUTH_MARK_SCRIPT } from '@/lib/headerSessionCore'
+import { SEASON_HEAD_SCRIPT } from '@/lib/seasonalThemesCore'
 
 // PR-17 G.1: viewport-fit=cover so env(safe-area-inset-bottom) is real on iPhone
 // and Android — the fixed bottom bars (.tm-bottom-bar) put the inset INSIDE
@@ -72,6 +73,14 @@ export default function RootLayout({
         {/* PR-16: a sign-in cookie hides Join free / Login before first paint.
             Static text, the same for every visitor — the page stays cached. */}
         <script dangerouslySetInnerHTML={{ __html: AUTH_MARK_SCRIPT }} />
+        {/* PR-51: seasonal themes. The head script marks, before first paint,
+            an excluded screen, the Owner's preview and a greeting closed today;
+            the stylesheet (CDN-cached, the same for everyone) carries the
+            active theme's button colours and greeting — so there is no flash
+            and the cached page HTML never changes. Static text. */}
+        <script dangerouslySetInnerHTML={{ __html: SEASON_HEAD_SCRIPT }} />
+        {/* eslint-disable-next-line @next/next/no-css-tags -- a dynamic, CDN-cached stylesheet (not a build file) */}
+        <link rel="stylesheet" href="/api/seasonal/theme" />
       </head>
       <body className="bg-tm-bg antialiased flex flex-col min-h-screen">
         <ToastProvider>

@@ -73,15 +73,18 @@ test('A3: the Owner switch — default On, only "off" turns it off', () => {
   assert.match(route, /SCREEN_ACCESS\.tuitionSettings/)
   const page = read('app/admin/settings/tuitions/page.tsx')
   assert.match(page, /await requireOwnerOnly\(\)/)
-  assert.match(page, /<HolidaySnowForm initial=\{snow\} fireworks=\{fireworks\} \/>/)
-  const form = read('app/admin/settings/tuitions/HolidaySnowForm.tsx')
-  assert.match(form, />Seasonal</)
-  assert.match(form, /Holiday snowfall/)
+  // PR-51: the switch now sits in the Winter & New Year card of "Seasonal themes".
+  assert.match(page, /<SeasonalThemesForm settings=\{themes\} active=\{activeTheme\(themes, requestNowMs\(\)\)\} snow=\{snow\} fireworks=\{fireworks\} \/>/)
+  const form = read('app/admin/settings/tuitions/SeasonalThemesForm.tsx')
+  assert.match(form, />Seasonal themes</)
+  assert.match(form, /label="Holiday snowfall"/)
+  assert.match(form, /route="\/api\/admin\/settings\/holiday-snowfall"/)
   const mig = read('supabase/migrations/261_pr41_holiday_snowfall.sql')
   assert.ok(!/insert into public\.app_settings/i.test(mig), 'no setting row is written — the default is in code')
   assert.equal((mig.match(/as restrictive/g) ?? []).length, 3)
-  // When Off (or out of season) the public answer is no, and nothing loads.
-  assert.match(read('app/api/seasonal/route.ts'), /isSnowSeason\(now\) \? loadSnowfallOn\(\) : false/)
+  // When Off (or the Winter theme is not on) the public answer is no, and
+  // nothing loads (PR-51: the Winter theme's effects read the switch).
+  assert.match(read('lib/seasonalThemesSetting.ts'), /active === 'winter' \? await Promise\.all\(\[loadSnowfallOn\(\), loadFireworksOn\(\)\]\)/)
   assert.match(read('app/api/seasonal/route.ts'), /CACHE_PUBLIC_SWITCH/)
   assert.ok(!/export const revalidate/.test(read('app/api/seasonal/route.ts')), 'API routes stay dynamic (PR-28)')
 })
@@ -110,15 +113,17 @@ test('A4: where it snows', () => {
 test('A5: after load, its own chunk, light on the phone', () => {
   const gate = code('components/snow/HolidaySnowGate.tsx')
   // The engine is only ever imported dynamically (never in the first JavaScript).
-  assert.match(gate, /await import\('\.\/holidaySnowEngine'\)/)
+  assert.match(gate, /import\('\.\/holidaySnowEngine'\)/)
   assert.ok(!/^import .*holidaySnowEngine/m.test(gate))
   for (const f of ['components/SiteChrome.tsx', 'app/layout.tsx']) assert.ok(!/holidaySnowEngine/.test(read(f)), f)
   // After the page has loaded and the browser is idle; nothing before.
   assert.match(gate, /document\.readyState === 'complete'/)
   assert.match(gate, /addEventListener\('load'/)
   assert.match(gate, /requestIdleCallback/)
-  // The server is asked only once the browser rules pass.
-  assert.ok(gate.indexOf('snowMayRun(') < gate.indexOf("fetch('/api/seasonal')"))
+  // PR-51: no request at all — the theme stylesheet names the effects
+  // (--tm-fx); the engine loads only when it names one, after the browser rules.
+  assert.ok(gate.indexOf('quiet()') < gate.indexOf("getPropertyValue('--tm-fx')"))
+  assert.ok(!gate.includes("fetch('/api/seasonal')"))
   assert.match(gate, /prefers-reduced-motion: reduce/)
   assert.match(gate, /saveData/)
   assert.match(gate, /return null/, 'renders nothing — the server HTML is unchanged')

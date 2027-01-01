@@ -216,6 +216,8 @@ const ROUTES: Record<string, 'edit' | 'view' | 'owner' | 'self' | 'mixed' | 'ret
   'people/follow-up-mode': 'edit',
   // PR-48: the follow-up email (no number) — the follow-up lists' access.
   'people/follow-up-email': 'edit',
+  // PR-51: the Call pop-up ("Reached them?") — the follow-up lists' access.
+  'people/call': 'edit',
   'members/on-it': 'edit',
   'people/welcome': 'edit',
   // Log a call or note / withdraw a note on the Activity tab (owner, 23 Oct 2026).
@@ -311,6 +313,9 @@ const ROUTES: Record<string, 'edit' | 'view' | 'owner' | 'self' | 'mixed' | 'ret
   'settings/holiday-snowfall': 'view',
   // PR-50: Seasonal → Holiday fireworks — the site Owner only (refuseUnlessOwner).
   'settings/holiday-fireworks': 'view',
+  // PR-51: Seasonal themes and the Owner's preview — the site Owner only (refuseUnlessOwner).
+  'settings/seasonal-themes': 'view',
+  'settings/seasonal-themes/preview': 'view',
   // PR-35: Tutor onboarding — the site Owner only (refuseUnlessOwner).
   'settings/tutor-onboarding': 'view',
   // PR-42: Documents due within ___ days — the site Owner only (refuseUnlessOwner).

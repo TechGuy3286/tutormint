@@ -72,6 +72,9 @@ export async function recordFollowUp(params: {
   /** PR-37: plain, non-personal facts kept on the audit line and the timeline
    *  event (the tuition reference, e.g. { ref: 'TM-4023' }). */
   extra?: Record<string, string>
+  /** PR-51: a call's optional remarks (checked by lib/callRemarksCore before
+   *  this). Stored on the row only — never in the audit log or the event log. */
+  remarks?: string | null
 }): Promise<{ ok: true; id: string } | { ok: false; status: number; error: string }> {
   const { memberId, channel, templateKey, source, actor } = params
   const reason = params.reason ?? null
@@ -93,6 +96,7 @@ export async function recordFollowUp(params: {
       staff_name: (me?.full_name as string | null) ?? null,
       ...(reason ? { reason } : {}),
       ...(progress ? { progress } : {}),
+      ...(params.remarks ? { remarks: params.remarks } : {}),
     })
     .select('id')
     .single()
@@ -104,7 +108,8 @@ export async function recordFollowUp(params: {
     action: 'member.follow_up',
     targetType: 'profile',
     targetId: memberId,
-    detail: { followUpId: data.id, channel, templateKey, source, ...(reason ? { reason } : {}), ...(params.extra ?? {}) },
+    // PR-51: only THAT there are remarks — their words stay on the row.
+    detail: { followUpId: data.id, channel, templateKey, source, ...(reason ? { reason } : {}), ...(params.extra ?? {}), ...(params.remarks ? { remarks: true } : {}) },
   })
   await logActivity({
     userId: memberId,

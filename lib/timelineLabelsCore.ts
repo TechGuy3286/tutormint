@@ -121,6 +121,8 @@ export const AUDIT_LABELS: Record<string, string> = {
   'settings.tuition_pause_days': 'Changed when open tuitions pause',
   'settings.holiday_snowfall': 'Switched the holiday snowfall on or off',
   'settings.holiday_fireworks': 'Switched the holiday fireworks on or off',
+  'settings.seasonal_theme': 'Changed a seasonal theme',
+  'settings.seasonal_theme_preview': 'Previewed a seasonal theme',
   'settings.docs_due_days': 'Changed how long new tutors have to upload their CNIC',
   'settings.tutor_onboarding': 'Changed the tutor onboarding steps (Before / After fee)',
   'job.pause_extend': 'Extended a tuition by 7 days before it pauses',

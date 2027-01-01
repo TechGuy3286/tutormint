@@ -183,7 +183,8 @@ function HomeCta({
   icon: React.ReactNode
 }) {
   // Colours exactly as approved; tm-gloss-* only adds the sheen and the glow
-  // (owner PR-09, 18 Nov 2026 — look only).
+  // (owner PR-09, 18 Nov 2026 — look only). tm-cta (PR-51, owner-authorised):
+  // an active seasonal theme recolours the fill and hover; nothing else.
   const surface =
     tone === 'green'
       ? 'tm-gloss-green bg-tm-green-deep hover:bg-tm-green-deep-hover focus-visible:outline-tm-green-deep'
@@ -200,7 +201,7 @@ function HomeCta({
   return (
     <Link
       href={href}
-      className={`tm-gloss group flex items-center gap-4 rounded-2xl p-5 text-left text-white focus-visible:outline-2 focus-visible:outline-offset-2 sm:gap-5 sm:p-6 ${surface}`}
+      className={`tm-gloss tm-cta group flex items-center gap-4 rounded-2xl p-5 text-left text-white focus-visible:outline-2 focus-visible:outline-offset-2 sm:gap-5 sm:p-6 ${surface}`}
     >
       <span className="tm-glass-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white">
         {icon}

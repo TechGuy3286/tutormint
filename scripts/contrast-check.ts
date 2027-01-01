@@ -28,6 +28,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { BRAND, BRAND_TOKENS, NEUTRAL } from '../lib/brand'
 import { LEDGER_DUE_RED, LEDGER_MUTED, LEDGER_THEME } from '../lib/ledgerTheme'
+import { PALETTE_TOKENS, THEME_LABEL, THEME_PALETTE, type ThemeId } from '../lib/seasonalThemesCore'
 
 const GLOBALS = 'app/globals.css'
 const ROOTS = ['app', 'components']
@@ -529,8 +530,21 @@ const PAIRS: Pair[] = [
       : []),
   ]),
 ]
-// The ledger pairs carry their hex (lib/ledgerTheme); look them up as-is.
+// PR-51: every seasonal theme palette (lib/seasonalThemesCore THEME_PALETTE —
+// the theme stylesheet is built from it): the button text on its fill and on
+// its hover fill, and the greeting strip's text on the strip. The strip icon
+// and the accent line are fills (never text).
+for (const [id, p] of Object.entries(THEME_PALETTE) as [ThemeId, (typeof THEME_PALETTE)[ThemeId]][]) {
+  const name = THEME_LABEL[id]
+  PAIRS.push(
+    { fg: `season:${p.ctaFg}`, bg: `season:${p.cta}`, where: `Seasonal theme ${name}: button text (PR-51)` },
+    { fg: `season:${p.hoverFg}`, bg: `season:${p.hover}`, where: `Seasonal theme ${name}: button text on hover (PR-51)` },
+    { fg: `season:${p.stripFg}`, bg: `season:${p.stripBg}`, where: `Seasonal theme ${name}: greeting strip text (PR-51)` },
+  )
+}
+// The ledger and seasonal pairs carry their hex; look them up as-is.
 for (const p of PAIRS) for (const k of [p.fg, p.bg]) if (k.startsWith('ledger:')) C[k] = k.slice('ledger:'.length)
+for (const p of PAIRS) for (const k of [p.fg, p.bg]) if (k.startsWith('season:')) C[k] = k.slice('season:'.length)
 
 // ----------------------------------------------------------------- run ------
 
@@ -587,6 +601,24 @@ if (tokens.get('--color-tm-red') !== LEDGER_DUE_RED.toUpperCase()) {
   ledgerDrift++
 }
 console.log(`  Partners' ledger theme: ${Object.keys(LEDGER_THEME).length} tones, ${ledgerDrift} mismatched with the tile tokens`)
+
+// PR-51: every seasonal palette hex is an app/globals.css token's value.
+let seasonDrift = 0
+const seasonHex = new Set<string>()
+for (const p of Object.values(THEME_PALETTE)) for (const v of [p.cta, p.hover, p.accent, p.stripBg, p.icon]) if (v) seasonHex.add(v.toUpperCase())
+for (const hex of seasonHex) {
+  if (hex === '#FFFFFF') continue // white is not a theme token (as in lib/brand)
+  const token = PALETTE_TOKENS[hex]
+  const css = token ? tokens.get(token) : undefined
+  if (!token) {
+    fail(`lib/seasonalThemesCore colour ${hex} has no token in PALETTE_TOKENS`)
+    seasonDrift++
+  } else if (css !== hex) {
+    fail(`lib/seasonalThemesCore ${hex} is ${token}, which ${GLOBALS} sets to ${css ?? 'nothing'}`)
+    seasonDrift++
+  }
+}
+console.log(`  Seasonal themes: ${seasonHex.size} colours, ${seasonDrift} mismatched with their tokens`)
 
 // 2. contrast ---------------------------------------------------------------
 console.log('\n2. WCAG AA contrast')

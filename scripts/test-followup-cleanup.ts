@@ -206,10 +206,12 @@ test('Wrong number is logged and suggests Not interested · Wrong number (staff 
   assert.equal(s.lastAttempt?.outcome, 'wrong_number')
   const route = read('app/api/admin/people/follow-up/route.ts')
   assert.match(route, /suggestNotInterested: b\.outcome === 'wrong_number'/)
-  const btn = read('components/admin/PipeContactButtons.tsx')
+  // PR-51: every Call goes through the shared pop-up (MemberCallButton).
+  assert.match(read('components/admin/PipeContactButtons.tsx'), /<MemberCallButton/)
+  const btn = read('components/admin/MemberCallButton.tsx')
   assert.match(btn, /title: 'Mark as Not interested\?'/)
   assert.match(btn, /body: JSON\.stringify\(\{ memberId, reason: 'wrong_number' \}\)/)
-  assert.match(btn, /'Yes, talked'[\s\S]*'No answer'[\s\S]*'Wrong number'/)
+  assert.match(read('lib/callRemarksCore.ts'), /'Yes, talked'[\s\S]*'No answer'[\s\S]*'Wrong number'/)
   // "Call done" is gone everywhere.
   for (const f of ['components/admin/PipelineActions.tsx', 'components/admin/PipeContactButtons.tsx', 'components/admin/OverviewCardGrid.tsx']) assert.ok(!read(f).includes('Call done'), f)
   assert.match(read('supabase/migrations/231_call_outcome_wrong_number.sql'), /'wrong_number'/)

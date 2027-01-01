@@ -1,5 +1,5 @@
 'use client'
-import { AlertTriangle, Ban, ChevronDown, CreditCard, MessageCircle, MessageSquare, Pencil, Phone, PhoneCall, RotateCcw, ShieldX } from 'lucide-react'
+import { AlertTriangle, Ban, ChevronDown, CreditCard, MessageCircle, MessageSquare, Pencil, PhoneCall, RotateCcw, ShieldX } from 'lucide-react'
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/Toast'
 import { useAdminReadOnly } from '@/components/admin/ReadOnly'
 import AdminWhatsAppLink from '@/components/admin/AdminWhatsAppLink'
 import PipeContactButtons, { type PipeContactLinks } from '@/components/admin/PipeContactButtons'
+import MemberCallButton from '@/components/admin/MemberCallButton'
 import type { FollowStage, FollowState } from '@/lib/tutorPipelineCore'
 import { USING_MOBILE_TAG } from '@/lib/staffContactCore'
 
@@ -46,6 +47,7 @@ export default function MemberActions({
   whatsappMsisdn = null,
   whatsappUsingMobile = false,
   callMsisdn = null,
+  canLogCall = false,
   editTutorHref = null,
   secondRole = null,
   pipeContact = null,
@@ -78,6 +80,9 @@ export default function MemberActions({
   whatsappUsingMobile?: boolean
   /** 92… for tel:; null when there is no number. */
   callMsisdn?: string | null
+  /** PR-51: this viewer may log a call's outcome for this member (the
+   *  follow-up lists' access for the member's role). */
+  canLogCall?: boolean
   /** The admin tutor record (profile address and edits). */
   editTutorHref?: string | null
   /** "Create parent account" / "Create tutor account" (SecondRoleCard). */
@@ -379,12 +384,9 @@ export default function MemberActions({
                         WhatsApp
                       </AdminWhatsAppLink>
                     )}
-                    {callMsisdn && (
-                      <a href={`tel:+${callMsisdn}`} className={`${BTN} border border-gray-200 text-slate-700 hover:border-tm-navy`}>
-                        <Phone aria-hidden size={14} />
-                        Call
-                      </a>
-                    )}
+                    {/* PR-51: the outcome pop-up for every member; on a computer
+                        the number + Copy, never a tel: link. */}
+                    {callMsisdn && <MemberCallButton memberId={userId} telHref={`tel:+${callMsisdn}`} btnClass={BTN} log={!!canLogCall} size={14} />}
                   </>
                 )}
                 {!whatsappMsisdn && !callMsisdn && <span className="self-center text-[11px] text-gray-500">No mobile number on file.</span>}

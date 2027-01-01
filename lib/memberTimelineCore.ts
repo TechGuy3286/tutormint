@@ -85,6 +85,15 @@ export type AuditRow = {
   at: string
   /** The staff member's name (never an email); null for the system. */
   actorName: string | null
+  /** PR-51: a call's optional remarks, read from the call's own row (never
+   *  from the audit line, which only says THAT there are remarks). */
+  remarks?: string | null
+}
+
+/** PR-51: "Followed up by call — “Will pay tomorrow”". */
+export function withRemarks(text: string, remarks: string | null | undefined): string {
+  const r = (remarks ?? '').replace(/\s+/g, ' ').trim()
+  return r ? `${text} — “${r}”` : text
 }
 export type SessionRow = { id: string; startedAt: string; activeMs: number; pageCount: number }
 
@@ -144,6 +153,8 @@ export function auditSentence(action: string, detail: Record<string, unknown> | 
     case 'member.follow_up':
       // PR-37: a matching tuition sent from the admin tuition page.
       if (detail?.source === 'tuition_match') return matchingTuitionSentence(detail.ref)
+      // PR-51: a call that reached them says so.
+      if (detail?.channel === 'call') return 'Followed up by call'
       return 'Followed up'
     case 'document.rotate':
       return 'Turned a document image'
@@ -348,7 +359,7 @@ export function buildTimeline(
     })
   }
   for (const a of src.audits) {
-    const text = auditSentence(a.action, a.detail, a.actorName)
+    const text = withRemarks(auditSentence(a.action, a.detail, a.actorName), a.remarks)
     // "Aqsa sent a WhatsApp from My sign-ups" already names who did it.
     const named = actorFirstSentence(a.action, a.actorName) != null
     flat.push({

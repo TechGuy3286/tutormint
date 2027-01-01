@@ -2,30 +2,37 @@
 
 // PR-41 Part A (owner, 28 Dec 2026): decides, in the browser and only after the
 // page has loaded and gone idle, whether the holiday snowfall starts. Renders
-// nothing, so the server HTML (and every cached page) is unchanged. Outside
-// the season, on a screen that never snows, for prefers-reduced-motion or
-// Save-Data it does nothing more — no request, no download. Otherwise it asks
-// /api/seasonal (the Owner's switch, CDN-cached) and only when that says yes
-// fetches the snow's own chunk (holidaySnowEngine). Follows client navigation:
-// leaving for a screen that never snows stops it.
+// nothing, so the server HTML (and every cached page) is unchanged. On a screen
+// that never snows, for prefers-reduced-motion or Save-Data it does nothing
+// more — no download. Otherwise it fetches the effects' own chunk
+// (holidaySnowEngine). Follows client navigation: leaving for an excluded
+// screen stops it.
 //
-// PR-50: the New Year fireworks ride the same gate, request and chunk (one
-// layer, one animation loop). Their dates sit inside the snow season and every
-// screen without snow is without fireworks too (scripts/test-pr50.ts), so this
-// gate keeps the snow's browser check; the fireworks' own rules (end date,
-// extra screens) live in the lazy chunk, which is handed the path on every
-// navigation — nothing of the fireworks is in a page's first JavaScript.
+// PR-50: the New Year fireworks ride the same gate and chunk (one layer, one
+// animation loop); their own rules (end date, extra screens) live in the chunk.
+//
+// PR-51 (Seasonal themes): the gate now serves every theme. What is on comes
+// from the theme stylesheet already applied to the page (/api/seasonal/theme,
+// in the root <head>): `--tm-fx` lists the active theme's effects (snow,
+// fireworks, sparkle, bunting) — no theme, or none → no request, no download.
+// It also keeps <html data-tm-season-off> right on client navigation (the head
+// script sets it on a full load), before paint. The Owner's preview
+// (<html data-tm-preview>, set from the preview cookie) asks an Owner-only
+// route once; anyone else's cookie is cleared and the preview ends. The
+// preview's bar and greeting come in their own lazy chunk.
 
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { usePathname } from 'next/navigation'
-import { snowMayRun } from '@/lib/holidaySnowCore'
+import { PREVIEW_ATTR, PREVIEW_COOKIE, SEASON_OFF_ATTR, seasonExcludedPath } from '@/lib/seasonScreensCore'
 
-type Answer = { snow: boolean; fireworks: boolean }
+type Answer = { snow: boolean; fireworks: boolean; sparkle: boolean; bunting: boolean }
 type Handle = { stop: () => void; set: (m: Answer & { pathname: string }) => void }
 let handle: Handle | null = null
 let starting = false
-let allowed: Promise<Answer> | null = null
 let answer: Answer | null = null
+let previewAsked = false
+
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 function whenIdle(fn: () => void): () => void {
   let cancelled = false
@@ -47,17 +54,72 @@ function whenIdle(fn: () => void): () => void {
   }
 }
 
+/** The effects the stylesheet names for this page ('none' / nothing → null). */
+function fxOf(list: string): Answer | null {
+  const v = list.trim().split(/\s+/)
+  const a = { snow: v.includes('snow'), fireworks: v.includes('fireworks'), sparkle: v.includes('sparkle'), bunting: v.includes('bunting') }
+  return a.snow || a.fireworks || a.sparkle || a.bunting ? a : null
+}
+
+/** prefers-reduced-motion or Save-Data: no effects at all. */
+function quiet(): boolean {
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean } }
+  return (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || !!nav.connection?.saveData
+}
+
+function start(yes: Answer) {
+  answer = yes
+  if (handle || starting) return
+  starting = true
+  void import('./holidaySnowEngine')
+    .then(({ startSeasonal }) => {
+      // The visitor may have moved on while the chunk loaded.
+      if (!handle && !seasonExcludedPath(location.pathname)) handle = startSeasonal({ ...yes, pathname: location.pathname })
+    })
+    .catch(() => {})
+    .finally(() => {
+      starting = false
+    })
+}
+
 export default function HolidaySnowGate() {
   const pathname = usePathname()
+  // Before paint on every navigation: no theme on an excluded screen.
+  useIsoLayoutEffect(() => {
+    const root = document.documentElement
+    root.toggleAttribute(SEASON_OFF_ATTR, seasonExcludedPath(pathname))
+    // Leaving the site's pages (e.g. for /admin): no theme there either.
+    return () => root.setAttribute(SEASON_OFF_ATTR, '')
+  }, [pathname])
+
+  // The Owner's preview: its bar, greeting and effects (Owner-only route), once.
   useEffect(() => {
-    const nav = navigator as Navigator & { connection?: { saveData?: boolean } }
-    const may = snowMayRun({
-      pathname,
-      nowMs: Date.now(),
-      reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
-      saveData: !!nav.connection?.saveData,
+    const root = document.documentElement
+    if (previewAsked || !root.hasAttribute(PREVIEW_ATTR)) return
+    return whenIdle(() => {
+      if (previewAsked) return
+      previewAsked = true
+      void fetch('/api/admin/settings/seasonal-themes/preview', { credentials: 'same-origin' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then(async (p: { fx?: string[]; css?: string; label?: string } | null) => {
+          if (!p) {
+            // Not the Owner (or an old cookie): no preview, ever.
+            document.cookie = `${PREVIEW_COOKIE}=; path=/; max-age=0`
+            root.removeAttribute(PREVIEW_ATTR)
+            return
+          }
+          ;(await import('./seasonalPreview')).showPreview(p)
+          const yes = fxOf((p.fx ?? []).join(' '))
+          if (yes && !quiet() && !seasonExcludedPath(location.pathname)) start(yes)
+        })
+        .catch(() => {})
     })
-    if (!may) {
+  }, [])
+
+  // The live theme's effects, as the stylesheet names them.
+  useEffect(() => {
+    const root = document.documentElement
+    if (quiet() || seasonExcludedPath(pathname)) {
       handle?.stop()
       handle = null
       return
@@ -66,27 +128,11 @@ export default function HolidaySnowGate() {
       handle.set({ ...answer, pathname: location.pathname })
       return
     }
-    if (handle || starting) return
+    if (handle || starting || root.hasAttribute(PREVIEW_ATTR)) return
     return whenIdle(() => {
-      if (handle || starting) return
-      starting = true
-      allowed ??= fetch('/api/seasonal')
-        .then((r) => (r.ok ? r.json() : {}))
-        .then((j: { snow?: boolean; fireworks?: boolean }) => ({ snow: j.snow === true, fireworks: j.fireworks === true }))
-        .catch(() => ({ snow: false, fireworks: false }))
-      void allowed
-        .then(async (yes) => {
-          answer = yes
-          if ((!yes.snow && !yes.fireworks) || handle) return
-          const { startSeasonal } = await import('./holidaySnowEngine')
-          // The visitor may have moved on while the chunk loaded.
-          if (!handle && snowMayRun({ pathname: location.pathname, nowMs: Date.now(), reducedMotion: false, saveData: false }))
-            handle = startSeasonal({ ...yes, pathname: location.pathname })
-        })
-        .catch(() => {})
-        .finally(() => {
-          starting = false
-        })
+      if (root.hasAttribute(PREVIEW_ATTR)) return
+      const yes = fxOf(getComputedStyle(root).getPropertyValue('--tm-fx'))
+      if (yes) start(yes)
     })
   }, [pathname])
   return null

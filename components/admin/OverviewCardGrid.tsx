@@ -5,7 +5,7 @@ import Link from 'next/link'
 import DeletedUserName from '@/components/admin/DeletedUserName'
 import { DELETED_ROW_CLASS } from '@/lib/deletedUserCore'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ExternalLink, FileCheck2, MessageCircle, Phone, Search } from 'lucide-react'
+import { ExternalLink, FileCheck2, MessageCircle, Search } from 'lucide-react'
 
 import AdminAvatar from '@/components/admin/AdminAvatar'
 import BadgeRow from '@/components/badges/BadgeRow'
@@ -13,6 +13,7 @@ import { dupLine, dupStrong, type DupReason } from '@/lib/peopleDirectoryCore'
 import DuplicateActions from '@/components/admin/DuplicateActions'
 import { formatDate } from '@/lib/datetime'
 import type { BadgeName } from '@/lib/planBadges'
+import MemberCallButton from '@/components/admin/MemberCallButton'
 import FollowUpActions, { MarkFollowedUp } from '@/components/admin/FollowUpActions'
 import type { FollowUpSource } from '@/lib/followUpCore'
 import ProfileShareButtons from '@/components/admin/ProfileShareButtons'
@@ -587,11 +588,9 @@ function MemberBody({
             <MessageCircle aria-hidden size={13} /> WhatsApp
           </AdminWhatsAppLink>
         )}
-        {!fu && m.msisdn && (
-          <a href={`tel:+${m.msisdn}`} className={`${BTN} border border-gray-200 text-slate-700 hover:border-tm-navy`}>
-            <Phone aria-hidden size={13} /> Call
-          </a>
-        )}
+        {/* PR-51: the shared Call — the outcome pop-up (Remarks), and on a
+            computer the number + Copy instead of a tel: link. */}
+        {!fu && m.msisdn && it.memberId && <MemberCallButton memberId={it.memberId} telHref={`tel:+${m.msisdn}`} btnClass={BTN} />}
         {!fu && !m.msisdn && it.memberId && it.emailFollow?.email && (
           <FollowUpEmailButton memberId={it.memberId} emailedAt={it.emailFollow.email.emailedAt} nextAt={it.emailFollow.email.nextAt} btnClass={BTN} />
         )}

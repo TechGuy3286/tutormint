@@ -59,7 +59,8 @@ test('end date: on until 2 Jan 2027 23:59:59 PKT, off from 3 Jan 00:00 PKT and f
   // The snow keeps its own yearly window.
   assert.equal(isSnowSeason(pkt(2027, 12, 20)), true)
   // The public answer and the engine both check the end date.
-  assert.match(read('app/api/seasonal/route.ts'), /isFireworksTime\(now\) \? loadFireworksOn\(\) : false/)
+  // PR-51: the theme rule decides (the Winter theme's fireworks pass the end date).
+  assert.match(read('lib/seasonalThemesCore.ts'), /e === 'fireworks' && winter\.fireworksOn && isFireworksTime\(nowMs\)/)
   assert.match(code('components/snow/holidaySnowEngine.ts'), /if \(!isFireworksTime\(Date\.now\(\)\)\) return/)
 })
 
@@ -97,13 +98,14 @@ test('reduced motion and Save-Data: nothing runs', () => {
   // The gate's browser check is the snow's; the fireworks' own rules run in the
   // lazy engine on every path it is handed.
   assert.match(code('components/snow/holidaySnowEngine.ts'), /fireworksMayRun\(\{ pathname: input\.pathname/)
-  const on = { snow: true, fireworks: true }
+  const x = { sparkle: false, bunting: false }
+  const on = { snow: true, fireworks: true, ...x }
   const now = pkt(2027, 1, 1, 12)
   assert.deepEqual(seasonalModes({ ...on, pathname: '/' }, now), on)
-  assert.deepEqual(seasonalModes({ ...on, pathname: '/account/documents' }, now), { snow: true, fireworks: false }, 'snow stays, fireworks skip the page')
-  assert.deepEqual(seasonalModes({ ...on, pathname: '/' }, pkt(2027, 1, 3)), { snow: true, fireworks: false }, 'past the end date')
-  assert.deepEqual(seasonalModes({ snow: true, fireworks: false, pathname: '/' }, now), { snow: true, fireworks: false }, 'Owner switch off')
-  assert.deepEqual(seasonalModes({ snow: false, fireworks: true, pathname: '/browse/tuitions' }, now), { snow: false, fireworks: true })
+  assert.deepEqual(seasonalModes({ ...on, pathname: '/account/documents' }, now), { snow: true, fireworks: false, ...x }, 'snow stays, fireworks skip the page')
+  assert.deepEqual(seasonalModes({ ...on, pathname: '/' }, pkt(2027, 1, 3)), { snow: true, fireworks: false, ...x }, 'past the end date')
+  assert.deepEqual(seasonalModes({ snow: true, fireworks: false, ...x, pathname: '/' }, now), { snow: true, fireworks: false, ...x }, 'Owner switch off')
+  assert.deepEqual(seasonalModes({ snow: false, fireworks: true, ...x, pathname: '/browse/tuitions' }, now), { snow: false, fireworks: true, ...x })
 })
 
 test('the gate may use the snow check: fireworks time sits inside the snow season, their screens inside the snow’s', () => {
@@ -129,8 +131,9 @@ test('switch off = nothing loads: Owner only, default On in code, audited, no ro
   const page = read('app/admin/settings/tuitions/page.tsx')
   assert.match(page, /await requireOwnerOnly\(\)/)
   assert.match(page, /loadFireworksOn\(\)/)
-  const form = read('app/admin/settings/tuitions/HolidaySnowForm.tsx')
-  assert.match(form, />Seasonal</)
+  // PR-51: the section is "Seasonal themes"; the two switches sit in the Winter card.
+  const form = read('app/admin/settings/tuitions/SeasonalThemesForm.tsx')
+  assert.match(form, /Seasonal themes/)
   assert.match(form, /label="Holiday snowfall"/)
   assert.match(form, /label="Holiday fireworks"/)
   assert.match(form, /\/api\/admin\/settings\/holiday-fireworks/)
@@ -140,16 +143,17 @@ test('switch off = nothing loads: Owner only, default On in code, audited, no ro
   assert.ok(!/\bbegin\b|\bcommit\b/i.test(mig.replace(/--.*$/gm, '')))
   // Off → the public answer is no; both off → the gate never imports the chunk.
   const api = read('app/api/seasonal/route.ts')
-  assert.match(api, /NextResponse\.json\(\{ snow, fireworks \}/)
+  assert.match(api, /loadSeasonNow\(/)
+  assert.match(read('lib/seasonalThemesSetting.ts'), /active === 'winter' \? await Promise\.all\(\[loadSnowfallOn\(\), loadFireworksOn\(\)\]\)/)
   assert.match(api, /CACHE_PUBLIC_SWITCH/)
   assert.ok(!/export const revalidate/.test(api))
   const gate = code('components/snow/HolidaySnowGate.tsx')
-  assert.match(gate, /j\.fireworks === true/, 'only an explicit yes turns them on')
-  const importAt = gate.indexOf("await import('./holidaySnowEngine')")
-  assert.ok(importAt > 0)
-  assert.ok(gate.indexOf('if ((!yes.snow && !yes.fireworks) || handle) return') < importAt, 'both switches off → no import')
-  assert.ok(gate.indexOf("fetch('/api/seasonal')") > gate.indexOf('if (!may)'), 'the browser rules come before any request')
-  assert.match(code('components/snow/holidaySnowEngine.ts'), /if \(raf \|\| doc\.hidden \|\| \(!modes\.snow && !modes\.fireworks\)\) return/, 'nothing to show → no loop')
+  // PR-51: the stylesheet's --tm-fx names the effects; nothing named → no import.
+  assert.match(gate, /v\.includes\('fireworks'\)/, 'only a named effect turns them on')
+  assert.match(gate, /\? a : null/)
+  assert.match(gate, /if \(yes\) start\(yes\)/, 'no effects → no import')
+  assert.ok(gate.indexOf('quiet() || seasonExcludedPath(pathname)') < gate.indexOf("--tm-fx"), 'the browser rules come first')
+  assert.match(code('components/snow/holidaySnowEngine.ts'), /if \(raf \|\| doc\.hidden \|\| !animated\(\)\) return/, 'nothing to show → no loop')
 })
 
 test('lazy: the same gate, request and chunk as the snow; nothing in the server HTML', () => {
@@ -158,7 +162,8 @@ test('lazy: the same gate, request and chunk as the snow; nothing in the server 
   assert.ok(!/holidayFireworksSetting|holidaySnowEngine/.test(read('components/SiteChrome.tsx')))
   assert.match(gate, /requestIdleCallback/)
   assert.match(gate, /document\.readyState === 'complete'/)
-  assert.equal((gate.match(/fetch\(/g) ?? []).length, 1, 'one request for both')
+  assert.ok(!/fetch\('\/api\/seasonal'\)/.test(gate), 'PR-51: no request — the theme stylesheet carries the answer')
+  assert.equal((gate.match(/fetch\(/g) ?? []).length, 1, 'only the Owner preview asks')
   assert.equal(renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: router as never }, createElement(HolidaySnowGate))), '')
   // No change to first-load JavaScript: nothing of the fireworks is imported by
   // the gate (it is in the lazy chunk only); the core has no server code.
@@ -169,7 +174,7 @@ test('lazy: the same gate, request and chunk as the snow; nothing in the server 
 test('one layer, one loop; transform/opacity only; capped; under everything', () => {
   const engine = code('components/snow/holidaySnowEngine.ts')
   assert.equal((engine.match(/requestAnimationFrame\(tick\)/g) ?? []).length, 2, 'one loop (start + next frame)')
-  assert.equal((engine.match(/createElement\('div'\)/g) ?? []).length, 1, 'one layer')
+  assert.equal((engine.match(/createElement\('div'\)/g) ?? []).length, 2, 'one animated layer + the static PR-51 bunting')
   assert.match(engine, /frameMs = 1000 \/ SNOW_FPS/)
   assert.match(engine, /pointerEvents: 'none'/)
   assert.match(engine, /zIndex: String\(SNOW_Z_INDEX\)/)

@@ -5,13 +5,15 @@
 // else. Both default On. The light snowfall shows from 15 December to
 // 2 January (Pakistan time); the fireworks until 2 January 2027 23:59 only.
 // Both on public pages and member dashboards; Off means nothing loads at all.
+// PR-51: the two switches now sit in the Winter & New Year card of
+// "Seasonal themes" (SeasonalThemesForm); this section is no longer rendered.
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useToast } from '@/components/ui/Toast'
 import { adminFetch } from '@/components/admin/adminFetch'
 
-function SeasonalSwitch({
+export function SeasonalSwitch({
   label,
   help,
   route,

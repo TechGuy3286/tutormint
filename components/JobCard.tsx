@@ -424,7 +424,7 @@ function JobCardInner({
                 type="button"
                 onClick={underReview || block ? undefined : apply}
                 disabled={underReview || state !== 'idle' || !!block}
-                className="relative z-10 inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-tm-red px-4 text-xs font-bold text-white hover:bg-tm-red-hover disabled:bg-gray-200 disabled:text-slate-800"
+                className="tm-cta relative z-10 inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-tm-red px-4 text-xs font-bold text-white hover:bg-tm-red-hover disabled:bg-gray-200 disabled:text-slate-800"
               >
                 <Icon name="send" size={14} />
                 {applyLabel}
@@ -709,7 +709,7 @@ function JobCardInner({
                           icon: <Icon name="send" size={14} />,
                           // Grey when disabled, with DARK text and icon (slate-800 on
                           // gray-200, WCAG AA) so "Applied" reads in daylight on a phone.
-                          className: 'bg-tm-red text-white hover:bg-tm-red-hover disabled:bg-gray-200 disabled:text-slate-800',
+                          className: 'tm-cta bg-tm-red text-white hover:bg-tm-red-hover disabled:bg-gray-200 disabled:text-slate-800',
                           solidDisabled: true,
                           // Under review pauses applications — the button says so
                           // and does nothing (the server refuses regardless).

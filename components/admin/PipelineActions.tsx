@@ -13,6 +13,7 @@ import { adminFetch } from '@/components/admin/adminFetch'
 import NotInterestedButton from '@/components/admin/NotInterestedButton'
 import PaidWelcomeActions from '@/components/admin/PaidWelcomeActions'
 import PipeContactButtons, { type PipeContactLinks } from '@/components/admin/PipeContactButtons'
+import MemberCallButton from '@/components/admin/MemberCallButton'
 import FollowUpEmailButton from '@/components/admin/FollowUpEmailButton'
 import { NO_CONTACT_LINE, USING_MOBILE_TAG } from '@/lib/staffContactCore'
 import { useAdminReadOnly, useDocDecider } from '@/components/admin/ReadOnly'
@@ -283,6 +284,13 @@ export default function PipelineCardBody({
               showWhatsApp={due}
               showVoice={due}
             />
+          </div>
+        )}
+        {/* PR-51: every other tutor with a number (paid, waiting, Not
+            interested) gets Call with the same outcome pop-up. */}
+        {!readOnly && !contact && !!links.telHref && (
+          <div className="flex flex-wrap gap-2 pt-0.5" data-pipe-call-only="">
+            <MemberCallButton memberId={memberId} telHref={links.telHref} btnClass={BTN} />
           </div>
         )}
         {contact && follow && links.usingMobile && (

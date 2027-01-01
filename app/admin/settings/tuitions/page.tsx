@@ -4,7 +4,10 @@ import { PAUSE_AFTER_MAX_DAYS, PAUSE_AFTER_MIN_DAYS } from '@/lib/tuitionStatus'
 import TuitionPauseForm from './TuitionPauseForm'
 import { loadSnowfallOn } from '@/lib/holidaySnowSetting'
 import { loadFireworksOn } from '@/lib/holidayFireworksSetting'
-import HolidaySnowForm from './HolidaySnowForm'
+import SeasonalThemesForm from './SeasonalThemesForm'
+import { loadThemeSettings } from '@/lib/seasonalThemesSetting'
+import { activeTheme } from '@/lib/seasonalThemesCore'
+import { requestNowMs } from '@/lib/insightsCore'
 
 // Admin → Settings → Tuition postings (PR-31 Part A). STRICTLY the single
 // Owner: every other role, the Project Managers included, never sees the menu
@@ -15,7 +18,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function TuitionSettingsPage() {
   await requireOwnerOnly()
-  const [days, snow, fireworks] = await Promise.all([loadPauseAfterDays(), loadSnowfallOn(), loadFireworksOn()])
+  const [days, snow, fireworks, themes] = await Promise.all([loadPauseAfterDays(), loadSnowfallOn(), loadFireworksOn(), loadThemeSettings()])
   return (
     <div className="mx-auto max-w-xl space-y-5" data-tuition-settings="">
       <header className="space-y-1">
@@ -26,8 +29,10 @@ export default async function TuitionSettingsPage() {
         </p>
       </header>
       <TuitionPauseForm initial={days} min={PAUSE_AFTER_MIN_DAYS} max={PAUSE_AFTER_MAX_DAYS} />
-      {/* PR-41 Part A: Seasonal — the holiday snowfall switch (Owner only); PR-50 adds the fireworks switch beside it. */}
-      <HolidaySnowForm initial={snow} fireworks={fireworks} />
+      {/* PR-51: Seasonal themes (Owner only) — six themes with dates, greeting
+          strip, effects and Preview; Winter keeps the PR-41 snowfall and PR-50
+          fireworks switches. */}
+      <SeasonalThemesForm settings={themes} active={activeTheme(themes, requestNowMs())} snow={snow} fireworks={fireworks} />
     </div>
   )
 }

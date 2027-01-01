@@ -60,6 +60,16 @@ export default async function SiteChrome({ children }: { children: React.ReactNo
         type="application/ld+json"
         dangerouslySetInnerHTML={jsonLdScript(siteGraphJsonLd(company, support.whatsapp))}
       />
+      {/* PR-51: the seasonal greeting strip — hidden unless the theme
+          stylesheet shows it (text and icon come from there, so it is in place
+          at first paint with no shift). × closes it for the day (the head
+          script's listener — it works before any JavaScript bundle). */}
+      <div className="tm-season-strip" role="note" data-tm-strip="">
+        <span className="tm-season-strip-text" />
+        <button type="button" className="tm-season-strip-close" data-tm-strip-close="" aria-label="Close the greeting for today">
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
       <SessionBanner />
       <Navbar />
       <GuestVisitBeacon />
@@ -69,8 +79,10 @@ export default async function SiteChrome({ children }: { children: React.ReactNo
       <main className="flex-1">{children}</main>
       <Footer />
       <MemberDock supportHref={supportHref} />
-      {/* PR-41: the holiday snowfall (15 Dec – 2 Jan PKT, Owner switch). Renders
-          nothing; decides in the browser after load and fetches its own chunk. */}
+      {/* PR-41 / PR-50 / PR-51: the seasonal effects (snow, fireworks, Eid
+          sparkle, Independence Day bunting) and the Owner's theme preview.
+          Renders nothing; decides in the browser after load and fetches its
+          own chunk. */}
       <HolidaySnowGate />
     </HeaderSessionProvider>
   )

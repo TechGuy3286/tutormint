@@ -77,7 +77,7 @@ export default async function ParentJobsPage() {
           {verified && (
             <Link
               href="/parent/dashboard/post-job"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-tm-red px-4 text-xs font-bold text-white transition-colors hover:bg-tm-red-hover"
+              className="tm-cta inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-tm-red px-4 text-xs font-bold text-white transition-colors hover:bg-tm-red-hover"
             >
               <Plus aria-hidden size={14} />
               Post a tuition

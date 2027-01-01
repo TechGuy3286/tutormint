@@ -19,6 +19,14 @@
 // so none of them is in a page's first JavaScript. Moving to a screen without
 // fireworks switches them off in place; with nothing to show, the loop stops.
 // Past the fireworks' end date no new burst starts.
+//
+// PR-51 (Seasonal themes): two more effects, each its own switch on its theme.
+// Eid's soft gold SPARKLE — the snow's density, drifting slowly and twinkling,
+// in this same layer and loop (transform / opacity only). Independence Day's
+// flag BUNTING — a static strip of small green and white pennants along the
+// top edge, drawn once (no animation, no loop), pointer-events none, above the
+// sticky header so it shows. The gate passes which effects the active theme
+// (or the Owner's preview) has.
 
 import { SNOW_FLAKES, SNOW_FPS, SNOW_Z_INDEX, flakeX, makeFlake, stepFlake, type Flake } from '@/lib/holidaySnowCore'
 import {
@@ -32,10 +40,11 @@ import {
   sparkPos,
   type Spark,
 } from '@/lib/holidayFireworksCore'
+import { BUNTING_FLAG_W, BUNTING_H, BUNTING_Z_INDEX, SPARKLES, SPARKLE_COLOURS, buntingDataUri, sparkleOpacity } from '@/lib/seasonalEffectsCore'
 
-export type SeasonalModes = { snow: boolean; fireworks: boolean }
+export type SeasonalModes = { snow: boolean; fireworks: boolean; sparkle: boolean; bunting: boolean }
 /** The Owner's switches as /api/seasonal answered, and the current path. */
-export type SeasonalInput = SeasonalModes & { pathname: string }
+export type SeasonalInput = { snow: boolean; fireworks: boolean; sparkle?: boolean; bunting?: boolean; pathname: string }
 export type SnowHandle = { stop: () => void; set: (input: SeasonalInput) => void }
 
 /** What this screen shows: the snow as switched; the fireworks as switched,
@@ -44,6 +53,8 @@ export function seasonalModes(input: SeasonalInput, nowMs: number): SeasonalMode
   return {
     snow: input.snow,
     fireworks: input.fireworks && fireworksMayRun({ pathname: input.pathname, nowMs, reducedMotion: false, saveData: false }),
+    sparkle: !!input.sparkle,
+    bunting: !!input.bunting,
   }
 }
 
@@ -154,10 +165,73 @@ export function startSeasonal(input: SeasonalInput, doc: Document = document): S
     if (!alive) hideSparks()
   }
 
+  // ---- sparkle (PR-51, Eid): gold points at the snow's density ----
+  let glints: Flake[] = []
+  let glintEls: HTMLSpanElement[] = []
+  const makeGlints = () => {
+    if (glintEls.length) return
+    glints = Array.from({ length: SPARKLES }, () => makeFlake(rand, w, h))
+    glintEls = glints.map((g, i) => {
+      const el = doc.createElement('span')
+      const colour = SPARKLE_COLOURS[i % SPARKLE_COLOURS.length]
+      Object.assign(el.style, {
+        position: 'absolute',
+        left: '0',
+        top: '0',
+        width: `${Math.max(2, g.size - 1)}px`,
+        height: `${Math.max(2, g.size - 1)}px`,
+        borderRadius: '50%',
+        background: colour,
+        boxShadow: `0 0 4px 1px ${colour}`,
+        opacity: '0',
+        willChange: 'transform, opacity',
+      } as Partial<CSSStyleDeclaration>)
+      layer.appendChild(el)
+      return el
+    })
+  }
+  const drawGlints = () => {
+    if (!modes.sparkle) return
+    for (let i = 0; i < glints.length; i++) {
+      const g = glints[i]
+      glintEls[i].style.transform = `translate3d(${flakeX(g, t).toFixed(1)}px, ${g.y.toFixed(1)}px, 0)`
+      glintEls[i].style.opacity = sparkleOpacity(g.opacity, t, g.phase).toFixed(3)
+    }
+  }
+
+  // ---- bunting (PR-51, Independence Day): static, drawn once ----
+  let bunting: HTMLElement | null = null
+  const showBunting = (on: boolean) => {
+    if (on && !bunting) {
+      bunting = doc.createElement('div')
+      bunting.setAttribute('aria-hidden', 'true')
+      bunting.setAttribute('data-holiday-bunting', '')
+      Object.assign(bunting.style, {
+        position: 'fixed',
+        left: '0',
+        right: '0',
+        top: '0',
+        height: `${BUNTING_H}px`,
+        pointerEvents: 'none',
+        zIndex: String(BUNTING_Z_INDEX),
+        backgroundImage: buntingDataUri(),
+        backgroundRepeat: 'repeat-x',
+        backgroundSize: `${BUNTING_FLAG_W * 2}px ${BUNTING_H}px`,
+      } as Partial<CSSStyleDeclaration>)
+      doc.body.appendChild(bunting)
+    } else if (!on && bunting) {
+      bunting.remove()
+      bunting = null
+    }
+  }
+
   const applyModes = () => {
     for (const el of els) el.style.display = modes.snow ? '' : 'none'
     if (modes.fireworks) makeSparkPool()
     else hideSparks()
+    if (modes.sparkle) makeGlints()
+    for (const el of glintEls) el.style.display = modes.sparkle ? '' : 'none'
+    showBunting(modes.bunting)
   }
   applyModes()
   doc.body.appendChild(layer)
@@ -192,9 +266,15 @@ export function startSeasonal(input: SeasonalInput, doc: Document = document): S
     }
     draw()
     if (modes.fireworks) stepFireworks(dt)
+    if (modes.sparkle) {
+      for (let i = 0; i < glints.length; i++) glints[i] = stepFlake(glints[i], dt * 0.6, w, h, rand)
+      drawGlints()
+    }
   }
+  /** Anything that moves (the bunting is static — it needs no loop). */
+  const animated = () => modes.snow || modes.fireworks || modes.sparkle
   const run = () => {
-    if (raf || doc.hidden || (!modes.snow && !modes.fireworks)) return
+    if (raf || doc.hidden || !animated()) return
     last = 0
     raf = win.requestAnimationFrame(tick)
   }
@@ -206,7 +286,10 @@ export function startSeasonal(input: SeasonalInput, doc: Document = document): S
   const onResize = () => {
     const nw = win.innerWidth
     const nh = win.innerHeight
-    if (nw !== w) flakes = flakes.map((f) => ({ ...f, x: (f.x / w) * nw }))
+    if (nw !== w) {
+      flakes = flakes.map((f) => ({ ...f, x: (f.x / w) * nw }))
+      glints = glints.map((g) => ({ ...g, x: (g.x / w) * nw }))
+    }
     w = nw
     h = nh
   }
@@ -221,14 +304,16 @@ export function startSeasonal(input: SeasonalInput, doc: Document = document): S
       doc.removeEventListener('visibilitychange', onVisibility)
       win.removeEventListener('resize', onResize)
       layer.remove()
+      showBunting(false)
     },
     set: (input: SeasonalInput) => {
       const next = seasonalModes(input, Date.now())
-      if (next.snow === modes.snow && next.fireworks === modes.fireworks) return
+      if (next.snow === modes.snow && next.fireworks === modes.fireworks && next.sparkle === modes.sparkle && next.bunting === modes.bunting) return
       modes = next
       applyModes()
       draw()
-      if (!modes.snow && !modes.fireworks) pause()
+      drawGlints()
+      if (!animated()) pause()
       else run()
     },
   }
@@ -236,5 +321,5 @@ export function startSeasonal(input: SeasonalInput, doc: Document = document): S
 
 /** The PR-41 entry: snow only. */
 export function startSnow(doc: Document = document): SnowHandle {
-  return startSeasonal({ snow: true, fireworks: false, pathname: doc.location?.pathname ?? '/' }, doc)
+  return startSeasonal({ snow: true, fireworks: false, sparkle: false, bunting: false, pathname: doc.location?.pathname ?? '/' }, doc)
 }

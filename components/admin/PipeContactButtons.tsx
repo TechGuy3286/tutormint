@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
-import { Mic, MessageCircle, Phone } from 'lucide-react'
+import { Mic, MessageCircle } from 'lucide-react'
 
 import { adminFetch } from '@/components/admin/adminFetch'
-import { followUpLeaves, notInterestedLeaves, usePipelineMove, type Moved } from '@/components/admin/PipelineMoves'
-import { useConfirm } from '@/components/ui/ConfirmDialog'
+import { followUpLeaves, usePipelineMove, type Moved } from '@/components/admin/PipelineMoves'
+import MemberCallButton from '@/components/admin/MemberCallButton'
 import { useToast } from '@/components/ui/Toast'
 import { UNDO_MS } from '@/lib/tutorFollowUpTabsCore'
 import { KIND_LABEL, type FollowStage, type FollowState, type PipeKind } from '@/lib/tutorPipelineCore'
@@ -17,7 +17,9 @@ import { KIND_LABEL, type FollowStage, type FollowState, type PipeKind } from '@
 // either place is logged the same way and moves the card:
 //   WhatsApp    opens the stage's ready message; logged on tap.
 //   Voice note  opens the chat; back on the page, "Voice note sent?" logs it.
-//   Call        opens the dialler; back on the page, "Reached them?":
+//   Call        PR-51: the shared MemberCallButton — on a phone the dialler,
+//               on a computer the number + Copy (never tel:); then "Reached
+//               them?" with optional Remarks:
 //               Yes, talked  → the follow-up;
 //               No answer    → an attempt only (due again tomorrow);
 //               Wrong number → an attempt, then offers "Not interested · Wrong number".
@@ -39,7 +41,7 @@ export type PipeContactLinks = {
   email?: { emailedAt: string | null; nextAt: string | null } | null
 }
 
-type Ask = 'call' | 'voice' | null
+type Ask = 'voice' | null
 
 export default function PipeContactButtons({
   memberId,
@@ -63,7 +65,6 @@ export default function PipeContactButtons({
 }) {
   const router = useRouter()
   const toast = useToast()
-  const confirm = useConfirm()
   const move = usePipelineMove()
   const [busy, setBusy] = useState(false)
   const [ask, setAsk] = useState<Ask>(null)
@@ -110,44 +111,8 @@ export default function PipeContactButtons({
     toast.success(line, { label: 'Undo', onClick: () => void undo(id), ms: UNDO_MS })
   }
 
-  const attempt = async (outcome: 'no_answer' | 'wrong_number') => {
-    if (busy) return
-    setBusy(true)
-    move.begin(memberId, false)
-    const { ok, data } = await post<{ suggestNotInterested?: boolean; moved?: Moved }>({ action: 'attempt', memberId, outcome })
-    setBusy(false)
-    if (!ok) {
-      move.fail(memberId)
-      return void toast.error(data?.error ?? 'That did not save. Please try again.')
-    }
-    move.done(memberId, data?.moved)
-    router.refresh()
-    if (outcome === 'no_answer') return void toast.success('No answer logged. They stay in Not followed up, due again tomorrow.')
-    toast.success('Wrong number logged.')
-    const yes = await confirm({
-      title: 'Mark as Not interested?',
-      body: 'Reason: Wrong number. They leave the follow-up lists; you can undo it from the card menu.',
-      confirmLabel: 'Mark Not interested',
-      cancelLabel: 'Not now',
-    })
-    if (!yes) return
-    move.begin(memberId, notInterestedLeaves(move.view))
-    const r = await adminFetch<{ error?: string; moved?: Moved }>('/api/admin/follow-ups/not-interested', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ memberId, reason: 'wrong_number' }),
-    })
-    if (!r.ok) {
-      move.fail(memberId)
-      return void toast.error(r.data?.error ?? 'That did not save. Please try again.')
-    }
-    move.done(memberId, r.data?.moved)
-    toast.success('Marked Not interested · Wrong number.')
-    router.refresh()
-  }
-
-  // Ask once the dialler / chat has had a moment to open — on a phone the page
-  // is hidden meanwhile, and the question is waiting when staff come back.
+  // Ask once the chat has had a moment to open — on a phone the page is
+  // hidden meanwhile, and the question is waiting when staff come back.
   const askSoon = (what: Exclude<Ask, null>) => {
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => setAsk(what), 700)
@@ -183,27 +148,15 @@ export default function PipeContactButtons({
           <Mic aria-hidden size={13} /> Voice note
         </a>
       )}
-      {links.telHref && (
-        <a href={links.telHref} onClick={() => askSoon('call')} data-pipe-call="" className={`${btnClass} border border-gray-200 bg-white text-slate-700 hover:border-tm-navy`}>
-          <Phone aria-hidden size={13} /> Call
-        </a>
-      )}
+      <MemberCallButton memberId={memberId} telHref={links.telHref} btnClass={btnClass} stage={stage} />
       {ask && (
         <AskDialog
-          title={ask === 'call' ? 'Reached them?' : 'Voice note sent?'}
+          title="Voice note sent?"
           busy={busy}
-          options={
-            ask === 'call'
-              ? [
-                  { key: 'yes', label: 'Yes, talked', primary: true, run: () => record('call') },
-                  { key: 'no_answer', label: 'No answer', run: () => attempt('no_answer') },
-                  { key: 'wrong_number', label: 'Wrong number', run: () => attempt('wrong_number') },
-                ]
-              : [
-                  { key: 'yes', label: 'Yes, sent', primary: true, run: () => record('voice') },
-                  { key: 'no', label: 'Not yet', run: async () => {} },
-                ]
-          }
+          options={[
+            { key: 'yes', label: 'Yes, sent', primary: true, run: () => record('voice') },
+            { key: 'no', label: 'Not yet', run: async () => {} },
+          ]}
           onClose={() => setAsk(null)}
         />
       )}

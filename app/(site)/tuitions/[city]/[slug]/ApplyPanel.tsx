@@ -187,7 +187,7 @@ export default function ApplyPanel({
           type="button"
           onClick={block || feeReceiptPending ? undefined : apply}
           disabled={state !== 'idle' || !!block || feeReceiptPending}
-          className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-tm-red px-5 text-sm font-bold text-white transition-colors hover:bg-tm-red-hover disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-slate-800 sm:w-auto sm:px-8"
+          className="tm-cta inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-tm-red px-5 text-sm font-bold text-white transition-colors hover:bg-tm-red-hover disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-slate-800 sm:w-auto sm:px-8"
         >
           {state === 'done' ? 'Applied' : state === 'sending' ? 'Sending…' : 'Apply for this tuition'}
         </button>
