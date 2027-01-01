@@ -28,7 +28,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { BRAND, BRAND_TOKENS, NEUTRAL } from '../lib/brand'
 import { LEDGER_DUE_RED, LEDGER_MUTED, LEDGER_THEME } from '../lib/ledgerTheme'
-import { PALETTE_TOKENS, THEME_LABEL, THEME_PALETTE, type ThemeId } from '../lib/seasonalThemesCore'
+import { PALETTE_TOKENS, THEME_LABEL, THEME_PALETTE, buttonHexes, type ThemeId } from '../lib/seasonalThemesCore'
 
 const GLOBALS = 'app/globals.css'
 const ROOTS = ['app', 'components']
@@ -530,17 +530,44 @@ const PAIRS: Pair[] = [
       : []),
   ]),
 ]
-// PR-51: every seasonal theme palette (lib/seasonalThemesCore THEME_PALETTE —
-// the theme stylesheet is built from it): the button text on its fill and on
-// its hover fill, and the greeting strip's text on the strip. The strip icon
-// and the accent line are fills (never text).
+// PR-51 / PR-52: every seasonal theme palette (lib/seasonalThemesCore
+// THEME_PALETTE — the theme stylesheet is built from it). For BOTH button
+// colours (primary and secondary): the text on its fill, on its hover / pressed
+// fill, the icon on its icon tile (the tile laid over the fill — a graphic,
+// 3:1), and the focus ring on the page (white and tm-bg — a UI boundary, 3:1).
+// Then the greeting strip's text on the strip. The strip icon and the bottom
+// edge are fills (never text).
+const mixHex = (top: string, alpha: number, under: string): string => {
+  const ch = (h: string, i: number) => parseInt(h.replace('#', '').slice(i, i + 2), 16)
+  return (
+    '#' +
+    [0, 2, 4]
+      .map((i) => Math.round(ch(top, i) * alpha + ch(under, i) * (1 - alpha)).toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase()
+  )
+}
 for (const [id, p] of Object.entries(THEME_PALETTE) as [ThemeId, (typeof THEME_PALETTE)[ThemeId]][]) {
   const name = THEME_LABEL[id]
-  PAIRS.push(
-    { fg: `season:${p.ctaFg}`, bg: `season:${p.cta}`, where: `Seasonal theme ${name}: button text (PR-51)` },
-    { fg: `season:${p.hoverFg}`, bg: `season:${p.hover}`, where: `Seasonal theme ${name}: button text on hover (PR-51)` },
-    { fg: `season:${p.stripFg}`, bg: `season:${p.stripBg}`, where: `Seasonal theme ${name}: greeting strip text (PR-51)` },
-  )
+  for (const [which, b] of [
+    ['primary', p.primary],
+    ['secondary', p.secondary],
+  ] as const) {
+    const at = `Seasonal theme ${name}, ${which} button`
+    // The tile's strongest tint (light: white 26% at its top; dark: text 10%).
+    const tile = b.tile === 'light' ? mixHex('#FFFFFF', 0.26, b.bg) : mixHex(b.fg, 0.1, b.bg)
+    const tileHover = b.tile === 'light' ? mixHex('#FFFFFF', 0.26, b.hover) : mixHex(b.hoverFg, 0.1, b.hover)
+    PAIRS.push(
+      { fg: `season:${b.fg}`, bg: `season:${b.bg}`, where: `${at}: text (PR-52)` },
+      { fg: `season:${b.hoverFg}`, bg: `season:${b.hover}`, where: `${at}: text on hover / pressed (PR-52)` },
+      { fg: `season:${b.fg}`, bg: `season:${tile}`, where: `${at}: icon on its tile (PR-52)`, large: true },
+      { fg: `season:${b.hoverFg}`, bg: `season:${tileHover}`, where: `${at}: icon on its tile, hover (PR-52)`, large: true },
+      { fg: `season:${b.ring}`, bg: 'white', where: `${at}: focus ring on white (PR-52)`, large: true },
+      { fg: `season:${b.ring}`, bg: 'bg', where: `${at}: focus ring on the page ground (PR-52)`, large: true },
+    )
+    if (b.border) PAIRS.push({ fg: `season:${b.border}`, bg: 'bg', where: `${at}: border on the page ground (PR-52)`, large: true })
+  }
+  PAIRS.push({ fg: `season:${p.stripFg}`, bg: `season:${p.stripBg}`, where: `Seasonal theme ${name}: greeting strip text (PR-51)` })
 }
 // The ledger and seasonal pairs carry their hex; look them up as-is.
 for (const p of PAIRS) for (const k of [p.fg, p.bg]) if (k.startsWith('ledger:')) C[k] = k.slice('ledger:'.length)
@@ -602,10 +629,11 @@ if (tokens.get('--color-tm-red') !== LEDGER_DUE_RED.toUpperCase()) {
 }
 console.log(`  Partners' ledger theme: ${Object.keys(LEDGER_THEME).length} tones, ${ledgerDrift} mismatched with the tile tokens`)
 
-// PR-51: every seasonal palette hex is an app/globals.css token's value.
+// PR-51 / PR-52: every seasonal palette hex (both buttons, every part) is an app/globals.css token's value.
 let seasonDrift = 0
 const seasonHex = new Set<string>()
-for (const p of Object.values(THEME_PALETTE)) for (const v of [p.cta, p.hover, p.accent, p.stripBg, p.icon]) if (v) seasonHex.add(v.toUpperCase())
+for (const p of Object.values(THEME_PALETTE))
+  for (const v of [...buttonHexes(p.primary), ...buttonHexes(p.secondary), p.stripBg, p.stripFg, p.icon]) seasonHex.add(v.toUpperCase())
 for (const hex of seasonHex) {
   if (hex === '#FFFFFF') continue // white is not a theme token (as in lib/brand)
   const token = PALETTE_TOKENS[hex]

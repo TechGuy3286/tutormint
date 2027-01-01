@@ -272,18 +272,21 @@ test('palettes: every pair clears WCAG AA and every hex is a globals.css token',
     const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p)
     return (x + 0.05) / (y + 0.05)
   }
+  // PR-52: two button colours per theme (scripts/test-pr52.ts has the rest).
   for (const id of THEME_IDS) {
     const p = THEME_PALETTE[id]
-    assert.ok(ratio(p.cta, p.ctaFg) >= 4.5, `${id} button`)
-    assert.ok(ratio(p.hover, p.hoverFg) >= 4.5, `${id} hover`)
+    for (const b of [p.primary, p.secondary]) {
+      assert.ok(ratio(b.bg, b.fg) >= 4.5, `${id} button`)
+      assert.ok(ratio(b.hover, b.hoverFg) >= 4.5, `${id} hover`)
+    }
     assert.ok(ratio(p.stripBg, p.stripFg) >= 4.5, `${id} strip`)
   }
-  assert.equal(THEME_PALETTE.winter.cta, '#151E6B')
-  assert.equal(THEME_PALETTE.winter.hover, '#DCEBFA')
-  assert.equal(THEME_PALETTE.ramadan.cta, '#0F5132')
-  assert.equal(THEME_PALETTE.eid_fitr.accent, '#F59E0B')
-  assert.equal(THEME_PALETTE.pakistan_day.cta, '#01411C')
-  assert.equal(THEME_PALETTE.independence_day.ctaFg, '#FFFFFF')
+  assert.equal(THEME_PALETTE.winter.primary.bg, '#151E6B')
+  assert.equal(THEME_PALETTE.winter.stripBg, '#DCEBFA')
+  assert.equal(THEME_PALETTE.ramadan.primary.bg, '#0F5132')
+  assert.equal(THEME_PALETTE.eid_fitr.icon, '#F59E0B')
+  assert.equal(THEME_PALETTE.pakistan_day.primary.bg, '#01411C')
+  assert.equal(THEME_PALETTE.independence_day.primary.fg, '#FFFFFF')
   const globals = read('app/globals.css').toLowerCase()
   for (const [hex, token] of Object.entries(PALETTE_TOKENS)) assert.ok(globals.includes(`${token}: ${hex.toLowerCase()}`), `${token} = ${hex}`)
   assert.match(read('scripts/contrast-check.ts'), /THEME_PALETTE/)

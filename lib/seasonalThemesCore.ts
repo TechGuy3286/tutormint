@@ -14,9 +14,10 @@
 //   Independence Day    1 Aug 00:00 – 14 Aug 23:59, every year
 //   Overlap order       Eid, Ramadan, Independence Day, Pakistan Day, Winter.
 //
-// What a theme changes (and nothing else): the background + hover colour of the
-// main action buttons (class .tm-cta: Find Tutors/Teachers, Find Tuitions,
-// Join free, Apply, Post a tuition); an optional thin greeting strip at the top
+// What a theme changes (and nothing else): the colours of the main action
+// buttons (class .tm-cta: Find Tutors/Teachers, Find Tuitions, Join free,
+// Apply, Post a tuition — PR-52: two per theme, primary and secondary, the
+// secondary on .tm-cta-2 = Find Tuitions; every part of the button); an optional thin greeting strip at the top
 // of public pages and member dashboards (closable for the day); light effects
 // (Winter: the PR-41 snow + PR-50 fireworks with their own switches and end
 // dates; Eid: a soft gold sparkle; Independence Day: static flag bunting).
@@ -321,18 +322,38 @@ export const SEASON_HEAD_SCRIPT =
 
 // ------------------------------------------------------------------ colours
 
-/** Each theme's palette. Hex lives here (the stylesheet is built from it) and
- *  each value is also an app/globals.css token; check:contrast checks that they
- *  match and that every text / fill pair clears WCAG AA. */
-export type Palette = {
-  /** Button fill and its text. */
-  cta: string
-  ctaFg: string
-  /** Button fill and text on hover. */
+/** One button's colours under a theme (PR-52: every part of the button —
+ *  fill, text, hover, pressed, the darker bottom edge, border, shadow glow,
+ *  focus ring and the icon tile — comes from here, so no edge or line of the
+ *  button's normal colour can show through). */
+export type ButtonColours = {
+  /** Fill and its text (the icon inside uses the text colour). */
+  bg: string
+  fg: string
+  /** Fill and text on hover and while pressed. */
   hover: string
   hoverFg: string
-  /** A thin accent line along the button's bottom edge (null = none). */
-  accent: string | null
+  /** The matching darker shade along the bottom edge (the 3D edge). */
+  edge: string
+  /** Focus ring and the soft glow under the button (≥ 3:1 on the page). */
+  ring: string
+  /** A 2px border (null = none), drawn inside so the size never changes. */
+  border: string | null
+  /** The icon square: 'light' = the white glass tile (dark fills), 'dark' = a
+   *  tint of the text colour (light fills — white, gold). */
+  tile: 'light' | 'dark'
+}
+
+/** Each theme's palette. Hex lives here (the stylesheet is built from it) and
+ *  each value is also an app/globals.css token; check:contrast checks that they
+ *  match and that every text / fill pair clears WCAG AA.
+ *  PR-52: two button colours — primary = "Find Tutors / Teachers", Join free,
+ *  Apply, Post a tuition; secondary = "Find Tuitions / Jobs" (class tm-cta-2),
+ *  so the two homepage buttons stay different under a theme, as they are
+ *  without one (green / navy). */
+export type Palette = {
+  primary: ButtonColours
+  secondary: ButtonColours
   /** The greeting strip. */
   stripBg: string
   stripFg: string
@@ -340,9 +361,30 @@ export type Palette = {
   icon: string
 }
 
-const WINTER: Palette = { cta: '#151E6B', ctaFg: '#FFFFFF', hover: '#DCEBFA', hoverFg: '#151E6B', accent: '#DCEBFA', stripBg: '#DCEBFA', stripFg: '#151E6B', icon: '#151E6B' }
-const CRESCENT: Palette = { cta: '#0F5132', ctaFg: '#FFFFFF', hover: '#0A3B24', hoverFg: '#FFFFFF', accent: '#F59E0B', stripBg: '#0F5132', stripFg: '#FFFFFF', icon: '#F59E0B' }
-const PAKISTAN: Palette = { cta: '#01411C', ctaFg: '#FFFFFF', hover: '#025A27', hoverFg: '#FFFFFF', accent: null, stripBg: '#01411C', stripFg: '#FFFFFF', icon: '#FFFFFF' }
+const WHITE = '#FFFFFF'
+const INK = '#0A0A0A'
+
+const WINTER: Palette = {
+  primary: { bg: '#151E6B', fg: WHITE, hover: '#0E1450', hoverFg: WHITE, edge: '#0A0F3D', ring: '#151E6B', border: null, tile: 'light' },
+  secondary: { bg: '#2B6CB0', fg: WHITE, hover: '#245A93', hoverFg: WHITE, edge: '#1C4672', ring: '#2B6CB0', border: null, tile: 'light' },
+  stripBg: '#DCEBFA',
+  stripFg: '#151E6B',
+  icon: '#151E6B',
+}
+const CRESCENT: Palette = {
+  primary: { bg: '#0F5132', fg: WHITE, hover: '#0A3B24', hoverFg: WHITE, edge: '#072A1A', ring: '#0F5132', border: null, tile: 'light' },
+  secondary: { bg: '#F59E0B', fg: INK, hover: '#D98A08', hoverFg: INK, edge: '#B45309', ring: '#B45309', border: null, tile: 'dark' },
+  stripBg: '#0F5132',
+  stripFg: WHITE,
+  icon: '#F59E0B',
+}
+const PAKISTAN: Palette = {
+  primary: { bg: '#01411C', fg: WHITE, hover: '#025A27', hoverFg: WHITE, edge: '#012B12', ring: '#01411C', border: null, tile: 'light' },
+  secondary: { bg: WHITE, fg: '#01411C', hover: '#E3EFE7', hoverFg: '#01411C', edge: '#01411C', ring: '#01411C', border: '#01411C', tile: 'dark' },
+  stripBg: '#01411C',
+  stripFg: WHITE,
+  icon: WHITE,
+}
 
 export const THEME_PALETTE: Record<ThemeId, Palette> = {
   winter: WINTER,
@@ -353,15 +395,32 @@ export const THEME_PALETTE: Record<ThemeId, Palette> = {
   independence_day: PAKISTAN,
 }
 
-/** app/globals.css tokens each palette hex must equal (check:contrast). */
+/** Every colour of one button, once each (check:contrast, tests). */
+export function buttonHexes(b: ButtonColours): string[] {
+  return [...new Set([b.bg, b.fg, b.hover, b.hoverFg, b.edge, b.ring, ...(b.border ? [b.border] : [])])]
+}
+
+/** app/globals.css tokens each palette hex must equal (check:contrast). White
+ *  is not a theme token (as in lib/brand). */
 export const PALETTE_TOKENS: Record<string, string> = {
   '#151E6B': '--color-tm-navy',
+  '#0E1450': '--color-tm-navy-hover',
+  '#0A0A0A': '--color-tm-black',
   '#DCEBFA': '--color-tm-season-ice',
+  '#0A0F3D': '--color-tm-season-navy-edge',
+  '#2B6CB0': '--color-tm-season-icy',
+  '#245A93': '--color-tm-season-icy-hover',
+  '#1C4672': '--color-tm-season-icy-edge',
   '#0F5132': '--color-tm-season-green',
   '#0A3B24': '--color-tm-season-green-hover',
+  '#072A1A': '--color-tm-season-green-edge',
   '#F59E0B': '--color-tm-gold',
+  '#D98A08': '--color-tm-gold-hover',
+  '#B45309': '--color-tm-season-gold-edge',
   '#01411C': '--color-tm-season-pk',
   '#025A27': '--color-tm-season-pk-hover',
+  '#012B12': '--color-tm-season-pk-edge',
+  '#E3EFE7': '--color-tm-season-pk-tint',
 }
 
 // ------------------------------------------------------------------- icons
@@ -392,30 +451,73 @@ const LIVE = `html:not([${SEASON_OFF_ATTR}]):not([${PREVIEW_ATTR}])`
 const previewSel = (id: ThemeId) => `html[${PREVIEW_ATTR}="${id}"]:not([${SEASON_OFF_ATTR}])`
 const ANY_PREVIEW = `html[${PREVIEW_ATTR}]:not([${SEASON_OFF_ATTR}])`
 
+/** The parts every button reads (--tm-b-*), from primary (c1) or secondary (c2). */
+const BUTTON_PARTS = ['bg', 'fg', 'hover', 'hover-fg', 'edge', 'ring', 'bw', 'bd', 'tile-bg', 'tile-line'] as const
+
+/** One button colour set as theme variables (--tm-c1-* / --tm-c2-*). */
+function buttonVars(k: 'c1' | 'c2', b: ButtonColours): string[] {
+  const tile =
+    b.tile === 'light'
+      ? { bg: 'linear-gradient(rgb(255 255 255 / 0.26),rgb(255 255 255 / 0.1))', line: 'rgb(255 255 255 / 0.32)' }
+      : { bg: `color-mix(in srgb,${b.fg} 10%,transparent)`, line: `color-mix(in srgb,${b.fg} 30%,transparent)` }
+  const v: Record<(typeof BUTTON_PARTS)[number], string> = {
+    bg: b.bg,
+    fg: b.fg,
+    hover: b.hover,
+    'hover-fg': b.hoverFg,
+    edge: b.edge,
+    ring: b.ring,
+    bw: b.border ? '2px' : '0px',
+    bd: b.border ?? 'transparent',
+    'tile-bg': tile.bg,
+    'tile-line': tile.line,
+  }
+  return BUTTON_PARTS.map((n) => `--tm-${k}-${n}:${v[n]}`)
+}
+
 function vars(id: ThemeId, fx: readonly EffectId[]): string {
   const p = THEME_PALETTE[id]
   return [
     `--tm-theme:${id}`,
     `--tm-fx:${fx.length ? fx.join(' ') : 'none'}`,
-    `--tm-cta-bg:${p.cta}`,
-    `--tm-cta-fg:${p.ctaFg}`,
-    `--tm-cta-hover:${p.hover}`,
-    `--tm-cta-hover-fg:${p.hoverFg}`,
-    `--tm-cta-accent:${p.accent ? `linear-gradient(to top,${p.accent} 0 3px,transparent 3px)` : 'none'}`,
+    ...buttonVars('c1', p.primary),
+    ...buttonVars('c2', p.secondary),
     `--tm-strip-bg:${p.stripBg}`,
     `--tm-strip-fg:${p.stripFg}`,
     `--tm-strip-icon:${p.icon}`,
   ].join(';')
 }
 
-/** The button rules, for one root selector list (applied only when a theme is). */
+const mapVars = (k: 'c1' | 'c2') => BUTTON_PARTS.map((n) => `--tm-b-${n}:var(--tm-${k}-${n})`).join(';')
+
+/** Inside the button's shadow: the darker bottom edge and the drawn border. */
+const EDGE = 'inset 0 -3px 0 var(--tm-b-edge),inset 0 0 0 var(--tm-b-bw) var(--tm-b-bd)'
+/** The homepage buttons' gloss shadow (app/globals.css .tm-gloss) with the edge. */
+const GLOSS_REST = `inset 0 1px 0 rgb(255 255 255 / 0.28),${EDGE},0 1px 2px rgb(10 10 10 / 0.12),0 12px 28px -12px var(--tm-glow)`
+const GLOSS_LIFT = `inset 0 1px 0 rgb(255 255 255 / 0.28),${EDGE},0 2px 4px rgb(10 10 10 / 0.14),0 18px 36px -12px var(--tm-glow)`
+
+/**
+ * The button rules, for one root selector list (applied only when a theme is).
+ * PR-52: .tm-cta reads the primary colours, .tm-cta-2 the secondary; EVERY
+ * part is themed — fill (no background image, so no line of another colour),
+ * text, border, the darker bottom edge, shadow and glow, hover, pressed, the
+ * focus ring and the icon tile.
+ */
 function ctaRules(roots: string[]): string {
   const sel = (suffix: string) => roots.map((r) => `${r} .tm-cta${suffix}`).join(',')
   const live = ':not(:disabled):not([aria-disabled="true"])'
   return (
-    `${sel(live)}{background-color:var(--tm-cta-bg)!important;background-image:var(--tm-cta-accent)!important;color:var(--tm-cta-fg)!important;--tm-glow:color-mix(in srgb,var(--tm-cta-bg) 55%,transparent)}` +
-    `@media (hover:hover){${sel(`${live}:hover`)}{background-color:var(--tm-cta-hover)!important;color:var(--tm-cta-hover-fg)!important}` +
-    `${sel(`${live}:hover .tm-glass-tile`)}{color:var(--tm-cta-hover-fg)!important}}`
+    `${sel('')}{${mapVars('c1')}}` +
+    `${sel('.tm-cta-2')}{${mapVars('c2')}}` +
+    `${sel(live)}{background-color:var(--tm-b-bg)!important;background-image:none!important;color:var(--tm-b-fg)!important;border-color:var(--tm-b-edge)!important;outline-color:var(--tm-b-ring)!important;--tm-glow:color-mix(in srgb,var(--tm-b-ring) 55%,transparent);box-shadow:${EDGE}!important}` +
+    `${sel(`.tm-gloss${live}`)}{box-shadow:${GLOSS_REST}!important}` +
+    `${sel(`.tm-gloss${live}:focus-visible`)}{box-shadow:${GLOSS_LIFT}!important}` +
+    `${sel(`${live} .tm-glass-tile`)}{color:var(--tm-b-fg)!important;background:var(--tm-b-tile-bg)!important;border-color:var(--tm-b-tile-line)!important}` +
+    `${sel(`${live}:active`)}{background-color:var(--tm-b-hover)!important;color:var(--tm-b-hover-fg)!important}` +
+    `${sel(`${live}:active .tm-glass-tile`)}{color:var(--tm-b-hover-fg)!important}` +
+    `@media (hover:hover){${sel(`${live}:hover`)}{background-color:var(--tm-b-hover)!important;color:var(--tm-b-hover-fg)!important}` +
+    `${sel(`.tm-gloss${live}:hover`)}{box-shadow:${GLOSS_LIFT}!important}` +
+    `${sel(`${live}:hover .tm-glass-tile`)}{color:var(--tm-b-hover-fg)!important}}`
   )
 }
 

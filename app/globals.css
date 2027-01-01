@@ -55,14 +55,24 @@
   /* PR-51: seasonal theme palettes (Owner-only Seasonal themes). The theme
      stylesheet (/api/seasonal/theme, built from lib/seasonalThemesCore
      THEME_PALETTE) uses these exact values; check:contrast checks both agree
-     and that every pair clears AA. Winter = tm-navy + ice; Ramadan / Eid =
-     deep green + tm-gold (a fill: the strip icon, the button's accent line);
-     Pakistan Day / Independence Day = Pakistan green with white text. */
+     and that every pair clears AA. PR-52: two button colours per theme
+     (primary / secondary) and a darker edge shade for each. Winter = tm-navy
+     + icy blue (strip: ice); Ramadan / Eid = deep green + tm-gold (a fill,
+     with tm-black text); Pakistan Day / Independence Day = Pakistan green +
+     white with a Pakistan-green border and text. */
   --color-tm-season-ice: #dcebfa;
+  --color-tm-season-navy-edge: #0a0f3d;
+  --color-tm-season-icy: #2b6cb0;
+  --color-tm-season-icy-hover: #245a93;
+  --color-tm-season-icy-edge: #1c4672;
   --color-tm-season-green: #0f5132;
   --color-tm-season-green-hover: #0a3b24;
+  --color-tm-season-green-edge: #072a1a;
+  --color-tm-season-gold-edge: #b45309;
   --color-tm-season-pk: #01411c;
   --color-tm-season-pk-hover: #025a27;
+  --color-tm-season-pk-edge: #012b12;
+  --color-tm-season-pk-tint: #e3efe7;
 
   /* Derived, and required rather than decorative.
 
