@@ -309,6 +309,8 @@ const ROUTES: Record<string, 'edit' | 'view' | 'owner' | 'self' | 'mixed' | 'ret
   'settings/tuition-pause': 'view',
   // PR-41: Seasonal → Holiday snowfall — the site Owner only (refuseUnlessOwner).
   'settings/holiday-snowfall': 'view',
+  // PR-50: Seasonal → Holiday fireworks — the site Owner only (refuseUnlessOwner).
+  'settings/holiday-fireworks': 'view',
   // PR-35: Tutor onboarding — the site Owner only (refuseUnlessOwner).
   'settings/tutor-onboarding': 'view',
   // PR-42: Documents due within ___ days — the site Owner only (refuseUnlessOwner).

@@ -73,7 +73,7 @@ test('A3: the Owner switch — default On, only "off" turns it off', () => {
   assert.match(route, /SCREEN_ACCESS\.tuitionSettings/)
   const page = read('app/admin/settings/tuitions/page.tsx')
   assert.match(page, /await requireOwnerOnly\(\)/)
-  assert.match(page, /<HolidaySnowForm initial=\{snow\} \/>/)
+  assert.match(page, /<HolidaySnowForm initial=\{snow\} fireworks=\{fireworks\} \/>/)
   const form = read('app/admin/settings/tuitions/HolidaySnowForm.tsx')
   assert.match(form, />Seasonal</)
   assert.match(form, /Holiday snowfall/)
@@ -81,7 +81,7 @@ test('A3: the Owner switch — default On, only "off" turns it off', () => {
   assert.ok(!/insert into public\.app_settings/i.test(mig), 'no setting row is written — the default is in code')
   assert.equal((mig.match(/as restrictive/g) ?? []).length, 3)
   // When Off (or out of season) the public answer is no, and nothing loads.
-  assert.match(read('app/api/seasonal/route.ts'), /isSnowSeason\(Date\.now\(\)\) && \(await loadSnowfallOn\(\)\)/)
+  assert.match(read('app/api/seasonal/route.ts'), /isSnowSeason\(now\) \? loadSnowfallOn\(\) : false/)
   assert.match(read('app/api/seasonal/route.ts'), /CACHE_PUBLIC_SWITCH/)
   assert.ok(!/export const revalidate/.test(read('app/api/seasonal/route.ts')), 'API routes stay dynamic (PR-28)')
 })
