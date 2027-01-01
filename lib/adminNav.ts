@@ -39,6 +39,7 @@ export type AdminScreen =
   | 'notificationSettings'
   | 'tuitionSettings'
   | 'onboardingSettings'
+  | 'seasonalThemes'
   | 'partnersLedger'
   | 'emailUsage'
   | 'contactWithdraw'
@@ -180,6 +181,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/settings/tuitions', label: 'Tuition postings', icon: 'pause', screen: 'tuitionSettings' },
       // PR-35: STRICTLY the Owner (OWNER_ONLY_SCREENS) — hidden from everyone else.
       { href: '/admin/settings/tutor-onboarding', label: 'Tutor onboarding', icon: 'listChecks', screen: 'onboardingSettings' },
+      // PR-53: STRICTLY the Owner (OWNER_ONLY_SCREENS) — moved out of Tuition postings.
+      { href: '/admin/settings/seasonal-themes', label: 'Seasonal themes', icon: 'palette', screen: 'seasonalThemes' },
       { href: '/admin/plans', label: 'Plans', icon: 'card', screen: 'plans' },
     ],
   },
@@ -234,6 +237,8 @@ export const SECTION_LABELS: Record<string, string> = {
   tuitions: 'Tuition postings',
   // /admin/settings/tutor-onboarding (PR-35).
   'tutor-onboarding': 'Tutor onboarding',
+  // /admin/settings/seasonal-themes (PR-53).
+  'seasonal-themes': 'Seasonal themes',
   overview: 'Overview',
   'search-words': 'Search words',
   subjects: 'Subjects',

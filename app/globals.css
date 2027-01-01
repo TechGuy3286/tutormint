@@ -73,6 +73,13 @@
   --color-tm-season-pk-hover: #025a27;
   --color-tm-season-pk-edge: #012b12;
   --color-tm-season-pk-tint: #e3efe7;
+  /* PR-53 button-colour presets: "Brand Red & Black" (tm-red / tm-black with
+     these hover and edge shades) and "Everyday Green & Navy" (today's homepage
+     pair; its edge shade). */
+  --color-tm-season-red-edge: #7a0101;
+  --color-tm-season-black-hover: #262626;
+  --color-tm-season-black-edge: #000000;
+  --color-tm-season-green-deep-edge: #1b4a2f;
 
   /* Derived, and required rather than decorative.
 

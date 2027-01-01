@@ -28,7 +28,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { BRAND, BRAND_TOKENS, NEUTRAL } from '../lib/brand'
 import { LEDGER_DUE_RED, LEDGER_MUTED, LEDGER_THEME } from '../lib/ledgerTheme'
-import { PALETTE_TOKENS, THEME_LABEL, THEME_PALETTE, buttonHexes, type ThemeId } from '../lib/seasonalThemesCore'
+import { PALETTE_TOKENS, PRESET_LABEL, PRESET_PAIR, THEME_LABEL, THEME_PALETTE, buttonHexes, type PresetId, type ThemeId } from '../lib/seasonalThemesCore'
 
 const GLOBALS = 'app/globals.css'
 const ROOTS = ['app', 'components']
@@ -89,6 +89,7 @@ const C = {
   ...Object.fromEntries(Object.entries(NEUTRAL)),
   slate500: '#64748B',
   slate100: '#F1F5F9',
+  slate50: '#F8FAFC',
   slate200: '#E2E8F0',
   slate700: '#334155',
   // Tailwind's own greys, needed because admin leans on them for muted text.
@@ -407,6 +408,11 @@ const PAIRS: Pair[] = [
   // the contact-check panels, the follow-up mode, "I'm on it", OTP alert setting.
   { fg: 'greenDeep', bg: 'tintGreen', where: 'Paste a post: filled note; follow-up mode session count' },
   { fg: 'navy', bg: 'tintNavy', where: 'Paste a post: drag-and-drop overlay (25 Nov 2026)' },
+  // PR-53: Admin → Seasonal themes status chips (Active now / Scheduled / Off).
+  { fg: 'greenDeep', bg: 'tintGreen', where: 'Seasonal themes status "Active now" (PR-53)' },
+  { fg: 'navy', bg: 'tintNavy', where: 'Seasonal themes status "Scheduled: <dates>" (PR-53)' },
+  { fg: 'slate700', bg: 'slate100', where: 'Seasonal themes status "Off" / "Off until dates are set" (PR-53)' },
+  { fg: 'slate800', bg: 'slate50', where: 'Seasonal themes Button colours / Greeting strip panels (PR-53)' },
   { fg: 'navy', bg: 'white', where: 'Paste a post: "first picture was used" drop note' },
   { fg: 'goldInk', bg: 'tintGold', where: 'AI "Check this" marks, same-number repeat panel, OTP alert budget warning' },
   { fg: 'red', bg: 'tintRed', where: 'contact-check block (withdrawn / erased / on hold)' },
@@ -547,8 +553,14 @@ const mixHex = (top: string, alpha: number, under: string): string => {
       .toUpperCase()
   )
 }
-for (const [id, p] of Object.entries(THEME_PALETTE) as [ThemeId, (typeof THEME_PALETTE)[ThemeId]][]) {
-  const name = THEME_LABEL[id]
+// PR-53: every button-colour preset too (the Owner's picker; a theme's
+// starting colours are its preset, and Default (everyday) starts as Green & Navy).
+const SEASON_BUTTON_SETS: { name: string; primary: (typeof THEME_PALETTE)[ThemeId]['primary']; secondary: (typeof THEME_PALETTE)[ThemeId]['primary']; strip?: (typeof THEME_PALETTE)[ThemeId] }[] = [
+  ...(Object.entries(THEME_PALETTE) as [ThemeId, (typeof THEME_PALETTE)[ThemeId]][]).map(([id, p]) => ({ name: THEME_LABEL[id], primary: p.primary, secondary: p.secondary, strip: p })),
+  ...(Object.entries(PRESET_PAIR) as [PresetId, (typeof PRESET_PAIR)[PresetId]][]).map(([id, p]) => ({ name: `preset ${PRESET_LABEL[id]}`, primary: p.primary, secondary: p.secondary })),
+]
+for (const p of SEASON_BUTTON_SETS) {
+  const name = p.name
   for (const [which, b] of [
     ['primary', p.primary],
     ['secondary', p.secondary],
@@ -567,7 +579,7 @@ for (const [id, p] of Object.entries(THEME_PALETTE) as [ThemeId, (typeof THEME_P
     )
     if (b.border) PAIRS.push({ fg: `season:${b.border}`, bg: 'bg', where: `${at}: border on the page ground (PR-52)`, large: true })
   }
-  PAIRS.push({ fg: `season:${p.stripFg}`, bg: `season:${p.stripBg}`, where: `Seasonal theme ${name}: greeting strip text (PR-51)` })
+  if (p.strip) PAIRS.push({ fg: `season:${p.strip.stripFg}`, bg: `season:${p.strip.stripBg}`, where: `Seasonal theme ${name}: greeting strip text (PR-51)` })
 }
 // The ledger and seasonal pairs carry their hex; look them up as-is.
 for (const p of PAIRS) for (const k of [p.fg, p.bg]) if (k.startsWith('ledger:')) C[k] = k.slice('ledger:'.length)
@@ -634,6 +646,7 @@ let seasonDrift = 0
 const seasonHex = new Set<string>()
 for (const p of Object.values(THEME_PALETTE))
   for (const v of [...buttonHexes(p.primary), ...buttonHexes(p.secondary), p.stripBg, p.stripFg, p.icon]) seasonHex.add(v.toUpperCase())
+for (const p of Object.values(PRESET_PAIR)) for (const v of [...buttonHexes(p.primary), ...buttonHexes(p.secondary)]) seasonHex.add(v.toUpperCase())
 for (const hex of seasonHex) {
   if (hex === '#FFFFFF') continue // white is not a theme token (as in lib/brand)
   const token = PALETTE_TOKENS[hex]

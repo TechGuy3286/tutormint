@@ -62,7 +62,7 @@ export type AdminRole = 'owner' | 'admin' | 'supervisor' | 'operations' | 'tuiti
  * every other screen. The nav, the page (requireOwnerOnly) and the route
  * (refuseUnlessOwner) all read this.
  */
-export const OWNER_ONLY_SCREENS: ReadonlySet<string> = new Set(['tuitionSettings', 'partnersLedger', 'onboardingSettings'])
+export const OWNER_ONLY_SCREENS: ReadonlySet<string> = new Set(['tuitionSettings', 'partnersLedger', 'onboardingSettings', 'seasonalThemes'])
 
 /** May this role open this screen, counting the strictly Owner-only ones? */
 export function screenOpenFor(actorRole: AdminRole, screen: string, allowed: AdminRole[]): boolean {
@@ -421,6 +421,10 @@ export const SCREEN_ACCESS = withSupervisor({
   /** Settings → Tutor onboarding (PR-35): STRICTLY the single Owner — which
    *  steps are Before fee / After fee (OWNER_ONLY_SCREENS, refuseUnlessOwner). */
   onboardingSettings: [] as AdminRole[],
+  /** Seasonal themes (PR-51; its own page since PR-53): STRICTLY the single
+   *  Owner — theme dates, button colours, the everyday pair, greeting strips,
+   *  effects and Preview (OWNER_ONLY_SCREENS, refuseUnlessOwner). */
+  seasonalThemes: [] as AdminRole[],
   /** Finance → Partners' ledger (PR-32): STRICTLY the single Owner — the page,
    *  its PDF, CSV, receipts and API; nobody else, the Project Managers included. */
   partnersLedger: [] as AdminRole[],

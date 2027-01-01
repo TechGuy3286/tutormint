@@ -128,11 +128,11 @@ test('switch off = nothing loads: Owner only, default On in code, audited, no ro
   assert.match(route, /refuseUnlessOwner/)
   assert.match(route, /SCREEN_ACCESS\.tuitionSettings/)
   assert.ok(!/export const revalidate/.test(route))
-  const page = read('app/admin/settings/tuitions/page.tsx')
+  const page = read('app/admin/settings/seasonal-themes/page.tsx') // PR-53: its own page
   assert.match(page, /await requireOwnerOnly\(\)/)
   assert.match(page, /loadFireworksOn\(\)/)
   // PR-51: the section is "Seasonal themes"; the two switches sit in the Winter card.
-  const form = read('app/admin/settings/tuitions/SeasonalThemesForm.tsx')
+  const form = read('app/admin/settings/seasonal-themes/SeasonalThemesForm.tsx')
   assert.match(form, /Seasonal themes/)
   assert.match(form, /label="Holiday snowfall"/)
   assert.match(form, /label="Holiday fireworks"/)

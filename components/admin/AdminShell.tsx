@@ -7,6 +7,7 @@ import { Suspense, useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
+  Palette,
   Phone,
   BookOpen,
   MessageCircle,
@@ -96,6 +97,7 @@ const ICONS: Record<string, React.ComponentType<{ size?: number; className?: str
   book: BookOpen,
   copy: Copy,
   pause: PauseCircle,
+  palette: Palette,
   mail: Mail,
   userPlus: UserPlus,
   userCheck: UserCheck,

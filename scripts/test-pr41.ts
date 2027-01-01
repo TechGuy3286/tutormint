@@ -71,11 +71,12 @@ test('A3: the Owner switch — default On, only "off" turns it off', () => {
   const route = read('app/api/admin/settings/holiday-snowfall/route.ts')
   assert.match(route, /refuseUnlessOwner/)
   assert.match(route, /SCREEN_ACCESS\.tuitionSettings/)
-  const page = read('app/admin/settings/tuitions/page.tsx')
+  // PR-53: Seasonal themes has its own Owner-only page.
+  const page = read('app/admin/settings/seasonal-themes/page.tsx')
   assert.match(page, /await requireOwnerOnly\(\)/)
   // PR-51: the switch now sits in the Winter & New Year card of "Seasonal themes".
-  assert.match(page, /<SeasonalThemesForm settings=\{themes\} active=\{activeTheme\(themes, requestNowMs\(\)\)\} snow=\{snow\} fireworks=\{fireworks\} \/>/)
-  const form = read('app/admin/settings/tuitions/SeasonalThemesForm.tsx')
+  assert.match(page, /<SeasonalThemesForm settings=\{themes\} active=\{activeTheme\(themes, now\)\} snow=\{snow\} fireworks=\{fireworks\} nowMs=\{now\} \/>/)
+  const form = read('app/admin/settings/seasonal-themes/SeasonalThemesForm.tsx')
   assert.match(form, />Seasonal themes</)
   assert.match(form, /label="Holiday snowfall"/)
   assert.match(form, /route="\/api\/admin\/settings\/holiday-snowfall"/)

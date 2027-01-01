@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
-import { PALETTE_TOKENS, THEME_IDS, THEME_PALETTE, buttonHexes, parseThemeSettings, themeCss } from '../lib/seasonalThemesCore'
+import { EVERYDAY_PRESET, PALETTE_TOKENS, THEME_IDS, THEME_PALETTE, buttonHexes, choicePair, everydayIsStart, parseThemeSettings, themeCss } from '../lib/seasonalThemesCore'
 
 const read = (p: string) => readFileSync(p, 'utf8').replace(/\r\n/g, '\n')
 const settings = parseThemeSettings(null)
@@ -97,13 +97,21 @@ test('the preview carries both colours of every theme', () => {
     assert.ok(block, id)
     assert.ok(block[1].includes(`--tm-c1-bg:${p.primary.bg}`) && block[1].includes(`--tm-c2-bg:${p.secondary.bg}`), `${id} preview`)
   }
-  assert.match(css, /html\[data-tm-preview\]:not\(\[data-tm-season-off\]\) \.tm-cta\.tm-cta-2\{/)
+  // PR-53: every theme preview recolours all five buttons; the 'default' (everyday) preview only the two homepage ones.
+  assert.match(css, /html\[data-tm-preview\]:not\(\[data-tm-preview="default"\]\):not\(\[data-tm-season-off\]\) \.tm-cta\.tm-cta-2\{/)
 })
 
-test('Default (no theme) is exactly the look before PR-51', () => {
-  // With no active theme nothing live targets the buttons (only the Owner's preview).
+test('Default (no theme) is exactly the look before PR-51 — PR-53: the everyday pair at its starting value', () => {
+  // PR-53: the Default (everyday) row starts as exactly today's homepage pair
+  // (green tm-green-deep / navy tm-navy — the page's own classes below).
+  assert.equal(settings.everyday.preset, EVERYDAY_PRESET)
+  assert.ok(everydayIsStart(settings))
+  const start = choicePair(settings.everyday)
+  assert.deepEqual([start.primary.bg, start.primary.hover, start.secondary.bg, start.secondary.hover], ['#2E7D4F', '#24633F', '#151E6B', '#0E1450'])
+  // With no active theme and the starting pair, nothing live targets the
+  // buttons (only the Owner's preview) — the page draws them pixel-identically.
   const css = themeCss({ active: null, settings, fx: [] })
-  for (const rule of css.split('\n')) if (/\.tm-cta/.test(rule)) assert.match(rule, /^html\[data-tm-preview\]/, 'preview-only')
+  for (const rule of css.split('\n')) if (/\.tm-cta/.test(rule)) assert.match(rule, /^html\[data-tm-preview(\]|="default"\])/, 'preview-only')
   // No global rule for .tm-cta / .tm-cta-2.
   const globals = read('app/globals.css')
   assert.ok(!/\.tm-cta/.test(globals))

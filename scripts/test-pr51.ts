@@ -295,12 +295,12 @@ test('palettes: every pair clears WCAG AA and every hex is a globals.css token',
 test('Owner only: settings page, routes and database; every change audited', () => {
   const route = code('app/api/admin/settings/seasonal-themes/route.ts')
   assert.match(route, /refuseUnlessOwner/)
-  assert.match(route, /SCREEN_ACCESS\.tuitionSettings/)
+  assert.match(route, /SCREEN_ACCESS\.seasonalThemes/) // PR-53: its own Owner-only screen
   const setting = code('lib/seasonalThemesSetting.ts')
   assert.match(setting, /adminRole !== 'owner'/)
   assert.match(setting, /'settings\.seasonal_theme'/)
-  assert.match(read('app/admin/settings/tuitions/page.tsx'), /await requireOwnerOnly\(\)/)
-  assert.match(read('app/admin/settings/tuitions/SeasonalThemesForm.tsx'), /Seasonal themes/)
+  assert.match(read('app/admin/settings/seasonal-themes/page.tsx'), /await requireOwnerOnly\(\)/)
+  assert.match(read('app/admin/settings/seasonal-themes/SeasonalThemesForm.tsx'), /Seasonal themes/)
   const mig = read('supabase/migrations/268_pr51_call_remarks_seasonal_themes.sql')
   assert.equal((mig.match(/as restrictive/g) ?? []).length, 5)
   assert.ok(!/insert into public\.app_settings/i.test(mig), 'no setting row written — defaults in code')

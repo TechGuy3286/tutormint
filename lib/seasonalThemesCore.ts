@@ -32,7 +32,18 @@
 // Owner's preview (data-tm-preview) and a strip closed today
 // (data-tm-strip-closed) before paint. Effects stay lazy (the snow gate).
 //
-// No server imports: scripts/test-pr51.ts tests every rule here.
+// PR-53 (owner, 1 Jan 2027): its own Owner-only page (Admin → Seasonal
+// themes). The date boxes show the real current / next run (yearlyOccurrence;
+// "Repeats every year" rolls an Owner window forward); Ramadan and the Eids
+// read "Off until dates are set" with the switch disabled. Every theme and the
+// new Default (everyday) row pick their button colours — a preset
+// (PRESET_PAIR, exact tuned values) or two custom colours made into every
+// button part by deriveButton — refused when hard to read or too similar
+// (pairProblem). Default (everyday) colours only the two homepage buttons
+// (.tm-cta.tm-gloss) when no theme is active; at its starting value (today's
+// green / navy) nothing is written, so the page is pixel-identical.
+//
+// No server imports: scripts/test-pr51.ts / test-pr53.ts test every rule here.
 
 import { isFireworksTime } from './holidayFireworksCore'
 import { numberSpans } from './postRedactCore'
@@ -153,11 +164,18 @@ export type ThemeSetting = {
   on: boolean
   /** null = the default dates (every year), or none for Ramadan / the Eids. */
   window: ThemeWindow | null
+  /** PR-53: the window repeats every year (its month / day / time, the year
+   *  rolled forward). Default dates always repeat. */
+  repeat: boolean
+  /** PR-53: the button colours (a preset, or two custom colours). */
+  buttons: ButtonChoice
   strip: { on: boolean; text: string; icon: StripIcon }
   /** sparkle / bunting switches (default On). */
   effects: { sparkle?: boolean; bunting?: boolean }
 }
-export type ThemeSettings = Record<ThemeId, ThemeSetting>
+/** Every theme's setting + PR-53's Default (everyday) pair for the two
+ *  homepage buttons whenever no theme is active. */
+export type ThemeSettings = Record<ThemeId, ThemeSetting> & { everyday: ButtonChoice }
 
 export const DEFAULT_STRIP: Record<ThemeId, { text: string; icon: StripIcon }> = {
   winter: { text: 'Happy New Year from TutorMint', icon: 'snowflake' },
@@ -169,11 +187,19 @@ export const DEFAULT_STRIP: Record<ThemeId, { text: string; icon: StripIcon }> =
 }
 
 export function defaultThemeSetting(id: ThemeId): ThemeSetting {
-  return { on: true, window: null, strip: { on: true, ...DEFAULT_STRIP[id] }, effects: {} }
+  return {
+    on: true,
+    window: null,
+    repeat: !!DEFAULT_YEARLY[id],
+    buttons: presetChoice(DEFAULT_PRESET[id]),
+    strip: { on: true, ...DEFAULT_STRIP[id] },
+    effects: {},
+  }
 }
 
 export function defaultThemeSettings(): ThemeSettings {
-  return Object.fromEntries(THEME_IDS.map((id) => [id, defaultThemeSetting(id)])) as ThemeSettings
+  const themes = Object.fromEntries(THEME_IDS.map((id) => [id, defaultThemeSetting(id)])) as Record<ThemeId, ThemeSetting>
+  return { ...themes, everyday: presetChoice(EVERYDAY_PRESET) }
 }
 
 export const STRIP_TEXT_MAX = 60
@@ -213,6 +239,8 @@ export function parseThemeSettings(text: string | null | undefined): ThemeSettin
   } catch {
     raw = null
   }
+  const everyday = raw && typeof raw === 'object' ? parseButtonChoice((raw as { everyday?: unknown }).everyday) : null
+  if (everyday) out.everyday = everyday
   const themes = raw && typeof raw === 'object' ? (raw as { themes?: Record<string, unknown> }).themes : null
   if (!themes || typeof themes !== 'object') return out
   for (const id of THEME_IDS) {
@@ -220,7 +248,13 @@ export function parseThemeSettings(text: string | null | undefined): ThemeSettin
     if (!t || typeof t !== 'object') continue
     const d = out[id]
     if (typeof t.on === 'boolean') d.on = t.on
-    if (t.window && typeof t.window === 'object' && !windowProblem(t.window)) d.window = { start: t.window.start, end: t.window.end }
+    if (t.window && typeof t.window === 'object' && !windowProblem(t.window)) {
+      d.window = { start: t.window.start, end: t.window.end }
+      // A window saved before PR-53 had no tick: it was a one-off.
+      d.repeat = typeof t.repeat === 'boolean' ? t.repeat : false
+    }
+    const b = parseButtonChoice(t.buttons)
+    if (b) d.buttons = b
     if (t.strip && typeof t.strip === 'object') {
       if (typeof t.strip.on === 'boolean') d.strip.on = t.strip.on
       if (!stripTextProblem(t.strip.text)) d.strip.text = cleanStripText(t.strip.text)
@@ -234,16 +268,92 @@ export function parseThemeSettings(text: string | null | undefined): ThemeSettin
 }
 
 export function serialiseThemeSettings(s: ThemeSettings): string {
-  return JSON.stringify({ v: 1, themes: s })
+  const { everyday, ...themes } = s
+  return JSON.stringify({ v: 2, themes, everyday })
 }
 
 // ------------------------------------------------------------- what is on
 
+/** A window's month / day / time as a yearly window (PR-53 "Repeats every year"). */
+export function yearlyOf(w: ThemeWindow): Yearly | null {
+  const a = LOCAL_RE.exec(w.start)
+  const b = LOCAL_RE.exec(w.end)
+  if (!a || !b) return null
+  const p = (m: RegExpExecArray): MonthDayTime => [Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])]
+  return { from: p(a), to: p(b) }
+}
+
+/** The yearly window a theme follows (its own repeating dates, else the
+ *  default), or null = a one-off window / no dates. */
+export function themeYearly(id: ThemeId, t: ThemeSetting): Yearly | null {
+  if (t.window) return t.repeat ? yearlyOf(t.window) : null
+  return DEFAULT_YEARLY[id] ?? null
+}
+
+/** Does this theme have any dates at all? (Ramadan and the Eids start without.) */
+export function themeHasDates(id: ThemeId, t: ThemeSetting): boolean {
+  return !!t.window || !!DEFAULT_YEARLY[id]
+}
+
 /** Is this theme's window open now (its own dates, else the yearly default)? */
 export function themeInWindow(id: ThemeId, t: ThemeSetting, nowMs: number): boolean {
-  if (t.window) return windowActive(t.window, nowMs)
-  const y = DEFAULT_YEARLY[id]
-  return y ? yearlyActive(y, nowMs) : false
+  const y = themeYearly(id, t)
+  if (y) return yearlyActive(y, nowMs)
+  return t.window ? windowActive(t.window, nowMs) : false
+}
+
+/** A yearly window's current or next run as real dates (Pakistan time) — the
+ *  one running now, else the next to start. The year rolls forward by itself. */
+export function yearlyOccurrence(y: Yearly, nowMs: number): ThemeWindow {
+  const year = new Date(nowMs + PK_OFFSET_MS).getUTCFullYear()
+  const wraps = yearKey(...y.from) > yearKey(...y.to)
+  const at = (yr: number, p: MonthDayTime) => Date.UTC(yr, p[0] - 1, p[1], p[2], p[3]) - PK_OFFSET_MS
+  for (const yr of [year - 1, year, year + 1]) {
+    const e = at(wraps ? yr + 1 : yr, y.to)
+    if (nowMs < e + 60_000) return { start: msToPktLocal(at(yr, y.from)), end: msToPktLocal(e) }
+  }
+  return { start: msToPktLocal(at(year + 2, y.from)), end: msToPktLocal(at(wraps ? year + 3 : year + 2, y.to)) }
+}
+
+/** The dates a theme's Start / End boxes show: the real current or next run
+ *  (PR-53 — never empty while the theme has dates). */
+export function shownWindow(id: ThemeId, t: ThemeSetting, nowMs: number): ThemeWindow | null {
+  const y = themeYearly(id, t)
+  if (y) return yearlyOccurrence(y, nowMs)
+  return t.window
+}
+
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** "15 Dec 2026 00:00 – 2 Jan 2027 23:59". */
+export function windowText(w: ThemeWindow): string {
+  const f = (s: string) => {
+    const m = LOCAL_RE.exec(s)
+    return m ? `${Number(m[3])} ${MON[Number(m[2]) - 1]} ${m[1]} ${m[4]}:${m[5]}` : s
+  }
+  return `${f(w.start)} – ${f(w.end)}`
+}
+
+export type ThemeStatus = { kind: 'active' | 'scheduled' | 'off' | 'unset' | 'ended'; text: string }
+
+/** PR-53: "Active now" / "Scheduled: <dates>" / "Off" / "Off until dates are set". */
+export function themeStatus(id: ThemeId, t: ThemeSetting, active: ThemeId | null, nowMs: number): ThemeStatus {
+  if (!themeHasDates(id, t)) return { kind: 'unset', text: 'Off until dates are set' }
+  if (!t.on) return { kind: 'off', text: 'Off' }
+  if (active === id) return { kind: 'active', text: 'Active now' }
+  const yearly = themeYearly(id, t)
+  if (!yearly && t.window && (pktLocalToMs(t.window.end) ?? 0) + 60_000 <= nowMs) return { kind: 'ended', text: 'Off: its dates have passed' }
+  const w = shownWindow(id, t, nowMs)
+  return { kind: 'scheduled', text: `Scheduled: ${w ? windowText(w) : ''}${yearly ? ', every year' : ''}` }
+}
+
+/** Save-time tidy: a repeating window that is exactly the default dates is
+ *  stored as "the default dates" (null). */
+export function normaliseWindow(id: ThemeId, w: ThemeWindow | null, repeat: boolean): { window: ThemeWindow | null; repeat: boolean } {
+  const d = DEFAULT_YEARLY[id]
+  if (!w) return { window: null, repeat: !!d }
+  if (repeat && d && JSON.stringify(yearlyOf(w)) === JSON.stringify(d)) return { window: null, repeat: true }
+  return { window: { start: w.start, end: w.end }, repeat }
 }
 
 /** The active theme right now (the overlap order), or null = Default. */
@@ -278,6 +388,11 @@ export function themeEffects(
 export function windowLabel(id: ThemeId, t: ThemeSetting): string | null {
   const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
   const two = (n: number) => String(n).padStart(2, '0')
+  const yearly = t.window && t.repeat ? yearlyOf(t.window) : null
+  if (yearly) {
+    const f = (p: MonthDayTime) => `${p[1]} ${mon[p[0] - 1]} ${two(p[2])}:${two(p[3])}`
+    return `${f(yearly.from)} – ${f(yearly.to)}, every year`
+  }
   if (t.window) {
     const f = (s: string) => {
       const m = LOCAL_RE.exec(s)
@@ -395,6 +510,201 @@ export const THEME_PALETTE: Record<ThemeId, Palette> = {
   independence_day: PAKISTAN,
 }
 
+// ------------------------------------------------ PR-53: button-colour picker
+
+/** The two buttons' colours: primary = "Find Tutors / Teachers" (and Join
+ *  free, Apply, Post a tuition under a theme), secondary = "Find Tuitions / Jobs". */
+export type ButtonPair = { primary: ButtonColours; secondary: ButtonColours }
+
+export const BUTTON_PRESETS = ['red_black', 'navy_icy', 'green_gold', 'pakistan', 'green_navy'] as const
+export type PresetId = (typeof BUTTON_PRESETS)[number]
+export const PRESET_LABEL: Record<PresetId, string> = {
+  red_black: 'Brand Red & Black',
+  navy_icy: 'Navy & Icy blue',
+  green_gold: 'Green & Gold',
+  pakistan: 'Pakistan green & White',
+  green_navy: 'Everyday Green & Navy',
+}
+
+const RED_BLACK: ButtonPair = {
+  primary: { bg: '#C20202', fg: WHITE, hover: '#A10202', hoverFg: WHITE, edge: '#7A0101', ring: '#C20202', border: null, tile: 'light' },
+  secondary: { bg: '#0A0A0A', fg: WHITE, hover: '#262626', hoverFg: WHITE, edge: '#000000', ring: '#0A0A0A', border: null, tile: 'light' },
+}
+/** Today's everyday homepage pair (Find Tutors green, Find Tuitions navy —
+ *  the tm-green-deep / tm-navy classes on app/(site)/page.tsx). */
+const GREEN_NAVY: ButtonPair = {
+  primary: { bg: '#2E7D4F', fg: WHITE, hover: '#24633F', hoverFg: WHITE, edge: '#1B4A2F', ring: '#2E7D4F', border: null, tile: 'light' },
+  secondary: { bg: '#151E6B', fg: WHITE, hover: '#0E1450', hoverFg: WHITE, edge: '#0A0F3D', ring: '#151E6B', border: null, tile: 'light' },
+}
+
+/** Every preset's exact colours (the PR-52 palettes are the theme presets). */
+export const PRESET_PAIR: Record<PresetId, ButtonPair> = {
+  red_black: RED_BLACK,
+  navy_icy: { primary: WINTER.primary, secondary: WINTER.secondary },
+  green_gold: { primary: CRESCENT.primary, secondary: CRESCENT.secondary },
+  pakistan: { primary: PAKISTAN.primary, secondary: PAKISTAN.secondary },
+  green_navy: GREEN_NAVY,
+}
+
+/** Each theme's starting colours = its PR-52 palette (nothing changes on deploy). */
+export const DEFAULT_PRESET: Record<ThemeId, PresetId> = {
+  winter: 'navy_icy',
+  ramadan: 'green_gold',
+  eid_fitr: 'green_gold',
+  eid_adha: 'green_gold',
+  pakistan_day: 'pakistan',
+  independence_day: 'pakistan',
+}
+/** Default (everyday) starts as exactly today's homepage buttons. */
+export const EVERYDAY_PRESET: PresetId = 'green_navy'
+
+/** What the Owner chose: a preset, or two custom colours (c1 = Find Tutors /
+ *  Teachers, c2 = Find Tuitions / Jobs). For a preset c1 / c2 are its fills. */
+export type ButtonChoice = { preset: PresetId | 'custom'; c1: string; c2: string }
+
+export function presetChoice(id: PresetId): ButtonChoice {
+  return { preset: id, c1: PRESET_PAIR[id].primary.bg, c2: PRESET_PAIR[id].secondary.bg }
+}
+
+/** '#abc' / 'abc' / '#AABBCC' → '#AABBCC'; null when not a colour. */
+export function normHex(raw: unknown): string | null {
+  const v = String(raw ?? '').trim().replace(/^#/, '')
+  if (/^[0-9a-fA-F]{3}$/.test(v)) return `#${v.split('').map((c) => c + c).join('').toUpperCase()}`
+  if (/^[0-9a-fA-F]{6}$/.test(v)) return `#${v.toUpperCase()}`
+  return null
+}
+
+const rgbOf = (hex: string) => [0, 2, 4].map((i) => parseInt(hex.slice(1 + i, 3 + i), 16))
+const hexOf = (c: number[]) => '#' + c.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('').toUpperCase()
+
+/** `top` laid over `under` at `alpha` (0–1). */
+export function mixHex(top: string, alpha: number, under: string): string {
+  const a = rgbOf(top)
+  const b = rgbOf(under)
+  return hexOf(a.map((v, i) => v * alpha + b[i] * (1 - alpha)))
+}
+
+/** WCAG relative luminance and contrast ratio (the check:contrast formula). */
+export function luminance(hex: string): number {
+  const c = rgbOf(hex).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
+export function contrastRatio(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p)
+  return (x + 0.05) / (y + 0.05)
+}
+
+/** CIE76 colour difference (Lab) — how different two fills look. */
+export function colourDistance(a: string, b: string): number {
+  const lab = (hex: string) => {
+    const [r, g, bl] = rgbOf(hex).map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    const xyz = [
+      (r * 0.4124 + g * 0.3576 + bl * 0.1805) / 0.95047,
+      r * 0.2126 + g * 0.7152 + bl * 0.0722,
+      (r * 0.0193 + g * 0.1192 + bl * 0.9505) / 1.08883,
+    ].map((v) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116))
+    return [116 * xyz[1] - 16, 500 * (xyz[0] - xyz[1]), 200 * (xyz[1] - xyz[2])]
+  }
+  const p = lab(a)
+  const q = lab(b)
+  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
+}
+
+/** The check:contrast thresholds: text 4.5:1; the icon on its tile and the
+ *  focus ring on the page 3:1 (graphics / UI boundaries). */
+export const TEXT_MIN = 4.5
+export const GRAPHIC_MIN = 3
+/** Two fills closer than this (Lab ΔE) are too alike to tell apart. */
+export const MIN_PAIR_DISTANCE = 20
+/** The page grounds a button sits on (white, tm-bg). */
+const PAGE_GROUNDS = ['#FFFFFF', '#F8FAFC']
+const BLACK = '#000000'
+
+/**
+ * One button made from one colour by the PR-52 rules: the text white or dark
+ * (#0A0A0A, whichever reads better); hover / pressed a shade darker (a light
+ * fill whose dark text would suffer goes lighter instead); the bottom edge a
+ * much darker shade; the focus ring the fill, darkened until it shows on the
+ * page; a very light fill gets a 2px border in the ring colour (the edge too);
+ * the icon tile light on dark fills, a text tint on light ones.
+ */
+export function deriveButton(colour: string): ButtonColours {
+  const bg = normHex(colour) ?? WHITE
+  const fg = contrastRatio(bg, WHITE) >= contrastRatio(bg, INK) ? WHITE : INK
+  let hover = mixHex(BLACK, fg === WHITE ? 0.18 : 0.08, bg)
+  if (fg === INK && contrastRatio(hover, INK) < TEXT_MIN) hover = mixHex(WHITE, 0.15, bg)
+  let ring = bg
+  for (let i = 0; i < 12 && PAGE_GROUNDS.some((g) => contrastRatio(ring, g) < GRAPHIC_MIN); i++) ring = mixHex(BLACK, 0.15, ring)
+  const veryLight = luminance(bg) > 0.6
+  return {
+    bg,
+    fg,
+    hover,
+    hoverFg: fg,
+    edge: veryLight ? ring : mixHex(BLACK, 0.35, bg),
+    ring,
+    border: veryLight ? ring : null,
+    tile: luminance(bg) > 0.3 ? 'dark' : 'light',
+  }
+}
+
+/** The icon tile's strongest tint over a fill (as check:contrast draws it). */
+export function tileHex(b: ButtonColours, hover = false): string {
+  const fill = hover ? b.hover : b.bg
+  return b.tile === 'light' ? mixHex(WHITE, 0.26, fill) : mixHex(hover ? b.hoverFg : b.fg, 0.1, fill)
+}
+
+export const HARD_TO_READ = 'These colours are hard to read. Please pick darker or lighter ones.'
+export const TOO_SIMILAR = 'The two buttons need different colours.'
+
+/** Refuse a pair that is hard to read (any text / icon / ring under the
+ *  check:contrast thresholds) or whose two buttons look alike. null = fine. */
+export function pairProblem(p: ButtonPair): string | null {
+  for (const b of [p.primary, p.secondary]) {
+    if (contrastRatio(b.fg, b.bg) < TEXT_MIN || contrastRatio(b.hoverFg, b.hover) < TEXT_MIN) return HARD_TO_READ
+    if (contrastRatio(b.fg, tileHex(b)) < GRAPHIC_MIN || contrastRatio(b.hoverFg, tileHex(b, true)) < GRAPHIC_MIN) return HARD_TO_READ
+    if (PAGE_GROUNDS.some((g) => contrastRatio(b.ring, g) < GRAPHIC_MIN)) return HARD_TO_READ
+  }
+  if (colourDistance(p.primary.bg, p.secondary.bg) < MIN_PAIR_DISTANCE) return TOO_SIMILAR
+  return null
+}
+
+/** A choice → both buttons' colours (a preset's exact values, else made from the two colours). */
+export function choicePair(c: ButtonChoice): ButtonPair {
+  if (c.preset !== 'custom') return PRESET_PAIR[c.preset]
+  return { primary: deriveButton(c.c1), secondary: deriveButton(c.c2) }
+}
+
+/** A choice's problem (unknown preset, a bad colour, hard to read, too similar). */
+export function choiceProblem(c: { preset?: unknown; c1?: unknown; c2?: unknown } | null | undefined): string | null {
+  if (!c) return 'Choose the button colours.'
+  if ((BUTTON_PRESETS as readonly string[]).includes(String(c.preset))) return null
+  if (c.preset !== 'custom') return 'Choose the button colours.'
+  const c1 = normHex(c.c1)
+  const c2 = normHex(c.c2)
+  if (!c1 || !c2) return 'Enter both colours as #RRGGBB.'
+  return pairProblem(choicePair({ preset: 'custom', c1, c2 }))
+}
+
+/** Stored JSON → a choice (null when missing or refused). */
+export function parseButtonChoice(raw: unknown): ButtonChoice | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as { preset?: unknown; c1?: unknown; c2?: unknown }
+  if (choiceProblem(r)) return null
+  if (r.preset !== 'custom') return presetChoice(r.preset as PresetId)
+  return { preset: 'custom', c1: normHex(r.c1)!, c2: normHex(r.c2)! }
+}
+
+/** Do two choices give exactly the same colours? */
+export function samePair(a: ButtonChoice, b: ButtonChoice): boolean {
+  return JSON.stringify(choicePair(a)) === JSON.stringify(choicePair(b))
+}
+
+/** "Navy & Icy blue" / "Custom #AABBCC + #112233" (audit, labels). */
+export function choiceLabel(c: ButtonChoice): string {
+  return c.preset === 'custom' ? `Custom ${c.c1} + ${c.c2}` : PRESET_LABEL[c.preset]
+}
+
 /** Every colour of one button, once each (check:contrast, tests). */
 export function buttonHexes(b: ButtonColours): string[] {
   return [...new Set([b.bg, b.fg, b.hover, b.hoverFg, b.edge, b.ring, ...(b.border ? [b.border] : [])])]
@@ -421,6 +731,15 @@ export const PALETTE_TOKENS: Record<string, string> = {
   '#025A27': '--color-tm-season-pk-hover',
   '#012B12': '--color-tm-season-pk-edge',
   '#E3EFE7': '--color-tm-season-pk-tint',
+  // PR-53 presets "Brand Red & Black" and "Everyday Green & Navy".
+  '#C20202': '--color-tm-red',
+  '#A10202': '--color-tm-red-hover',
+  '#7A0101': '--color-tm-season-red-edge',
+  '#262626': '--color-tm-season-black-hover',
+  '#000000': '--color-tm-season-black-edge',
+  '#2E7D4F': '--color-tm-green-deep',
+  '#24633F': '--color-tm-green-deep-hover',
+  '#1B4A2F': '--color-tm-season-green-deep-edge',
 }
 
 // ------------------------------------------------------------------- icons
@@ -448,8 +767,13 @@ export function cssString(s: string): string {
 // -------------------------------------------------------------- stylesheet
 
 const LIVE = `html:not([${SEASON_OFF_ATTR}]):not([${PREVIEW_ATTR}])`
-const previewSel = (id: ThemeId) => `html[${PREVIEW_ATTR}="${id}"]:not([${SEASON_OFF_ATTR}])`
-const ANY_PREVIEW = `html[${PREVIEW_ATTR}]:not([${SEASON_OFF_ATTR}])`
+/** PR-53: the Owner previews the Default (everyday) pair as the 'default' preview. */
+export const EVERYDAY_PREVIEW_ID = 'default'
+export type PreviewId = ThemeId | typeof EVERYDAY_PREVIEW_ID
+export const isPreviewId = (v: unknown): v is PreviewId => v === EVERYDAY_PREVIEW_ID || isThemeId(v)
+export const previewSel = (id: PreviewId) => `html[${PREVIEW_ATTR}="${id}"]:not([${SEASON_OFF_ATTR}])`
+/** Every theme preview (all five buttons) — never the everyday one (the two homepage buttons only). */
+const ANY_PREVIEW = `html[${PREVIEW_ATTR}]:not([${PREVIEW_ATTR}="${EVERYDAY_PREVIEW_ID}"]):not([${SEASON_OFF_ATTR}])`
 
 /** The parts every button reads (--tm-b-*), from primary (c1) or secondary (c2). */
 const BUTTON_PARTS = ['bg', 'fg', 'hover', 'hover-fg', 'edge', 'ring', 'bw', 'bd', 'tile-bg', 'tile-line'] as const
@@ -475,13 +799,17 @@ function buttonVars(k: 'c1' | 'c2', b: ButtonColours): string[] {
   return BUTTON_PARTS.map((n) => `--tm-${k}-${n}:${v[n]}`)
 }
 
-function vars(id: ThemeId, fx: readonly EffectId[]): string {
+/** Both buttons' variables for a pair (PR-53: the Owner's chosen colours). */
+export function pairVars(pair: ButtonPair): string {
+  return [...buttonVars('c1', pair.primary), ...buttonVars('c2', pair.secondary)].join(';')
+}
+
+function vars(id: ThemeId, fx: readonly EffectId[], pair: ButtonPair): string {
   const p = THEME_PALETTE[id]
   return [
     `--tm-theme:${id}`,
     `--tm-fx:${fx.length ? fx.join(' ') : 'none'}`,
-    ...buttonVars('c1', p.primary),
-    ...buttonVars('c2', p.secondary),
+    pairVars(pair),
     `--tm-strip-bg:${p.stripBg}`,
     `--tm-strip-fg:${p.stripFg}`,
     `--tm-strip-icon:${p.icon}`,
@@ -503,20 +831,24 @@ const GLOSS_LIFT = `inset 0 1px 0 rgb(255 255 255 / 0.28),${EDGE},0 2px 4px rgb(
  * text, border, the darker bottom edge, shadow and glow, hover, pressed, the
  * focus ring and the icon tile.
  */
-function ctaRules(roots: string[]): string {
-  const sel = (suffix: string) => roots.map((r) => `${r} .tm-cta${suffix}`).join(',')
+function ctaRules(roots: string[], homeOnly = false): string {
+  // PR-53: the everyday pair colours only the two homepage buttons (the only
+  // .tm-cta buttons with the .tm-gloss sheen).
+  const base = homeOnly ? '.tm-cta.tm-gloss' : '.tm-cta'
+  const gloss = homeOnly ? '' : '.tm-gloss'
+  const sel = (suffix: string) => roots.map((r) => `${r} ${base}${suffix}`).join(',')
   const live = ':not(:disabled):not([aria-disabled="true"])'
   return (
     `${sel('')}{${mapVars('c1')}}` +
     `${sel('.tm-cta-2')}{${mapVars('c2')}}` +
     `${sel(live)}{background-color:var(--tm-b-bg)!important;background-image:none!important;color:var(--tm-b-fg)!important;border-color:var(--tm-b-edge)!important;outline-color:var(--tm-b-ring)!important;--tm-glow:color-mix(in srgb,var(--tm-b-ring) 55%,transparent);box-shadow:${EDGE}!important}` +
-    `${sel(`.tm-gloss${live}`)}{box-shadow:${GLOSS_REST}!important}` +
-    `${sel(`.tm-gloss${live}:focus-visible`)}{box-shadow:${GLOSS_LIFT}!important}` +
+    `${sel(`${gloss}${live}`)}{box-shadow:${GLOSS_REST}!important}` +
+    `${sel(`${gloss}${live}:focus-visible`)}{box-shadow:${GLOSS_LIFT}!important}` +
     `${sel(`${live} .tm-glass-tile`)}{color:var(--tm-b-fg)!important;background:var(--tm-b-tile-bg)!important;border-color:var(--tm-b-tile-line)!important}` +
     `${sel(`${live}:active`)}{background-color:var(--tm-b-hover)!important;color:var(--tm-b-hover-fg)!important}` +
     `${sel(`${live}:active .tm-glass-tile`)}{color:var(--tm-b-hover-fg)!important}` +
     `@media (hover:hover){${sel(`${live}:hover`)}{background-color:var(--tm-b-hover)!important;color:var(--tm-b-hover-fg)!important}` +
-    `${sel(`.tm-gloss${live}:hover`)}{box-shadow:${GLOSS_LIFT}!important}` +
+    `${sel(`${gloss}${live}:hover`)}{box-shadow:${GLOSS_LIFT}!important}` +
     `${sel(`${live}:hover .tm-glass-tile`)}{color:var(--tm-b-hover-fg)!important}}`
   )
 }
@@ -542,14 +874,33 @@ function stripRules(root: string, strip: ThemeSetting['strip']): string {
  */
 export function themeCss(a: { active: ThemeId | null; settings: ThemeSettings; fx: readonly EffectId[] }): string {
   const parts: string[] = ['/* TutorMint seasonal themes (PR-51) */']
-  for (const id of THEME_IDS) parts.push(`${previewSel(id)}{${vars(id, [])}}`)
+  for (const id of THEME_IDS) parts.push(`${previewSel(id)}{${vars(id, [], choicePair(a.settings[id].buttons))}}`)
   parts.push(ctaRules([ANY_PREVIEW]))
+  // PR-53: the Owner's preview of the Default (everyday) pair — the two homepage buttons only.
+  parts.push(`${previewSel(EVERYDAY_PREVIEW_ID)}{${pairVars(choicePair(a.settings.everyday))}}`)
+  parts.push(ctaRules([previewSel(EVERYDAY_PREVIEW_ID)], true))
   if (a.active) {
-    parts.push(`${LIVE}{${vars(a.active, a.fx)}}`)
+    parts.push(`${LIVE}{${vars(a.active, a.fx, choicePair(a.settings[a.active].buttons))}}`)
     parts.push(ctaRules([LIVE]))
     parts.push(stripRules(LIVE, a.settings[a.active].strip))
+  } else if (!everydayIsStart(a.settings)) {
+    // PR-53: no theme → the Owner's everyday pair on the two homepage buttons.
+    // At its starting value nothing is written: the page's own classes (pixel-identical).
+    parts.push(`${LIVE}{${pairVars(choicePair(a.settings.everyday))}}`)
+    parts.push(ctaRules([LIVE], true))
   }
   return parts.filter(Boolean).join('\n') + '\n'
+}
+
+/** Is the Default (everyday) pair still today's homepage look? */
+export function everydayIsStart(s: ThemeSettings): boolean {
+  return samePair(s.everyday, presetChoice(EVERYDAY_PRESET))
+}
+
+/** The Owner's unsaved preview colours (the Owner-only preview route hands
+ *  them over; they override the public stylesheet's preview block). */
+export function previewPairCss(id: PreviewId, choice: ButtonChoice): string {
+  return `${previewSel(id)}{${pairVars(choicePair(choice))}}`
 }
 
 /** The preview's strip rules (the Owner-only preview route hands them over). */

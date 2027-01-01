@@ -24,12 +24,19 @@ import {
   STRIP_ICONS,
   THEME_EFFECTS,
   activeTheme,
+  choiceLabel,
+  choiceProblem,
   cleanStripText,
+  normaliseWindow,
+  parseButtonChoice,
+  samePair,
+  DEFAULT_YEARLY,
   parseThemeSettings,
   serialiseThemeSettings,
   stripTextProblem,
   themeEffects,
   windowProblem,
+  type ButtonChoice,
   type EffectId,
   type StripIcon,
   type ThemeId,
@@ -69,6 +76,10 @@ export type ThemeInput = {
   window: { start: string; end: string } | null
   strip: { on: boolean; text: string; icon: string }
   effects?: { sparkle?: boolean; bunting?: boolean }
+  /** PR-53: "Repeats every year" (missing = keep as it is). */
+  repeat?: boolean
+  /** PR-53: the button colours (missing = keep as they are). */
+  buttons?: { preset: string; c1: string; c2: string }
 }
 
 export type ThemeSaveResult = { ok: true; changed: string[] } | { ok: false; status: number; error: string }
@@ -80,15 +91,24 @@ export async function saveThemeSetting(actor: AdminActor, id: ThemeId, input: Th
   const tp = stripTextProblem(input.strip.text)
   if (tp) return { ok: false, status: 400, error: tp }
   if (!(STRIP_ICONS as readonly string[]).includes(input.strip.icon)) return { ok: false, status: 400, error: 'Choose an icon.' }
+  const bp = input.buttons ? choiceProblem(input.buttons) : null
+  if (bp) return { ok: false, status: 400, error: bp }
   const admin = createAdminClient()
   if (!admin) return { ok: false, status: 503, error: 'This is not working right now.' }
 
   invalidateMemoTag(TAG)
   const all = await loadThemeSettings()
   const from = all[id]
+  // PR-53: a theme with no dates (Ramadan, the Eids) shows "Off until dates
+  // are set" and its On / Off switch is disabled — it cannot be switched.
+  if (!input.window && !DEFAULT_YEARLY[id] && input.on !== from.on)
+    return { ok: false, status: 400, error: 'Enter both a start and an end date first.' }
+  const dates = normaliseWindow(id, input.window, input.repeat ?? (input.window ? from.repeat : true))
   const to: ThemeSetting = {
     on: input.on,
-    window: input.window ? { start: input.window.start, end: input.window.end } : null,
+    window: dates.window,
+    repeat: dates.repeat,
+    buttons: (input.buttons && parseButtonChoice(input.buttons)) || from.buttons,
     strip: { on: input.strip.on, text: cleanStripText(input.strip.text), icon: input.strip.icon as StripIcon },
     effects: {},
   }
@@ -97,6 +117,8 @@ export async function saveThemeSetting(actor: AdminActor, id: ThemeId, input: Th
   const changed: string[] = []
   if (from.on !== to.on) changed.push('on')
   if (JSON.stringify(from.window) !== JSON.stringify(to.window)) changed.push('dates')
+  if (from.repeat !== to.repeat) changed.push('repeat')
+  if (!samePair(from.buttons, to.buttons) || from.buttons.preset !== to.buttons.preset) changed.push('buttons')
   if (from.strip.on !== to.strip.on) changed.push('strip')
   if (from.strip.text !== to.strip.text) changed.push('strip_text')
   if (from.strip.icon !== to.strip.icon) changed.push('strip_icon')
@@ -121,8 +143,42 @@ export async function saveThemeSetting(actor: AdminActor, id: ThemeId, input: Th
       changed,
       ...(changed.includes('on') ? { from: from.on ? 'on' : 'off', to: to.on ? 'on' : 'off' } : {}),
       ...(changed.includes('dates') ? { datesFrom: from.window ?? 'default', datesTo: to.window ?? 'default' } : {}),
+      ...(changed.includes('repeat') ? { repeatFrom: from.repeat, repeatTo: to.repeat } : {}),
+      ...(changed.includes('buttons') ? { buttonsFrom: choiceLabel(from.buttons), buttonsTo: choiceLabel(to.buttons) } : {}),
       ...(changed.includes('strip') ? { stripFrom: from.strip.on ? 'on' : 'off', stripTo: to.strip.on ? 'on' : 'off' } : {}),
     },
   })
   return { ok: true, changed }
+}
+
+/** PR-53: the Default (everyday) pair — the two homepage buttons whenever no
+ *  theme is active. Owner only; audited settings.seasonal_theme (theme
+ *  'default', colours from → to). */
+export async function saveEverydayButtons(actor: AdminActor, input: { preset: string; c1: string; c2: string }): Promise<ThemeSaveResult> {
+  if (actor?.adminRole !== 'owner') return { ok: false, status: 403, error: 'Only the Owner can change this.' }
+  const bp = choiceProblem(input)
+  if (bp) return { ok: false, status: 400, error: bp }
+  const to = parseButtonChoice(input) as ButtonChoice
+  const admin = createAdminClient()
+  if (!admin) return { ok: false, status: 503, error: 'This is not working right now.' }
+  invalidateMemoTag(TAG)
+  const all = await loadThemeSettings()
+  const from = all.everyday
+  if (samePair(from, to) && from.preset === to.preset) return { ok: true, changed: [] }
+  const next: ThemeSettings = { ...all, everyday: to }
+  const { error } = await admin
+    .from('app_settings')
+    .upsert({ key: THEMES_KEY, value: serialiseThemeSettings(next), updated_at: new Date().toISOString(), updated_by: actor.id }, { onConflict: 'key' })
+  if (error) return { ok: false, status: 400, error: 'That did not save. Please try again.' }
+  invalidateMemoTag(TAG)
+  await logAdminAction({
+    actorId: actor.id,
+    actorRole: actor.adminRole,
+    actorEmail: actor.email,
+    action: 'settings.seasonal_theme',
+    targetType: 'app_setting',
+    targetId: THEMES_KEY,
+    detail: { theme: 'default', changed: ['buttons'], buttonsFrom: choiceLabel(from), buttonsTo: choiceLabel(to) },
+  })
+  return { ok: true, changed: ['buttons'] }
 }

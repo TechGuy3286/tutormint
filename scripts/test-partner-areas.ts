@@ -113,6 +113,8 @@ test('every view-only area refuses a Partner write; the Owner is unaffected', ()
     'partnersLedger',
     // PR-35: Tutor onboarding settings — the site Owner only (not even opened by a Partner).
     'onboardingSettings',
+    // PR-53: Seasonal themes — the site Owner only (not even opened by a Partner).
+    'seasonalThemes',
   ]
   // 'Looks fine' on a blank-photo flag (owner, 10 Nov 2026) names the Partner: an edit area.
   assert.ok(EDIT.includes('blankPhotoClear'))
